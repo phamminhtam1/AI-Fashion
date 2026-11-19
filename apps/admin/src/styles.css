@@ -97,11 +97,16 @@
 
 /* Keep page-level back controls consistent across admin forms and detail views. */
 .admin-app button:has(> svg.lucide-arrow-left):not(.social-commerce-ui button) {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
   width: auto;
   min-width: 0;
   height: 2.25rem;
   gap: 0.5rem;
   padding-inline: 0.75rem;
+  white-space: nowrap;
   border: 1px solid #D7E1EA;
   border-radius: 9999px;
   background: #EAF0F6;
@@ -146,6 +151,11 @@
 
 html {
   scrollbar-gutter: stable;
+}
+
+/* Radix locks body scrolling and compensates for the removed scrollbar itself. */
+html:has(body[data-scroll-locked]) {
+  scrollbar-gutter: auto;
 }
 
 .admin-sidebar nav {
@@ -470,32 +480,44 @@ input:disabled,
 
 
 
-/* Dashboard layout uses explicit CSS so chart dimensions never depend on utility generation. */
+/* Overview keeps charts readable while sharing the compact admin page rhythm. */
 .overview-dashboard { font-family: var(--font-sans); font-size: var(--text-sm); line-height: var(--text-sm--line-height); }
-.overview-charts, .overview-operations, .overview-content { display:grid; gap:1rem; align-items:start; grid-template-columns:minmax(0,1fr); }
-.overview-chart { height:17.5rem; min-height:17.5rem; width:100%; }
-.overview-donut { position:relative; width:9.875rem; height:9.875rem; flex:0 0 9.875rem; }
-.overview-channel { display:grid; grid-template-columns:1.75rem 5rem minmax(2.5rem,1fr) 3rem 3rem; align-items:center; gap:0.5rem; font-size:0.75rem; }
-.overview-channel > :first-child { width:1.75rem; height:1.75rem; }
+.overview-operations, .overview-content { display:grid; gap:1rem; align-items:start; grid-template-columns:minmax(0,1fr); }
+.overview-metrics > * { border-bottom:1px solid var(--border); border-right:1px solid var(--border); }
+.overview-metrics > :last-child { border-bottom:0; }
+.overview-chart-section { min-width:0; }
+.overview-chart { height:15rem; min-height:15rem; width:100%; }
+.overview-channel { display:grid; grid-template-columns:minmax(5.5rem,8rem) minmax(2rem,1fr) 3rem 4rem; align-items:center; gap:0.75rem; font-size:0.875rem; }
 .overview-dashboard table { font-size: var(--text-sm); }
+@media (min-width:640px) {
+  .overview-metrics > :nth-child(4n) { border-right:0; }
+  .overview-metrics > :nth-child(n + 5) { border-bottom:0; }
+}
 
 
 
 
 .overview-dashboard col { min-width:0; }
 @media (min-width:1080px) {
-  .overview-charts { grid-template-columns:minmax(0,1.65fr) minmax(22.5rem,1fr); }
-  .overview-operations { grid-template-columns:minmax(0,1fr) minmax(21.25rem,.7fr); }
+  .overview-operations { grid-template-columns:minmax(0,1.15fr) minmax(21.25rem,.85fr); }
   .overview-operations > :last-child { grid-column:1 / -1; }
   .overview-content { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media (min-width:1530px) {
-  .overview-operations { grid-template-columns:minmax(30.625rem,1.15fr) minmax(20.625rem,.8fr) minmax(29.375rem,1.1fr); }
-  .overview-operations > :last-child { grid-column:auto; }
-  .overview-content { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .overview-content { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (min-width:1536px) {
+  .overview-metrics > * { border-bottom:0; }
+  .overview-metrics > :nth-child(4n) { border-right:1px solid var(--border); }
+  .overview-metrics > :last-child { border-right:0; }
 }
 @media (max-width:540px) {
-  .overview-channel { grid-template-columns:1.75rem 4.5rem minmax(1.25rem,1fr) 2.625rem 2.625rem; gap:0.3125rem; }
+  .overview-dashboard > header > div:last-child { width:100%; }
+  .overview-dashboard > header > div:last-child > div { flex:1; justify-content:center; }
+  .overview-dashboard > header > div:last-child > div input { width: min(31vw,116px); }
+  .overview-dashboard > header > div:last-child > button { flex:1; }
+  .overview-chart { height:12rem; min-height:12rem; }
+  .overview-channel { grid-template-columns:minmax(4.5rem,6rem) minmax(1.5rem,1fr) 2.75rem 3.5rem; gap:0.5rem; font-size:0.75rem; }
 }
 
 

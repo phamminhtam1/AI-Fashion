@@ -5,11 +5,11 @@ export type StockVariant = {
   available: number;
 };
 
-export function findVariant(
-  variants: StockVariant[],
+export function findVariant<T extends StockVariant>(
+  variants: readonly T[],
   colorwayId: string,
   size: string,
-): StockVariant | undefined {
+): T | undefined {
   return variants.find(
     (v) => v.size === size && (!colorwayId || v.colorwayId === colorwayId),
   );

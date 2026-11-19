@@ -1,10 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, RefreshCw, ShieldCheck, Truck } from "lucide-react";
-import hero from "@/assets/hero.jpg";
-import setImg from "@/assets/p-set.jpg";
-import coatImg from "@/assets/p-coat.jpg";
-import dressImg from "@/assets/p-dress.jpg";
 import {
   ensureCategories,
   mapApiProduct,
@@ -12,18 +7,50 @@ import {
   formatVND,
   type Product,
 } from "@/lib/products";
-import { fetchProducts, fetchElaneWomanPosts, type ElaneWomanPost } from "@/lib/api";
+import {
+  fetchProducts,
+  fetchFeaturedReviews,
+  fetchCollections,
+} from "@/lib/api";
 import { ProductCard } from "@/components/site/ProductCard";
+import { HomeHeroBanner } from "@/components/site/HomeHeroBanner";
+import { TrustMarquee } from "@/components/site/TrustMarquee";
+import { ShopByCategoryCarousel } from "@/components/site/ShopByCategoryCarousel";
+import { SuperSaleCarousel } from "@/components/site/SuperSaleCarousel";
+import { BestSellersCarousel } from "@/components/site/BestSellersCarousel";
+import { NewArrivalsSection } from "@/components/site/NewArrivalsSection";
+import { CustomerReviewsCarousel } from "@/components/site/CustomerReviewsCarousel";
+import { CategoryCollectionCarousel } from "@/components/site/CategoryCollectionCarousel";
+import { CampaignBanner } from "@/components/site/CampaignBanner";
+import { CollectionSplitBanner } from "@/components/site/CollectionSplitBanner";
+import { HomeTrustFeatures } from "@/components/site/HomeTrustFeatures";
 import { useStore } from "@/lib/store";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
-    const [cats, newArrivalsRes, bestSellersRes, elaneWomanRes] = await Promise.all([
-      ensureCategories(),
+    const [
+      cats,
+      saleRes,
+      newArrivalsRes,
+      bestSellersRes,
+      reviewsRes,
+      dressesRes,
+      topsRes,
+      bottomsRes,
+      topCollectionsRes,
+    ] = await Promise.all([
+      ensureCategories(true),
+      fetchProducts({ listing: "sale", limit: "18" }),
       fetchProducts({ listing: "hang-moi", limit: "16", exclude_category: "phu-kien" }),
       fetchProducts({ listing: "ban-chay", limit: "16", exclude_category: "phu-kien" }),
-      fetchElaneWomanPosts(),
+      fetchFeaturedReviews().catch(() => ({ summary: { count: 155, average: 4.95 }, items: [] })),
+      fetchProducts({ category: "dam", limit: "12" }),
+      fetchProducts({ category: "ao", limit: "12" }),
+      fetchProducts({ category: "quan", limit: "12" }),
+      fetchCollections({ sort: "views", limit: 3 }).catch(() => ({ items: [], categories: [] })),
     ]);
+
+    const saleProducts = (saleRes.items ?? []).map(mapApiProduct);
 
     const newArrivals = (newArrivalsRes.items ?? [])
       .map(mapApiProduct)
@@ -33,13 +60,23 @@ export const Route = createFileRoute("/")({
     const bestSellers = (bestSellersRes.items ?? [])
       .map(mapApiProduct)
       .filter((p) => !isAccessory(p))
-      .slice(0, 8);
+      .slice(0, 16);
+
+    const dressProducts = (dressesRes.items ?? []).map(mapApiProduct);
+    const topProducts = (topsRes.items ?? []).map(mapApiProduct);
+    const bottomProducts = (bottomsRes.items ?? []).map(mapApiProduct);
 
     return {
       categories: cats.filter((c) => !c.parent_id),
+      saleProducts,
       newArrivals,
       bestSellers,
-      elaneWomanPosts: elaneWomanRes.items,
+      featuredReviews: reviewsRes?.items ?? [],
+      reviewSummary: reviewsRes?.summary ?? { count: 6164, average: 4.99 },
+      dressProducts,
+      topProducts,
+      bottomProducts,
+      topCollections: (topCollectionsRes?.items ?? []).slice(0, 3),
     };
   },
   head: () => ({
@@ -53,236 +90,180 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
-function SectionHead({ eyebrow, title, to }: { eyebrow: string; title: string; to?: string }) {
-  return (
-    <div className="mb-10 flex items-end justify-between gap-4">
-      <div>
-        <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">{eyebrow}</p>
-        <h2 className="mt-2 text-3xl md:text-4xl">{title}</h2>
-      </div>
-      {to && (
-        <Link to="/danh-muc/$slug" params={{ slug: to }} className="group flex items-center gap-2 text-xs uppercase tracking-widest text-foreground transition-opacity hover:opacity-80">
-          Xem tất cả <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" strokeWidth={1.5} />
-        </Link>
-      )}
-    </div>
-  );
-}
+/* ------------------------------------------------------------------ */
+/* Home                                                                */
+/* ------------------------------------------------------------------ */
 
 function Home() {
   const loaderData = Route.useLoaderData();
   const { storeSettings } = useStore();
   const cats = loaderData?.categories ?? [];
+  const saleProducts = loaderData?.saleProducts ?? [];
   const newIn = loaderData?.newArrivals ?? [];
   const best = loaderData?.bestSellers ?? [];
+  const featuredReviews = loaderData?.featuredReviews ?? [];
+  const reviewSummary = loaderData?.reviewSummary;
+  const dressProducts = loaderData?.dressProducts ?? [];
+  const topProducts = loaderData?.topProducts ?? [];
+  const bottomProducts = loaderData?.bottomProducts ?? [];
+  const topCollections = loaderData?.topCollections ?? [];
+  const freeShippingThreshold =
+    storeSettings.shipping.freeShippingFromVnd > 0
+      ? formatVND(storeSettings.shipping.freeShippingFromVnd)
+      : undefined;
   const paymentMethods = [
     storeSettings.payments.codEnabled ? "COD" : null,
     storeSettings.payments.bankEnabled ? "VietQR" : null,
   ].filter(Boolean).join(", ");
 
   useEffect(() => {
-    const items = Array.from(
+    const allRevealElements = Array.from(
       document.querySelectorAll<HTMLElement>(
-        "[data-home-reveal], [data-product-reveal] > *",
+        "[data-reveal], [data-reveal-group], [data-reveal-image], [data-reveal-split], [data-reveal-trust], [data-home-reveal]",
       ),
     );
-    if (items.length === 0) return;
+    if (allRevealElements.length === 0) return;
 
     if (
       window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
       !("IntersectionObserver" in window)
     ) {
-      items.forEach((item) => item.classList.add("reveal-visible"));
+      allRevealElements.forEach((el) => {
+        el.classList.add("reveal-visible");
+        if (el.hasAttribute("data-reveal-group") || el.hasAttribute("data-reveal-trust")) {
+          Array.from(el.children).forEach((child) => child.classList.add("reveal-visible"));
+        }
+      });
       return;
     }
+
+    // Set --stagger-index on children of data-reveal-group
+    document.querySelectorAll<HTMLElement>("[data-reveal-group]").forEach((group) => {
+      Array.from(group.children).forEach((child, idx) => {
+        if (child instanceof HTMLElement) {
+          child.style.setProperty("--stagger-index", String(idx % 8));
+        }
+      });
+    });
 
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return;
           entry.target.classList.add("reveal-visible");
+          if (entry.target.hasAttribute("data-reveal-group") || entry.target.hasAttribute("data-reveal-trust")) {
+            Array.from(entry.target.children).forEach((c) => {
+              c.classList.add("reveal-visible");
+            });
+          }
           observer.unobserve(entry.target);
         });
       },
-      { threshold: 0.15, rootMargin: "0px 0px -48px 0px" },
+      { threshold: 0.05, rootMargin: "0px 0px -40px 0px" },
     );
 
-    items.forEach((item) => {
-      item.classList.add("reveal-ready");
-      observer.observe(item);
+    allRevealElements.forEach((el) => {
+      el.classList.add("reveal-ready");
+      observer.observe(el);
     });
 
     return () => observer.disconnect();
   }, []);
 
-  const womanPosts: ElaneWomanPost[] = loaderData?.elaneWomanPosts ?? [];
-  const womanItems =
-    womanPosts.length > 0
-      ? womanPosts.slice(0, 6).map((p) => ({
-        id: p.id,
-        title: p.title,
-        image: p.image_url,
-        link: p.link_url || (p.product_slug ? `/san-pham/${p.product_slug}` : null),
-      }))
-      : newIn
-        .filter((p) => !isAccessory(p))
-        .slice(0, 6)
-        .map((p) => ({
-          id: p.id,
-          title: p.name,
-          image: p.images[0] ?? "",
-          link: `/san-pham/${p.slug}`,
-        }));
+  const trustItems = [
+    {
+      title: "Miễn phí vận chuyển",
+      note:
+        storeSettings.shipping.freeShippingFromVnd > 0
+          ? `cho đơn từ ${formatVND(storeSettings.shipping.freeShippingFromVnd)}`
+          : "cho mọi đơn hàng",
+    },
+    {
+      title: `Đổi trả ${storeSettings.returns.returnWindowDays} ngày`,
+      note: "theo điều kiện của cửa hàng",
+    },
+    {
+      title: "Thanh toán an toàn",
+      note: paymentMethods || "liên hệ cửa hàng để được hướng dẫn",
+    },
+  ];
 
   return (
     <>
-      <section className="relative h-[calc(100svh-7rem)] min-h-[520px] overflow-hidden bg-secondary">
-        <img src={hero} alt="Bộ sưu tập Thu Đông 2026 ÉLANE" width={1920} height={1088} className="absolute inset-0 h-full w-full object-cover object-[75%_center] animate-in fade-in zoom-in-105 duration-[1500ms]" />
-        <div className="relative mx-auto flex h-full max-w-[1800px] items-center px-4 sm:px-5 md:px-6 xl:px-8">
-          <div className="max-w-xl animate-in fade-in slide-in-from-bottom-4 duration-1000">
-            <p className="text-[11px] uppercase tracking-[0.4em]">New Collection</p>
-            <p className="mt-2 text-sm uppercase tracking-[0.3em] text-muted-foreground">Autumn / Winter 2026</p>
-            <h1 className="mt-6 text-5xl leading-[1.05] md:text-7xl">Timeless femininity, <em>redefined.</em></h1>
-            <div className="mt-10 flex flex-wrap gap-3">
-              <Link to="/danh-muc/$slug" params={{ slug: "hang-moi" }} className="bg-primary px-8 py-4 text-xs uppercase tracking-widest text-primary-foreground transition hover:opacity-90">Khám phá bộ sưu tập</Link>
-              <Link to="/danh-muc/$slug" params={{ slug: "ban-chay" }} className="border border-foreground px-8 py-4 text-xs uppercase tracking-widest transition hover:bg-foreground hover:text-background">Mua ngay</Link>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* ===== Hero Banner: Phong cách Mishow Store ===== */}
+      <HomeHeroBanner />
 
-      <section data-home-reveal className="border-b border-border">
-        <div className="mx-auto grid max-w-[1800px] grid-cols-1 divide-y divide-border px-2 text-sm sm:px-3 md:grid-cols-3 md:px-4 xl:px-5 md:divide-x md:divide-y-0">
-          {[
-            [Truck, "Miễn phí vận chuyển", storeSettings.shipping.freeShippingFromVnd > 0 ? `Cho đơn hàng từ ${formatVND(storeSettings.shipping.freeShippingFromVnd)}` : "Áp dụng cho mọi đơn hàng"],
-            [RefreshCw, `Đổi trả ${storeSettings.returns.returnWindowDays} ngày`, `Theo điều kiện đổi trả của cửa hàng`],
-            [ShieldCheck, "Thanh toán an toàn", paymentMethods || "Liên hệ cửa hàng để được hướng dẫn"],
-          ].map(([I, t, d]) => {
-            const Icon = I as typeof Truck;
-            return (
-              <div key={t as string} className="flex items-center justify-start gap-4 px-4 py-4 sm:px-6 md:justify-center md:px-2 md:py-6">
-                <Icon className="h-5 w-5" strokeWidth={1.25} />
-                <div><p className="font-medium">{t as string}</p><p className="text-xs text-muted-foreground">{d as string}</p></div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      {/* ===== Dải cam kết: Chạy chữ vô tận (Marquee) phong cách Mishow ===== */}
+      <TrustMarquee items={trustItems} />
 
-      <section data-home-reveal className="mx-auto max-w-[1800px] px-2 py-20 sm:px-3 md:px-4 xl:px-5">
-        <SectionHead eyebrow="Danh mục" title="Mua sắm theo danh mục" />
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-7">
-          {cats.map((c) => (
-            <Link key={c.slug} to="/danh-muc/$slug" params={{ slug: c.slug }} className="group">
-              <div className="aspect-[3/4] overflow-hidden bg-secondary">
-                <img src={c.image} alt={c.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
-              </div>
-              <p className="mt-3 text-center text-xs uppercase tracking-widest">{c.name}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
+      {/* ===== Danh mục: Mua sắm theo thể loại (Full chiều rộng phong cách Mishow) ===== */}
+      <ShopByCategoryCarousel categories={cats} title="Mua sắm theo thể loại" />
 
-      <section className="mx-auto max-w-[1800px] px-2 pb-20 sm:px-3 md:px-4 xl:px-5">
-        <SectionHead eyebrow="Vừa cập bến" title="Hàng mới về" to="hang-moi" />
-        <div data-product-reveal className="product-reveal-grid grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4 lg:gap-y-10">
-          {newIn.map((p) => <ProductCard key={p.id} product={p} />)}
-        </div>
-      </section>
+      {/* ===== Chương trình khuyến mãi siêu sale (Phong cách Mishow Featured Collections) ===== */}
+      <SuperSaleCarousel products={saleProducts} title="Chương trình khuyến mãi siêu sale" />
 
-      <section data-home-reveal className="grid bg-secondary md:grid-cols-2">
-        <div className="aspect-[4/5] overflow-hidden md:aspect-auto">
-          <img src={setImg} alt="Bộ sưu tập Parisienne" loading="lazy" className="h-full w-full object-cover" />
-        </div>
-        <div className="flex flex-col justify-center px-8 py-16 md:px-20">
-          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">Editorial</p>
-          <h2 className="mt-4 text-4xl leading-tight md:text-5xl">La Parisienne</h2>
-          <p className="mt-6 max-w-md leading-relaxed text-muted-foreground">Cảm hứng từ những buổi chiều Paris — chất liệu tweed mềm mại, gam kem ấm áp và những chi tiết vàng tinh xảo. Một bộ sưu tập dành cho người phụ nữ yêu sự thanh lịch không cần phô trương.</p>
-          <Link to="/danh-muc/$slug" params={{ slug: "set-bo" }} className="mt-10 self-start border-b border-foreground pb-1 text-xs uppercase tracking-widest">Khám phá ngay</Link>
-        </div>
-      </section>
+      {/* ===== Bán chạy nhất (Phong cách Mishow Featured Collections: 5 items/row) ===== */}
+      <BestSellersCarousel products={best} title="Bán chạy nhất" />
 
-      <section className="mx-auto max-w-[1800px] px-2 py-20 sm:px-3 md:px-4 xl:px-5">
-        <SectionHead eyebrow="Được yêu thích" title="Bán chạy nhất" to="ban-chay" />
-        <div data-product-reveal className="product-reveal-grid grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-4 lg:gap-y-10">
-          {best.map((p) => <ProductCard key={p.id} product={p} />)}
-        </div>
-      </section>
+      {/* ===== Hàng mới về (Phong cách Mishow Featured Collections: lưới 4 cột) ===== */}
+      <NewArrivalsSection products={newIn} title="Hàng mới về" />
 
-      <section data-home-reveal className="mx-auto max-w-[1800px] px-2 pb-20 sm:px-3 md:px-4 xl:px-5">
-        <SectionHead eyebrow="Dịp đặc biệt" title="Mua sắm theo dịp" />
-        <div className="grid gap-4 md:grid-cols-3">
-          {([["cong-so", "Công sở", coatImg], ["du-tiec", "Dự tiệc", dressImg], ["casual", "Casual", hero]] as [string, string, string][]).map(([slug, name, img]) => (
-            <Link key={slug} to="/danh-muc/$slug" params={{ slug }} className="group relative block aspect-[4/5] overflow-hidden bg-secondary">
-              <img src={img} alt={name} loading="lazy" className="h-full w-full object-cover object-right transition-transform duration-700 group-hover:scale-105" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-foreground/60 to-transparent p-8">
-                <p className="font-serif text-3xl text-background">{name}</p>
-                <p className="mt-2 text-xs uppercase tracking-widest text-background/90">Xem bộ sưu tập →</p>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section data-home-reveal className="bg-primary px-6 py-20 text-center text-primary-foreground">
-        <p className="text-[11px] uppercase tracking-[0.4em] opacity-70">Mid-season sale</p>
-        <h2 className="mt-4 text-4xl md:text-6xl">Giảm đến 30%</h2>
-        <p className="mt-4 text-sm opacity-70">Ưu đãi có hạn cho các thiết kế được chọn lọc.</p>
-        <Link to="/danh-muc/$slug" params={{ slug: "sale" }} className="mt-8 inline-block bg-background px-10 py-4 text-xs uppercase tracking-widest text-foreground">Mua sale ngay</Link>
-      </section>
-
-      <section data-home-reveal className="mx-auto max-w-[1800px] px-2 py-20 text-center sm:px-3 md:px-4 xl:px-5">
-        <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">@elane.official</p>
-        <h2 className="mt-2 text-3xl md:text-4xl">#ÉLANEwoman</h2>
-        <div className="mt-10 grid grid-cols-3 gap-2 md:grid-cols-6">
-          {womanItems.map((item) => (
-            <ElaneWomanItem key={item.id} post={item} />
-          ))}
-        </div>
-      </section>
-
-    </>
-  );
-}
-
-function ElaneWomanItem({
-  post,
-}: {
-  post: { id: string; title?: string | null; image: string; link?: string | null };
-}) {
-  const isInternal = post.link && post.link.startsWith("/") && !post.link.startsWith("//");
-
-  const inner = (
-    <div className="group relative aspect-square overflow-hidden bg-secondary">
-      <img
-        src={post.image}
-        alt={post.title || "ÉLANEwoman"}
-        loading="lazy"
-        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+      {/* ===== Để khách hàng nói thay chúng tôi (Phong cách Mishow Judge.me Reviews Carousel) ===== */}
+      <CustomerReviewsCarousel
+        summary={reviewSummary}
+        title="Để khách hàng nói thay chúng tôi"
       />
-      {post.title && (
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100 flex items-end p-3">
-          <p className="text-xs text-white line-clamp-2 text-left font-light leading-snug">{post.title}</p>
+
+      {/* ===== Banners Top 3 Bộ Sưu Tập chuẩn editorial split Mishow (Tên BST + COLLECTION + SEE MORE) ===== */}
+      {topCollections.length > 0 && (
+        <div className="flex flex-col gap-0 w-full">
+          {topCollections.map((col) => (
+            <CollectionSplitBanner
+              key={col.slug}
+              collection={col}
+            />
+          ))}
         </div>
       )}
-    </div>
+
+      {/* ===== Bộ sưu tập: VÁY ĐẦM (Kèm Banner chiến dịch Váy Đầm + 6 items/row carousel) ===== */}
+      <CategoryCollectionCarousel
+        products={dressProducts}
+        title="VÁY ĐẦM"
+        viewAllSlug="dam"
+        banner={{
+          image: "https://mishowstore.com/cdn/shop/files/1_e876497e-4e5b-4873-8a29-fee92579f046.jpg?v=1784965137&width=2500",
+          link: "/danh-muc/dam",
+          alt: "Bộ sưu tập Váy Đầm",
+        }}
+      />
+
+      {/* ===== Bộ sưu tập: HÀNG ĐẦU (Tops / Áo kiểu - 6 items/row carousel) ===== */}
+      <CategoryCollectionCarousel
+        products={topProducts}
+        title="HÀNG ĐẦU"
+        viewAllSlug="ao"
+      />
+
+      {/* ===== Bộ sưu tập: ĐÁY (Bottoms / Quần & Chân váy - 6 items/row carousel) ===== */}
+      <CategoryCollectionCarousel
+        products={bottomProducts}
+        title="QUẦN"
+        viewAllSlug="quan"
+      />
+
+      {/* ===== Editorial Banner cuối trang: ÉLANE Brand Story & Concept (Full-width tràn viền chuẩn Mishow) ===== */}
+      <CampaignBanner
+        image="/banners/elane-brand-editorial.jpg"
+        link="/danh-muc/hang-moi"
+        alt="ÉLANE Brand Story & Concept"
+        aspectRatioMobile="aspect-square"
+        aspectRatioDesktop="min-[700px]:aspect-square"
+        bg="bg-white"
+      />
+
+      {/* ===== Cam kết thương hiệu & Dịch vụ khách hàng (Chuẩn 1:1 Mishow Text-with-icons) ===== */}
+      <HomeTrustFeatures freeShippingThreshold={freeShippingThreshold} />
+    </>
   );
-
-  if (isInternal && post.link) {
-    return (
-      <Link to={post.link} className="block">
-        {inner}
-      </Link>
-    );
-  }
-
-  if (post.link) {
-    return (
-      <a href={post.link} target="_blank" rel="noopener noreferrer" className="block">
-        {inner}
-      </a>
-    );
-  }
-
-  return <div>{inner}</div>;
 }

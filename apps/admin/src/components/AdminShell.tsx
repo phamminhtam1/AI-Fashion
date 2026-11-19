@@ -73,6 +73,7 @@ import { AiKeysManager } from "@/components/AiKeysManager";
 import { OverviewManager } from "@/components/OverviewManager";
 import { SocialCommerceManager, type SocialPage } from "@/components/SocialCommerceManager";
 import { RolesManager } from "@/components/RolesManager";
+import { ReviewsManager } from "@/components/ReviewsManager";
 import { SettingsManager } from "@/components/SettingsManager";
 import { AdminNotificationsBell } from "@/components/AdminNotificationsBell";
 
@@ -195,7 +196,7 @@ const operations: NavItem[] = [
 const content: NavItem[] = [
   { id: "elanewoman", label: "ÉLANEwoman", icon: GalleryVerticalEnd },
   { id: "collections", label: "Bộ sưu tập", icon: GalleryVerticalEnd },
-  { id: "reviews", label: "Đánh giá", icon: MessageSquareText, count: 8 },
+  { id: "reviews", label: "Đánh giá", icon: MessageSquareText },
 ];
 const system: NavItem[] = [
   { id: "ai_keys", label: "Quản lý khóa AI", icon: KeyRound },
@@ -415,34 +416,11 @@ const configs: Record<string, ModuleConfig> = {
     eyebrow: "Chất lượng cộng đồng",
     title: "Đánh giá",
     description: "Duyệt nhận xét, phản hồi khách hàng và theo dõi chất lượng sản phẩm.",
-    action: "Xuất đánh giá",
-    tabs: ["Chờ duyệt", "Đã duyệt", "Có phản hồi", "Đã ẩn"],
-    metrics: [
-      { label: "Điểm trung bình", value: "4,8/5", note: "Từ 2.842 đánh giá" },
-      { label: "Chờ duyệt", value: "8", note: "2 đánh giá cần chú ý" },
-      { label: "Tỷ lệ phản hồi", value: "92%", note: "Trong vòng 24 giờ" },
-    ],
-    columns: ["Khách hàng", "Sản phẩm", "Điểm", "Nhận xét", "Ngày gửi", "Trạng thái"],
-    rows: [
-      [
-        "Mai Anh",
-        "Đầm lụa Noir",
-        "5 sao",
-        "Chất lụa đẹp, dáng rất tôn người",
-        "Hôm nay",
-        "Chờ duyệt",
-      ],
-      ["Thu Hương", "Blazer Noir", "4 sao", "Form đẹp, tay hơi dài", "Hôm nay", "Chờ duyệt"],
-      [
-        "Ngọc Diễm",
-        "Set tweed Parisienne",
-        "5 sao",
-        "Đóng gói rất chỉn chu",
-        "Hôm qua",
-        "Đã phản hồi",
-      ],
-      ["Minh Thư", "Áo lụa Ivory", "5 sao", "Màu sắc giống ảnh", "18/09/2026", "Đã duyệt"],
-    ],
+    action: "Quản lý đánh giá",
+    tabs: ["Tất cả", "Chưa phản hồi", "Đã phản hồi"],
+    metrics: [],
+    columns: [],
+    rows: [],
   },
   newsletter: {
     eyebrow: "Kênh trực tiếp",
@@ -723,6 +701,7 @@ export function AdminApp({
         "ai_keys",
         "settings",
         "roles",
+        "reviews",
       ]),
     [],
   );
@@ -1080,12 +1059,12 @@ export function AdminApp({
             </Button>
             {/* Global Search with ⌘ K */}
             <div className="relative w-full">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <Input
                 placeholder="Tìm sản phẩm, đơn hàng, khách hàng..."
-                className="h-10 w-full rounded-xs border-slate-200 bg-slate-50/70 pl-10 pr-12 text-sm text-slate-800 placeholder:text-slate-400 shadow-2xs focus:border-[#243B53] focus:bg-white focus:ring-1 focus:ring-[#243B53] transition-all"
+                className="h-9 w-full rounded-xs border border-slate-200/90 bg-slate-50/60 pl-9 pr-12 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#243B53] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#243B53]/20 transition-colors"
               />
-              <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-xs border border-slate-200 bg-white px-1.5 py-0.5 text-xs font-medium text-slate-400 shadow-2xs">
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[3px] border border-slate-200/90 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
                 ⌘ K
               </kbd>
             </div>
@@ -1164,6 +1143,7 @@ export function AdminApp({
                   goInventoryForProduct({ productId, productName });
                 }}
                 onCreate={handleOpenCreate}
+                canViewCustomers={canAccessModule("customers", me.permissions)}
               />
             ) : active === "orders" ? (
               <OrdersManager
@@ -1217,6 +1197,8 @@ export function AdminApp({
               <AiKeysManager />
             ) : active === "roles" ? (
               <RolesManager permissions={me.permissions} onPermissionsChanged={onMeRefresh} />
+            ) : active === "reviews" && currentConfig ? (
+              <ReviewsManager canWrite={canInteractModule("reviews", me.permissions)} />
             ) : currentConfig ? (
               <ModulePage
                 config={currentConfig}
@@ -1414,10 +1396,10 @@ function NavGroup({
   if (visibleItems.length === 0) return null;
   return (
     <div className="mb-4">
-      <p className="mb-1.5 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+      <p className="mb-1 px-2.5 text-[11px] font-medium text-slate-400">
         {label}
       </p>
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         {visibleItems.map((item) => {
           const Icon = item.icon;
           const href = getAdminUrl(item.id);
@@ -1431,25 +1413,25 @@ function NavGroup({
                   choose(item.id);
                 }}
                 className={cn(
-                  "admin-sidebar-item group flex w-full items-center gap-3 rounded-xs px-3 py-2 text-sm font-medium transition-[background-color,color,border-color,box-shadow] duration-300 ease-in-out cursor-pointer",
+                  "admin-sidebar-item group flex w-full items-center gap-2.5 rounded-xs px-2.5 py-1.5 text-sm transition-[background-color,color] duration-150 ease-out cursor-pointer",
                   isCurrent
-                    ? "bg-[#EAF0F6] text-[#243B53] font-semibold shadow-2xs"
+                    ? "bg-[#EAF0F6] text-[#243B53] font-medium"
                     : "text-slate-600 hover:bg-slate-100/70 hover:text-slate-900",
                 )}
               >
                 <Icon
                   className={cn(
-                    "size-4 shrink-0 transition-colors duration-300 ease-in-out",
+                    "size-4 shrink-0 transition-colors duration-150",
                     isCurrent ? "text-[#243B53]" : "text-slate-400 group-hover:text-slate-600",
                   )}
                 />
                 <span>{item.label}</span>
                 {item.id === "orders" ? (
-                  <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-xs font-semibold text-white leading-none shadow-2xs">
+                  <span className="ml-auto rounded-xs bg-[#243B53]/10 text-[#243B53] px-1.5 py-0.5 text-[11px] font-medium tabular-nums leading-none">
                     {item.count || 12}
                   </span>
                 ) : item.count ? (
-                  <span className="ml-auto rounded-full bg-slate-100 border border-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-600 leading-none">
+                  <span className="ml-auto rounded-xs bg-slate-100 border border-slate-200/80 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-slate-600 leading-none">
                     {item.count}
                   </span>
                 ) : null}
@@ -1657,7 +1639,11 @@ function ModulePage({
                 {filtered.map((row, i) => (
                   <tr
                     key={`${row[0]}-${i}`}
-                    className="border-t border-border transition-colors hover:bg-secondary/35"
+                    onClick={(event) => {
+                      if ((event.target as HTMLElement).closest("button, input, a")) return;
+                      onDetail(row);
+                    }}
+                    className="cursor-pointer border-t border-border transition-colors hover:bg-secondary/35"
                   >
                     {row.map((cell, j) => (
                       <td

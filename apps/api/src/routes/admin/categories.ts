@@ -1,7 +1,7 @@
 import { Hono } from "hono";
-import { and, asc, count, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { categories, productCategories, auditLogs, type Db } from "@elane/db";
+import { categories, categoryParents, productCategories, products, auditLogs, type Db } from "@elane/db";
 import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError, requestId } from "../../lib/errors.js";
@@ -12,6 +12,8 @@ import {
   rollupProductCounts,
   sortTreeOrder,
   wouldCreateCycle,
+  withAdditionalParents,
+  type CatNode,
 } from "../../lib/category-tree.js";
 
 import { randomUUID } from "node:crypto";
@@ -61,7 +63,7 @@ function siblingParentFilter(parentId: string | null) {
 }
 
 /** Dồn sort_order anh/em cùng cha về 0..n-1 (theo thứ tự hiện tại). */
-async function repackSiblingSortOrders(db: Db, parentId: string | null) {
+async function repackSiblingSortOrders(db: CategoryDb, parentId: string | null) {
   const siblings = await db
     .select({ id: categories.id, sortOrder: categories.sortOrder, name: categories.name })
     .from(categories)
@@ -76,7 +78,7 @@ async function repackSiblingSortOrders(db: Db, parentId: string | null) {
 }
 
 /** STT tiếp theo trong nhóm anh/em — luôn dồn lại trước để tái sử dụng số đã xóa. */
-async function nextSiblingSortOrder(db: Db, parentId: string | null) {
+async function nextSiblingSortOrder(db: CategoryDb, parentId: string | null) {
   const n = await repackSiblingSortOrders(db, parentId);
   return n;
 }
@@ -99,36 +101,67 @@ const upsertSchema = z.object({
   sort_order: z.number().int().optional(),
   status: z.enum(["active", "archived"]).optional(),
   parent_id: z.string().uuid().nullable().optional(),
+  linked_child_ids: z.array(z.string().uuid()).optional(),
   image_url: z.string().nullable().optional(),
   seo_title: z.string().nullable().optional(),
   seo_description: z.string().nullable().optional(),
 });
 
-async function assertValidParent(db: Db, nodeId: string | null, parentId: string | null) {
+type CategoryDb = Pick<Db, "select" | "update" | "insert" | "delete">;
+
+async function categoryGraph(db: CategoryDb, rows: Array<typeof categories.$inferSelect>) {
+  return withAdditionalParents(rows, await db.select().from(categoryParents));
+}
+
+function linkedChildren(nodes: CatNode[], parentId: string) {
+  return nodes.filter((node) => node.additionalParentIds?.includes(parentId)).map((node) => node.id);
+}
+
+async function syncLinkedChildren(db: CategoryDb, parentId: string, childIds: string[]) {
+  const rows = await db.select().from(categories);
+  const current = await db.select().from(categoryParents);
+  const graph = withAdditionalParents(rows, current.filter((link) => link.parentId !== parentId));
+  const children = [];
+  for (const childId of new Set(childIds)) {
+    const child = rows.find((row) => row.id === childId);
+    if (!child) throw new ApiError(400, "invalid_child", "Danh mục con không tồn tại");
+    if (child.parentId === parentId) continue;
+    if (wouldCreateCycle(graph, childId, parentId)) {
+      throw new ApiError(400, "cycle", "Liên kết này sẽ tạo vòng lặp danh mục");
+    }
+    children.push({ parentId, childId });
+  }
+  await db.delete(categoryParents).where(eq(categoryParents.parentId, parentId));
+  if (children.length) await db.insert(categoryParents).values(children);
+}
+
+async function assertValidParent(db: CategoryDb, nodeId: string | null, parentId: string | null, replacingChildren = false) {
   if (parentId === null) return;
   const parent = await db.select().from(categories).where(eq(categories.id, parentId)).limit(1);
   if (!parent[0]) throw new ApiError(400, "invalid_parent", "Danh mục cha không tồn tại");
   if (!nodeId) return;
   const all = await db.select().from(categories);
-  const graph = all.map((r) => ({ id: r.id, parentId: r.parentId }));
+  const links = await db.select().from(categoryParents);
+  const graph = withAdditionalParents(all, replacingChildren ? links.filter((link) => link.parentId !== nodeId) : links);
   if (wouldCreateCycle(graph, nodeId, parentId)) {
     throw new ApiError(400, "cycle", "Không thể chọn danh mục con làm cha (tạo chu kỳ)");
   }
 }
 
 async function getSubtreeProductCounts(
-  db: Db,
-  allCategories: Array<{ id: string; parentId: string | null }>,
+  db: CategoryDb,
+  allCategories: CatNode[],
 ) {
-  const links = await db
+  const [links, primary] = await Promise.all([db
     .select({
       categoryId: productCategories.categoryId,
       productId: productCategories.productId,
     })
-    .from(productCategories);
+    .from(productCategories),
+  db.select({ categoryId: products.primaryCategoryId, productId: products.id }).from(products)]);
 
   const productIdsByCat = new Map<string, Set<string>>();
-  for (const link of links) {
+  for (const link of [...links, ...primary]) {
     let s = productIdsByCat.get(link.categoryId);
     if (!s) {
       s = new Set();
@@ -144,6 +177,7 @@ function mapCategory(
   row: typeof categories.$inferSelect,
   meta: { depth: number; child_count: number; is_leaf: boolean },
   productCount: number,
+  linkedChildIds: string[] = [],
 ) {
   return {
     id: row.id,
@@ -153,6 +187,7 @@ function mapCategory(
     sort_order: row.sortOrder,
     status: row.status,
     parent_id: row.parentId,
+    linked_child_ids: linkedChildIds,
     image_url: row.imageUrl,
     seo_title: row.seoTitle,
     seo_description: row.seoDescription,
@@ -170,9 +205,8 @@ adminCategoryRoutes.get("/", async (c) => {
   const db = c.get("db");
   const status = c.req.query("status"); // active|archived|all
   const all = await db.select().from(categories);
-  const enrichedAll = enrichTree(
-    all.map((r) => ({ id: r.id, parentId: r.parentId, sortOrder: r.sortOrder, name: r.name })),
-  );
+  const graph = await categoryGraph(db, all);
+  const enrichedAll = enrichTree(graph);
   const enrichById = Object.fromEntries(enrichedAll.map((e) => [e.id, e]));
   const orderedAll = sortTreeOrder(enrichedAll);
   const filteredOrdered = orderedAll.filter((n) => {
@@ -181,16 +215,13 @@ adminCategoryRoutes.get("/", async (c) => {
     return true;
   });
 
-  const productCounts = await getSubtreeProductCounts(
-    db,
-    all.map((r) => ({ id: r.id, parentId: r.parentId })),
-  );
+  const productCounts = await getSubtreeProductCounts(db, graph);
 
   const items = [];
   for (const n of filteredOrdered) {
     const row = all.find((r) => r.id === n.id)!;
     const meta = enrichById[n.id]!;
-    items.push(mapCategory(row, meta, productCounts.get(row.id) ?? 0));
+    items.push(mapCategory(row, meta, productCounts.get(row.id) ?? 0, linkedChildren(graph, row.id)));
   }
   return c.json({ items });
 });
@@ -201,15 +232,11 @@ adminCategoryRoutes.get("/options", async (c) => {
   const db = c.get("db");
   const status = c.req.query("status");
   const all = await db.select().from(categories);
-  const enrichedAll = enrichTree(
-    all.map((r) => ({ id: r.id, parentId: r.parentId, sortOrder: r.sortOrder, name: r.name })),
-  );
+  const graph = await categoryGraph(db, all);
+  const enrichedAll = enrichTree(graph);
   const enrichById = Object.fromEntries(enrichedAll.map((e) => [e.id, e]));
   const orderedAll = sortTreeOrder(enrichedAll);
-  const productCounts = await getSubtreeProductCounts(
-    db,
-    all.map((r) => ({ id: r.id, parentId: r.parentId })),
-  );
+  const productCounts = await getSubtreeProductCounts(db, graph);
   const items = orderedAll
     .filter((n) => {
       const row = all.find((r) => r.id === n.id)!;
@@ -217,7 +244,7 @@ adminCategoryRoutes.get("/options", async (c) => {
     })
     .map((n) => {
       const row = all.find((r) => r.id === n.id)!;
-      return mapCategory(row, enrichById[n.id]!, productCounts.get(row.id) ?? 0);
+      return mapCategory(row, enrichById[n.id]!, productCounts.get(row.id) ?? 0, linkedChildren(graph, row.id));
     });
   return c.json({ items });
 });
@@ -228,13 +255,11 @@ adminCategoryRoutes.get("/:id", async (c) => {
   const rows = await db.select().from(categories).where(eq(categories.id, c.req.param("id"))).limit(1);
   if (!rows[0]) throw new ApiError(404, "not_found", "Không tìm thấy danh mục");
   const all = await db.select().from(categories);
-  const enriched = enrichTree(all.map((r) => ({ id: r.id, parentId: r.parentId })));
+  const graph = await categoryGraph(db, all);
+  const enriched = enrichTree(graph);
   const meta = enriched.find((e) => e.id === rows[0]!.id)!;
-  const productCounts = await getSubtreeProductCounts(
-    db,
-    all.map((r) => ({ id: r.id, parentId: r.parentId })),
-  );
-  return c.json(mapCategory(rows[0], meta, productCounts.get(rows[0].id) ?? 0));
+  const productCounts = await getSubtreeProductCounts(db, graph);
+  return c.json(mapCategory(rows[0], meta, productCounts.get(rows[0].id) ?? 0, linkedChildren(graph, rows[0].id)));
 });
 
 adminCategoryRoutes.post("/", async (c) => {
@@ -243,46 +268,52 @@ adminCategoryRoutes.post("/", async (c) => {
   const body = upsertSchema.safeParse(await c.req.json());
   if (!body.success) throw new ApiError(400, "validation_error", "Dữ liệu không hợp lệ");
 
-  const db = c.get("db");
-  const slug = body.data.slug?.trim() || slugify(body.data.name);
-  const existing = await db.select().from(categories).where(eq(categories.slug, slug)).limit(1);
-  if (existing[0]) throw new ApiError(409, "slug_taken", "Slug đã tồn tại");
+  return c.get("db").transaction(async (db) => {
+    await db.execute(sql`lock table categories in share row exclusive mode`);
+    const slug = body.data.slug?.trim() || slugify(body.data.name);
+    const existing = await db.select().from(categories).where(eq(categories.slug, slug)).limit(1);
+    if (existing[0]) throw new ApiError(409, "slug_taken", "Slug đã tồn tại");
 
-  const parentId = body.data.parent_id ?? null;
-  if (parentId) {
-    await assertValidParent(db, null, parentId);
-  }
+    const parentId = body.data.parent_id ?? null;
+    if (parentId) {
+      await assertValidParent(db, null, parentId);
+    }
 
-  const sortOrder = body.data.sort_order ?? (await nextSiblingSortOrder(db, parentId));
+    const sortOrder = body.data.sort_order ?? (await nextSiblingSortOrder(db, parentId));
 
-  const [row] = await db
-    .insert(categories)
-    .values({
-      name: body.data.name.trim(),
-      slug,
-      description: body.data.description ?? null,
-      sortOrder,
-      status: body.data.status ?? "active",
-      parentId,
-      imageUrl: body.data.image_url ?? null,
-      seoTitle: body.data.seo_title ?? null,
-      seoDescription: body.data.seo_description ?? null,
-    })
-    .returning();
+    const [row] = await db
+      .insert(categories)
+      .values({
+        name: body.data.name.trim(),
+        slug,
+        description: body.data.description ?? null,
+        sortOrder,
+        status: body.data.status ?? "active",
+        parentId,
+        imageUrl: body.data.image_url ?? null,
+        seoTitle: body.data.seo_title ?? null,
+        seoDescription: body.data.seo_description ?? null,
+      })
+      .returning();
 
-  await db.insert(auditLogs).values({
-    actorAccountId: user.accountId,
-    action: "category.create",
-    resourceType: "category",
-    resourceId: row!.id,
-    afterRedacted: { name: row!.name, slug: row!.slug, parent_id: parentId },
-    requestId: requestId(c),
+    if (body.data.linked_child_ids) await syncLinkedChildren(db, row!.id, body.data.linked_child_ids);
+
+    await db.insert(auditLogs).values({
+      actorAccountId: user.accountId,
+      action: "category.create",
+      resourceType: "category",
+      resourceId: row!.id,
+      afterRedacted: { name: row!.name, slug: row!.slug, parent_id: parentId },
+      requestId: requestId(c),
+    });
+
+    const all = await db.select().from(categories);
+    const graph = await categoryGraph(db, all);
+    const enriched = enrichTree(graph);
+    const meta = enriched.find((e) => e.id === row!.id)!;
+    const productCounts = await getSubtreeProductCounts(db, graph);
+    return c.json(mapCategory(row!, meta, productCounts.get(row!.id) ?? 0, linkedChildren(graph, row!.id)), 201);
   });
-
-  const all = await db.select().from(categories);
-  const enriched = enrichTree(all.map((r) => ({ id: r.id, parentId: r.parentId })));
-  const meta = enriched.find((e) => e.id === row!.id)!;
-  return c.json(mapCategory(row!, meta, 0), 201);
 });
 
 adminCategoryRoutes.patch("/:id", async (c) => {
@@ -291,127 +322,138 @@ adminCategoryRoutes.patch("/:id", async (c) => {
   const body = upsertSchema.partial().safeParse(await c.req.json());
   if (!body.success) throw new ApiError(400, "validation_error", "Dữ liệu không hợp lệ");
 
-  const db = c.get("db");
-  const existing = await db.select().from(categories).where(eq(categories.id, c.req.param("id"))).limit(1);
-  if (!existing[0]) throw new ApiError(404, "not_found", "Không tìm thấy danh mục");
+  return c.get("db").transaction(async (db) => {
+    await db.execute(sql`lock table categories in share row exclusive mode`);
+    const existing = await db.select().from(categories).where(eq(categories.id, c.req.param("id"))).limit(1);
+    if (!existing[0]) throw new ApiError(404, "not_found", "Không tìm thấy danh mục");
 
-  let slug = existing[0].slug;
-  if (body.data.slug !== undefined || body.data.name !== undefined) {
-    slug = (body.data.slug?.trim() || (body.data.name ? slugify(body.data.name) : existing[0].slug)).trim();
-    const clash = await db
-      .select()
-      .from(categories)
-      .where(and(eq(categories.slug, slug), ne(categories.id, existing[0].id)))
-      .limit(1);
-    if (clash[0]) throw new ApiError(409, "slug_taken", "Slug đã tồn tại");
-  }
+    let slug = existing[0].slug;
+    if (body.data.slug !== undefined || body.data.name !== undefined) {
+      slug = (body.data.slug?.trim() || (body.data.name ? slugify(body.data.name) : existing[0].slug)).trim();
+      const clash = await db
+        .select()
+        .from(categories)
+        .where(and(eq(categories.slug, slug), ne(categories.id, existing[0].id)))
+        .limit(1);
+      if (clash[0]) throw new ApiError(409, "slug_taken", "Slug đã tồn tại");
+    }
 
-  const nextParent =
-    body.data.parent_id !== undefined ? body.data.parent_id : existing[0].parentId;
-  if (body.data.parent_id !== undefined && nextParent !== existing[0].parentId) {
-    await assertValidParent(db, existing[0].id, nextParent);
-  }
+    const nextParent =
+      body.data.parent_id !== undefined ? body.data.parent_id : existing[0].parentId;
+    if (body.data.parent_id !== undefined && nextParent !== existing[0].parentId) {
+      await assertValidParent(db, existing[0].id, nextParent, body.data.linked_child_ids !== undefined);
+    }
 
-  const [row] = await db
-    .update(categories)
-    .set({
-      name: body.data.name?.trim() ?? existing[0].name,
-      slug,
-      description: body.data.description !== undefined ? body.data.description : existing[0].description,
-      sortOrder: body.data.sort_order ?? existing[0].sortOrder,
-      status: body.data.status ?? existing[0].status,
-      parentId: nextParent,
-      imageUrl: body.data.image_url !== undefined ? body.data.image_url : existing[0].imageUrl,
-      seoTitle: body.data.seo_title !== undefined ? body.data.seo_title : existing[0].seoTitle,
-      seoDescription: body.data.seo_description !== undefined ? body.data.seo_description : existing[0].seoDescription,
-      updatedAt: new Date(),
-    })
-    .where(eq(categories.id, existing[0].id))
-    .returning();
+    const [row] = await db
+      .update(categories)
+      .set({
+        name: body.data.name?.trim() ?? existing[0].name,
+        slug,
+        description: body.data.description !== undefined ? body.data.description : existing[0].description,
+        sortOrder: body.data.sort_order ?? existing[0].sortOrder,
+        status: body.data.status ?? existing[0].status,
+        parentId: nextParent,
+        imageUrl: body.data.image_url !== undefined ? body.data.image_url : existing[0].imageUrl,
+        seoTitle: body.data.seo_title !== undefined ? body.data.seo_title : existing[0].seoTitle,
+        seoDescription: body.data.seo_description !== undefined ? body.data.seo_description : existing[0].seoDescription,
+        updatedAt: new Date(),
+      })
+      .where(eq(categories.id, existing[0].id))
+      .returning();
 
-  await db.insert(auditLogs).values({
-    actorAccountId: user.accountId,
-    action: "category.update",
-    resourceType: "category",
-    resourceId: row!.id,
-    beforeRedacted: { name: existing[0].name, slug: existing[0].slug, parent_id: existing[0].parentId },
-    afterRedacted: { name: row!.name, slug: row!.slug, parent_id: row!.parentId },
-    requestId: requestId(c),
+    if (nextParent) {
+      await db.delete(categoryParents).where(and(eq(categoryParents.parentId, nextParent), eq(categoryParents.childId, row!.id)));
+    }
+    if (body.data.linked_child_ids) await syncLinkedChildren(db, row!.id, body.data.linked_child_ids);
+
+    await db.insert(auditLogs).values({
+      actorAccountId: user.accountId,
+      action: "category.update",
+      resourceType: "category",
+      resourceId: row!.id,
+      beforeRedacted: { name: existing[0].name, slug: existing[0].slug, parent_id: existing[0].parentId },
+      afterRedacted: { name: row!.name, slug: row!.slug, parent_id: row!.parentId },
+      requestId: requestId(c),
+    });
+
+    const all = await db.select().from(categories);
+    const graph = await categoryGraph(db, all);
+    const enriched = enrichTree(graph);
+    const meta = enriched.find((e) => e.id === row!.id)!;
+    const productCounts = await getSubtreeProductCounts(db, graph);
+    return c.json(mapCategory(row!, meta, productCounts.get(row!.id) ?? 0, linkedChildren(graph, row!.id)));
   });
-
-  const all = await db.select().from(categories);
-  const enriched = enrichTree(all.map((r) => ({ id: r.id, parentId: r.parentId })));
-  const meta = enriched.find((e) => e.id === row!.id)!;
-  const productCounts = await getSubtreeProductCounts(
-    db,
-    all.map((r) => ({ id: r.id, parentId: r.parentId })),
-  );
-  return c.json(mapCategory(row!, meta, productCounts.get(row!.id) ?? 0));
 });
 
 adminCategoryRoutes.delete("/:id", async (c) => {
   const user = c.get("user")!;
   requirePerm(user, "category.write");
-  const db = c.get("db");
-  const existing = await db.select().from(categories).where(eq(categories.id, c.req.param("id"))).limit(1);
-  if (!existing[0]) throw new ApiError(404, "not_found", "Không tìm thấy danh mục");
+  return c.get("db").transaction(async (db) => {
+    await db.execute(sql`lock table categories in share row exclusive mode`);
+    const existing = await db.select().from(categories).where(eq(categories.id, c.req.param("id"))).limit(1);
+    if (!existing[0]) throw new ApiError(404, "not_found", "Không tìm thấy danh mục");
 
-  const hard = c.req.query("hard") === "1" || c.req.query("hard") === "true";
+    const hard = c.req.query("hard") === "1" || c.req.query("hard") === "true";
 
-  const all = await db.select().from(categories);
-  const graph = all.map((r) => ({ id: r.id, parentId: r.parentId }));
-  const subtreeIds = [existing[0].id, ...collectDescendantIds(graph, existing[0].id)];
+    const all = await db.select().from(categories);
+    const graph = all.map((r) => ({ id: r.id, parentId: r.parentId }));
+    const subtreeIds = [existing[0].id, ...collectDescendantIds(graph, existing[0].id)];
 
-  const productCounts = await getSubtreeProductCounts(db, graph);
-  const subtreeProductCount = productCounts.get(existing[0].id) ?? 0;
-
-  if (hard) {
-    if (subtreeProductCount > 0) {
-      throw new ApiError(
-        409,
-        "in_use",
-        `Nhánh danh mục đang gắn ${subtreeProductCount} sản phẩm — hãy ẩn hoặc chuyển SP trước khi xóa`,
-      );
+    const links = await db.select().from(categoryParents);
+    if (links.some((link) => link.childId !== existing[0]!.id && subtreeIds.includes(link.childId) && !subtreeIds.includes(link.parentId))) {
+      throw new ApiError(409, "shared_child", "Nhánh có danh mục con đang được dùng dưới một cha khác. Hãy gỡ liên kết trước.");
     }
-    const enriched = enrichTree(all.map((r) => ({ id: r.id, parentId: r.parentId })));
-    const toDelete = enriched
-      .filter((e) => subtreeIds.includes(e.id))
-      .sort((a, b) => b.depth - a.depth);
-    for (const n of toDelete) {
-      await db.delete(categories).where(eq(categories.id, n.id));
+    const productCounts = await getSubtreeProductCounts(db, graph);
+    const subtreeProductCount = productCounts.get(existing[0].id) ?? 0;
+
+    if (hard) {
+      if (subtreeProductCount > 0) {
+        throw new ApiError(
+          409,
+          "in_use",
+          `Nhánh danh mục đang gắn ${subtreeProductCount} sản phẩm — hãy ẩn hoặc chuyển SP trước khi xóa`,
+        );
+      }
+      const enriched = enrichTree(graph);
+      const toDelete = enriched
+        .filter((e) => subtreeIds.includes(e.id))
+        .sort((a, b) => b.depth - a.depth);
+      for (const n of toDelete) {
+        await db.delete(categories).where(eq(categories.id, n.id));
+      }
+      // Dồn lại STT anh/em còn lại cùng cấp với mục vừa xóa
+      await repackSiblingSortOrders(db, existing[0].parentId);
+      await db.insert(auditLogs).values({
+        actorAccountId: user.accountId,
+        action: "category.delete",
+        resourceType: "category",
+        resourceId: existing[0].id,
+        beforeRedacted: { name: existing[0].name, slug: existing[0].slug, deleted_ids: subtreeIds },
+        requestId: requestId(c),
+      });
+      return c.json({ id: existing[0].id, deleted: true, deleted_ids: subtreeIds });
     }
-    // Dồn lại STT anh/em còn lại cùng cấp với mục vừa xóa
-    await repackSiblingSortOrders(db, existing[0].parentId);
+
+    // Soft archive cascade
+    await db
+      .update(categories)
+      .set({ status: "archived", updatedAt: new Date() })
+      .where(inArray(categories.id, subtreeIds));
+
     await db.insert(auditLogs).values({
       actorAccountId: user.accountId,
-      action: "category.delete",
+      action: "category.archive",
       resourceType: "category",
       resourceId: existing[0].id,
-      beforeRedacted: { name: existing[0].name, slug: existing[0].slug, deleted_ids: subtreeIds },
+      afterRedacted: { status: "archived", product_count: subtreeProductCount, archived_ids: subtreeIds },
       requestId: requestId(c),
     });
-    return c.json({ id: existing[0].id, deleted: true, deleted_ids: subtreeIds });
-  }
-
-  // Soft archive cascade
-  await db
-    .update(categories)
-    .set({ status: "archived", updatedAt: new Date() })
-    .where(inArray(categories.id, subtreeIds));
-
-  await db.insert(auditLogs).values({
-    actorAccountId: user.accountId,
-    action: "category.archive",
-    resourceType: "category",
-    resourceId: existing[0].id,
-    afterRedacted: { status: "archived", product_count: subtreeProductCount, archived_ids: subtreeIds },
-    requestId: requestId(c),
-  });
-  return c.json({
-    id: existing[0].id,
-    status: "archived",
-    archived: true,
-    product_count: subtreeProductCount,
-    archived_ids: subtreeIds,
+    return c.json({
+      id: existing[0].id,
+      status: "archived",
+      archived: true,
+      product_count: subtreeProductCount,
+      archived_ids: subtreeIds,
+    });
   });
 });

@@ -410,7 +410,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const cw = p.colorways.find((c) => c.id === v.colorwayId);
       const cwIndex = p.colorways.findIndex((c) => c.id === v.colorwayId);
-      const colorName = cwIndex >= 0 ? p.colors[cwIndex]?.name : undefined;
+      const colorName = cw?.name ?? (cwIndex >= 0 ? p.colors[cwIndex]?.name : undefined);
       const image = cw?.thumbnail || cw?.images?.[0] || p.images[0];
       registerProducts([p]);
       const item: CartItem = {
@@ -468,7 +468,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const cw = p.colorways.find((c) => c.id === v.colorwayId);
       const cwIndex = p.colorways.findIndex((c) => c.id === v.colorwayId);
-      const colorName = cwIndex >= 0 ? p.colors[cwIndex]?.name : undefined;
+      const colorName = cw?.name ?? (cwIndex >= 0 ? p.colors[cwIndex]?.name : undefined);
       const image = cw?.thumbnail || cw?.images?.[0] || p.images[0];
       // Quick add may receive a product outside the first page of the catalog cache.
       registerProducts([p]);

@@ -41,6 +41,45 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
   const [navItems, setNavItems] = useState<NavItem[]>(navItemsProp);
   const [collections, setCollections] = useState<StoreCollection[]>([]);
   const headerRef = useRef<HTMLElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleCategoryHover = (slug: string, hasKids: boolean) => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (hasKids) {
+      setOpen(slug);
+    } else {
+      closeTimerRef.current = setTimeout(() => {
+        setOpen(null);
+      }, 100);
+    }
+  };
+
+  const handleHeaderLeave = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+    }
+    closeTimerRef.current = setTimeout(() => {
+      setIsHovered(false);
+      setOpen(null);
+    }, 150);
+  };
+
+  const handleHeaderEnter = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    setIsHovered(true);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +88,7 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
         if (!cancelled) setCollections(items);
       })
       .catch(() => {
-        // The local campaign image below remains available when collections cannot load.
+        // A category image is available independently of collections.
       });
     return () => {
       cancelled = true;
@@ -81,7 +120,7 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
     ? collections.filter((item) => normalizeGroup(item.category) === normalizeGroup(openNav.label))
     : [];
   const menuCollection = matchingCollections.find((item) => item.is_featured) ?? matchingCollections[0] ?? null;
-  const menuBannerImage = menuCollection?.cover_image_url || menuCollection?.hero_image_url || heroImg;
+  const menuBannerImage = openNav?.image || menuCollection?.cover_image_url || menuCollection?.hero_image_url || heroImg;
   const menuBannerTitle = menuCollection?.name || (openNav ? `Bộ sưu tập ${openNav.label}` : "Thu Đông 2026");
 
   const [scrolled, setScrolled] = useState(false);
@@ -151,11 +190,8 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
       ref={headerRef}
       className={`sticky top-0 z-50 overflow-visible transition-all duration-300 group/header ${scrolled ? "bg-background/95 backdrop-blur-md shadow-sm" : "bg-background"
         }`}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => {
-        setIsHovered(false);
-        setOpen(null);
-      }}
+      onMouseEnter={handleHeaderEnter}
+      onMouseLeave={handleHeaderLeave}
     >
       <div className="bg-primary py-2 text-center text-[11px] uppercase tracking-[0.2em] text-primary-foreground">
         <span key={ann} className="inline-block animate-in fade-in duration-700">{announcements[ann]}</span>
@@ -163,7 +199,7 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
       <div
         className="relative overflow-visible border-b border-border"
       >
-        <div className="mx-auto grid min-h-16 md:min-h-18 lg:min-h-20 max-w-[1600px] grid-cols-3 items-center px-4 py-1.5 md:py-2 md:px-8">
+        <div className="mx-auto grid min-h-16 md:min-h-[4.5rem] lg:min-h-[5rem] max-w-[1600px] grid-cols-3 items-center px-4 py-1.5 md:px-8 md:py-1">
           <div className="flex items-center gap-4">
             <button className="lg:hidden" onClick={() => setMobile(true)} aria-label="Mở menu">
               <Menu className="h-5 w-5" strokeWidth={1.5} />
@@ -171,9 +207,9 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
             <button className="lg:hidden" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
               <Search className="h-5 w-5" strokeWidth={1.5} />
             </button>
-            <div className="hidden gap-6 lg:flex items-center">
-              <Link to="/bo-suu-tap" className="text-xs font-medium uppercase tracking-widest hover:opacity-60">Bộ sưu tập</Link>
-              <Link to="/blog" className="text-xs font-medium uppercase tracking-widest hover:opacity-60">Tạp chí</Link>
+            <div className="hidden items-center gap-7 lg:flex">
+              <Link to="/bo-suu-tap" className="header-editorial-link">Bộ sưu tập</Link>
+              <Link to="/blog" className="header-editorial-link">Tạp chí</Link>
             </div>
           </div>
           <Link to="/" className="justify-self-center flex items-center justify-center py-1 group/logo">
@@ -181,21 +217,21 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
               <img
                 src="/images/elane-logo.png"
                 alt={`${storeSettings.brand.name} - ${storeSettings.brand.tagline}`}
-                className="h-[44px] sm:h-[50px] md:h-[62px] lg:h-[72px] w-auto object-contain transition-transform duration-300"
+                className="h-[44px] sm:h-[50px] md:h-[60px] lg:h-[66px] w-auto object-contain transition-transform duration-300"
               />
               <span className="header-logo-shimmer" aria-hidden="true" />
             </div>
           </Link>
-          <div className="flex items-center justify-end gap-4 md:gap-5">
-            <button className="hidden lg:block" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
+          <div className="flex items-center justify-end gap-2 md:gap-3">
+            <button className="header-icon-button hidden lg:grid" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
               <Search className="h-5 w-5" strokeWidth={1.5} />
             </button>
-            <Link to="/tai-khoan" aria-label="Tài khoản" className="hidden md:block"><User className="h-5 w-5" strokeWidth={1.5} /></Link>
-            <Link to="/yeu-thich" aria-label="Yêu thích" className="relative">
+            <Link to="/tai-khoan" aria-label="Tài khoản" className="header-icon-button hidden md:grid"><User className="h-5 w-5" strokeWidth={1.5} /></Link>
+            <Link to="/yeu-thich" aria-label="Yêu thích" className="header-icon-button relative grid">
               <Heart className="h-5 w-5" strokeWidth={1.5} />
               {wishlist.length > 0 && <Badge n={wishlist.length} />}
             </Link>
-            <button onClick={() => setCartOpen(true)} aria-label="Giỏ hàng" className="relative">
+            <button onClick={() => setCartOpen(true)} aria-label="Giỏ hàng" className="header-icon-button relative grid">
               <ShoppingBag className="h-5 w-5" strokeWidth={1.5} />
               {cartCount > 0 && <Badge n={cartCount} />}
             </button>
@@ -203,7 +239,7 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
         </div>
         <nav
           className={`
-            hidden justify-center gap-7 lg:flex overflow-hidden
+            hidden justify-center gap-8 lg:flex overflow-hidden
             transition-all duration-300 ease-out
             ${scrolled
               ? "max-h-0 opacity-0 pb-0 pointer-events-none -translate-y-2"
@@ -217,34 +253,54 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
             return (
               <div
                 key={n.slug}
-                className="relative"
-                onMouseEnter={() => setOpen(hasKids ? n.slug : null)}
-                onFocus={() => setOpen(hasKids ? n.slug : null)}
+                className="relative py-1 group/nav-item"
+                onMouseEnter={() => handleCategoryHover(n.slug, hasKids)}
+                onFocus={() => handleCategoryHover(n.slug, hasKids)}
               >
                 <Link
                   to="/danh-muc/$slug"
                   params={{ slug: n.slug }}
                   aria-haspopup={hasKids ? "true" : undefined}
                   aria-expanded={hasKids ? open === n.slug : undefined}
-                  className={`text-[12px] font-medium uppercase tracking-[0.15em] underline-offset-8 hover:underline ${n.slug === "sale" ? "text-sale" : ""} ${open === n.slug ? "underline" : ""}`}
-                  activeProps={{ className: "underline" }}
+                  className={`header-category-link relative block text-[11px] font-medium uppercase tracking-[0.17em] transition-colors duration-200 ${
+                    n.slug === "sale" ? "text-sale" : ""
+                  } ${open === n.slug ? "text-foreground font-semibold" : "text-foreground/80 hover:text-foreground"}`}
                 >
                   {n.label}
                 </Link>
+                {/* Thanh gạch chân lướt chuyển động mượt mà khi hover qua lại giữa các category cha */}
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute -bottom-0.5 left-0 h-[2px] w-full bg-foreground transition-all duration-300 ease-out origin-center ${
+                    open === n.slug
+                      ? "scale-x-100 opacity-100"
+                      : "scale-x-0 opacity-0 group-hover/nav-item:scale-x-75 group-hover/nav-item:opacity-40"
+                  }`}
+                />
               </div>
             );
           })}
         </nav>
         {openNav ? (
           <nav
-            className="absolute inset-x-0 top-full z-[60] border-b border-border/70 bg-background shadow-xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-200"
+            className="absolute inset-x-0 top-full z-[60] border-b border-border/70 bg-background/98 backdrop-blur-md shadow-2xl transition-all duration-200 animate-in fade-in slide-in-from-top-1"
             aria-label={`Danh mục con ${openNav.label}`}
+            onMouseEnter={handleHeaderEnter}
+            onMouseLeave={handleHeaderLeave}
           >
-            <div className="mx-auto grid max-w-[1180px] grid-cols-1 items-start gap-8 px-5 py-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_170px_210px] lg:gap-10 lg:px-10 lg:py-8">
+            <div
+              key={openNav.slug}
+              className="mx-auto grid max-w-[1180px] grid-cols-1 items-start gap-8 px-5 py-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_170px_210px] lg:gap-10 lg:px-10 lg:py-8 transition-opacity duration-200 animate-in fade-in"
+            >
               <section className="min-w-0">
-                <div className="mb-3 flex items-end justify-between gap-4 border-b border-border/70 pb-3">
+                <div
+                  style={{
+                    animation: "megaHeaderFadeIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both",
+                  }}
+                  className="mb-3 flex items-end justify-between gap-4 border-b border-border/70 pb-3"
+                >
                   <div>
-                    <h2 className="font-serif text-xl leading-tight text-foreground">{openNav.label}</h2>
+                    <h2 className="text-xl font-bold leading-tight text-foreground uppercase tracking-tight">{openNav.label}</h2>
                     <p className="mt-1 text-xs text-muted-foreground">Khám phá các thiết kế mới nhất</p>
                   </div>
                   <Link
@@ -257,26 +313,42 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
                   </Link>
                 </div>
                 <div className={`grid gap-x-5 ${megaCols.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
-                  {megaCols.map((col, i) => (
-                    <ul key={i} className="space-y-0.5">
-                      {col.map((l) => (
-                        <li key={l.slug}>
-                          <Link
-                            to="/danh-muc/$slug"
-                            params={{ slug: l.slug }}
-                            className="group flex min-h-10 items-center justify-between gap-3 rounded-sm px-2 text-sm text-muted-foreground transition-colors duration-200 hover:bg-secondary/70 hover:text-foreground focus-visible:bg-secondary/70 focus-visible:text-foreground"
-                            onClick={() => setOpen(null)}
+                  {megaCols.map((col, colIdx) => (
+                    <ul key={colIdx} className="space-y-0.5">
+                      {col.map((l, itemIdx) => {
+                        const globalIdx = colIdx * 6 + itemIdx;
+                        return (
+                          <li
+                            key={l.slug}
+                            style={{
+                              animation: "megaItemFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both",
+                              animationDelay: `${globalIdx * 28}ms`,
+                            }}
                           >
-                            <span className="truncate">{l.label}</span>
-                            <ArrowUpRight className="size-3.5 shrink-0 opacity-0 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-60 group-focus-visible:opacity-60" />
-                          </Link>
-                        </li>
-                      ))}
+                            <Link
+                              to="/danh-muc/$slug"
+                              params={{ slug: l.slug }}
+                              className="group flex min-h-10 items-center justify-between gap-3 rounded-sm px-2 text-sm text-muted-foreground transition-all duration-200 hover:bg-secondary/70 hover:text-foreground hover:translate-x-1 focus-visible:bg-secondary/70 focus-visible:text-foreground"
+                              onClick={() => setOpen(null)}
+                            >
+                              <span className="truncate">{l.label}</span>
+                              <ArrowUpRight className="size-3.5 shrink-0 opacity-0 transition-all duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-60 group-focus-visible:opacity-60" />
+                            </Link>
+                          </li>
+                        );
+                      })}
                     </ul>
                   ))}
                 </div>
               </section>
-              <section className="hidden min-w-0 lg:block">
+
+              <section
+                style={{
+                  animation: "megaItemFadeIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both",
+                  animationDelay: "80ms",
+                }}
+                className="hidden min-w-0 lg:block"
+              >
                 <h3 className="mb-3 border-b border-border/70 pb-3 text-sm font-semibold text-foreground">Khám phá thêm</h3>
                 <ul className="space-y-1">
                   <li>
@@ -291,30 +363,47 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
                   </li>
                 </ul>
               </section>
+
               {menuCollection ? (
-                <Link
-                  to="/bo-suu-tap/$slug"
-                  params={{ slug: menuCollection.slug }}
-                  className="group relative hidden aspect-[4/3] w-full overflow-hidden bg-secondary lg:block lg:aspect-[3/4]"
-                  onClick={() => setOpen(null)}
+                <div
+                  style={{
+                    animation: "megaItemFadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both",
+                    animationDelay: "120ms",
+                  }}
+                  className="hidden lg:block min-w-0"
                 >
-                  <img
-                    src={menuBannerImage}
-                    alt={`Bộ sưu tập ${menuCollection.name}`}
-                    className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <span className="absolute inset-x-3 bottom-3 bg-background px-3 py-3 text-center text-sm font-medium text-foreground">{menuBannerTitle}</span>
-                </Link>
+                  <Link
+                    to="/bo-suu-tap/$slug"
+                    params={{ slug: menuCollection.slug }}
+                    className="group relative block aspect-[4/3] w-full overflow-hidden bg-secondary lg:aspect-[3/4]"
+                    onClick={() => setOpen(null)}
+                  >
+                    <img
+                      src={menuBannerImage}
+                      alt={`Bộ sưu tập ${menuCollection.name}`}
+                      className="h-full w-full object-cover object-center transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <span className="absolute inset-x-3 bottom-3 bg-background/95 backdrop-blur-sm px-3 py-3 text-center text-sm font-medium text-foreground shadow-sm">{menuBannerTitle}</span>
+                  </Link>
+                </div>
               ) : (
-                <Link
-                  to="/danh-muc/$slug"
-                  params={{ slug: openNav.slug }}
-                  className="group relative hidden aspect-[4/3] w-full overflow-hidden bg-secondary lg:block lg:aspect-[3/4]"
-                  onClick={() => setOpen(null)}
+                <div
+                  style={{
+                    animation: "megaItemFadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both",
+                    animationDelay: "120ms",
+                  }}
+                  className="hidden lg:block min-w-0"
                 >
-                  <img src={menuBannerImage} alt={menuBannerTitle} className="h-full w-full object-cover object-right transition-transform duration-700 group-hover:scale-105" />
-                  <span className="absolute inset-x-3 bottom-3 bg-background px-3 py-3 text-center text-sm font-medium text-foreground">{menuBannerTitle}</span>
-                </Link>
+                  <Link
+                    to="/danh-muc/$slug"
+                    params={{ slug: openNav.slug }}
+                    className="group relative block aspect-[4/3] w-full overflow-hidden bg-secondary lg:aspect-[3/4]"
+                    onClick={() => setOpen(null)}
+                  >
+                    <img src={menuBannerImage} alt={menuBannerTitle} className="h-full w-full object-cover object-right transition-transform duration-700 group-hover:scale-105" />
+                    <span className="absolute inset-x-3 bottom-3 bg-background/95 backdrop-blur-sm px-3 py-3 text-center text-sm font-medium text-foreground shadow-sm">{menuBannerTitle}</span>
+                  </Link>
+                </div>
               )}
             </div>
           </nav>

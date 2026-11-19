@@ -23,7 +23,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { resolveAdminPath } from "@/lib/routes";
 import { toast } from "sonner";
@@ -34,6 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { adminApi, type Category } from "@/lib/api";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
+import { CategoryTreePicker, getCategoryPath } from "@/components/CategoryTreePicker";
 
 type FormState = {
   name: string;
@@ -42,6 +43,7 @@ type FormState = {
   sort_order: string;
   status: "active" | "archived";
   parent_id: string;
+  linked_child_ids: string[];
 };
 
 const emptyForm: FormState = {
@@ -51,6 +53,7 @@ const emptyForm: FormState = {
   sort_order: "",
   status: "active",
   parent_id: "",
+  linked_child_ids: [],
 };
 
 const DESC_MAX = 500;
@@ -68,14 +71,17 @@ function slugify(str: string) {
 }
 
 function descendantIds(items: Category[], rootId: string): Set<string> {
-  const out = new Set<string>();
+  const out = new Set<string>([rootId]);
   const walk = (id: string) => {
-    for (const c of items.filter((x) => x.parent_id === id)) {
+    const linked = items.find((item) => item.id === id)?.linked_child_ids ?? [];
+    for (const c of items.filter((item) => item.parent_id === id || linked.includes(item.id))) {
+      if (out.has(c.id)) continue;
       out.add(c.id);
       walk(c.id);
     }
   };
   walk(rootId);
+  out.delete(rootId);
   return out;
 }
 
@@ -309,7 +315,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
     return chips;
   }, [advFilter, tab]);
 
-  const filtered = useMemo(() => {
+  const matching = useMemo(() => {
     let list = items;
     if (tab === "active") list = list.filter((c) => c.status === "active");
     if (tab === "archived") list = list.filter((c) => c.status === "archived");
@@ -325,8 +331,13 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
     if (q) {
       return list.filter((c) => `${c.name} ${c.slug}`.toLowerCase().includes(q));
     }
-    return hideCollapsed(list, items, collapsed);
-  }, [items, tab, query, collapsed, advFilter]);
+    return list;
+  }, [items, tab, query, advFilter]);
+  const matchingById = useMemo(() => new Map(matching.map((category) => [category.id, category])), [matching]);
+  const filtered = useMemo(
+    () => query.trim() ? matching : hideCollapsed(matching, items, collapsed),
+    [matching, items, collapsed, query],
+  );
 
   const treeItems = useMemo(() => hideCollapsed(items, items, treeCollapsed), [items, treeCollapsed]);
 
@@ -352,6 +363,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
       sort_order: String(cat.sort_order),
       status: cat.status === "archived" ? "archived" : "active",
       parent_id: cat.parent_id ?? "",
+      linked_child_ids: cat.linked_child_ids ?? [],
     });
     setImage(categoryImage(cat));
     setImageDirty(false);
@@ -483,6 +495,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
         description: form.description.trim() || null,
         status: form.status,
         parent_id: form.parent_id || null,
+        linked_child_ids: form.linked_child_ids,
         slug: form.slug.trim() || slugify(form.name),
         ...(form.sort_order ? { sort_order: Number(form.sort_order) } : {}),
         ...(imageDirty ? { image_url: image || null } : {}),
@@ -644,6 +657,14 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
   /* FORM VIEW — theo design: header + các card section                  */
   /* ------------------------------------------------------------------ */
   if (view === "form") {
+    const selectableParents = new Set(parentOptions(items, editing?.id ?? null).map(({ id }) => id));
+    const selectableChildren = new Set(items.filter((cat) => {
+      if (cat.status !== "active" || cat.id === editing?.id || cat.id === form.parent_id ||
+        (editing && cat.parent_id === editing.id) || form.linked_child_ids.includes(cat.id)) return false;
+      const descendants = descendantIds(items, cat.id);
+      return (!editing || !descendants.has(editing.id)) && !descendants.has(form.parent_id);
+    }).map(({ id }) => id));
+
     const meta = editing as (Category & { created_at?: string | null; updated_at?: string | null }) | null;
     const inputCls = "mt-2 h-9 rounded-xs border-border/70 bg-white px-3.5 text-sm";
 
@@ -749,35 +770,57 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
             </label>
           </FormCard>
 
-          {/* Danh mục cha */}
-          <FormCard title="Danh mục cha">
-            <label className="block">
-              <FieldLabel>Danh mục cha</FieldLabel>
-              <div className="relative mt-2">
-                <select
-                  className="h-9 w-full appearance-none rounded-xs border border-input bg-white px-3 pr-10 text-sm outline-none focus:ring-1 focus:ring-ring"
-                  value={form.parent_id}
-                  onChange={(e) => setForm((f) => ({ ...f, parent_id: e.target.value }))}
-                >
-                  <option value="">Không có (Danh mục gốc)</option>
-                  {parentOptions(items, editing?.id ?? null).map((c) => {
-                    const d = c.depth ?? 0;
+          <div className="grid gap-4 md:grid-cols-2">
+            <FormCard title="Danh mục cha" bodyClassName="px-6 pb-5 pt-3">
+              <CategoryTreePicker
+                label="Danh mục cha"
+                categories={items}
+                selectableIds={selectableParents}
+                value={form.parent_id}
+                placeholder="Chọn danh mục cha"
+                emptyOption="Danh mục gốc"
+                disabled={!canWrite || saving}
+                onChange={(id) => setForm((current) => ({ ...current, parent_id: id }))}
+              />
+            </FormCard>
+
+            <FormCard title="Danh mục con có sẵn" bodyClassName="px-6 pb-5 pt-3">
+              <CategoryTreePicker
+                label="Thêm danh mục con"
+                categories={items}
+                selectableIds={selectableChildren}
+                placeholder="Chọn danh mục con"
+                disabled={!canWrite || saving}
+                onChange={(id) => setForm((current) => ({
+                  ...current,
+                  linked_child_ids: [...new Set([...current.linked_child_ids, id])],
+                }))}
+              />
+              <p className="mt-2 text-sm text-muted-foreground">
+                Danh mục được thêm vẫn thuộc cha hiện tại. Sản phẩm của danh mục đó cũng xuất hiện dưới cha này.
+              </p>
+              {form.linked_child_ids.length > 0 && (
+                <ul className="mt-3 divide-y divide-border border-y border-border">
+                  {form.linked_child_ids.map((id) => {
+                    const child = items.find((cat) => cat.id === id);
+                    if (!child) return null;
                     return (
-                      <option key={c.id} value={c.id}>
-                        {"\u00A0\u00A0\u00A0".repeat(d)}
-                        {d > 0 ? "↳ " : ""}
-                        {c.name}
-                      </option>
+                      <li key={id} className="flex items-center justify-between gap-2 py-2 text-sm">
+                        <span className="min-w-0 wrap-anywhere">{getCategoryPath(id, items).replaceAll(" > ", " › ")}</span>
+                        <Button type="button" size="sm" variant="ghost" disabled={!canWrite || saving}
+                          aria-label={`Gỡ liên kết ${child.name}`}
+                          onClick={() => setForm((current) => ({
+                            ...current, linked_child_ids: current.linked_child_ids.filter((childId) => childId !== id),
+                          }))}>
+                          Gỡ
+                        </Button>
+                      </li>
                     );
                   })}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              </div>
-              <span className="mt-1.5 block text-sm text-muted-foreground">
-                Chọn danh mục cha nếu đây là danh mục con
-              </span>
-            </label>
-          </FormCard>
+                </ul>
+              )}
+            </FormCard>
+          </div>
 
           {/* Hình ảnh */}
           <FormCard title="Hình ảnh">
@@ -1123,6 +1166,20 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                       <span className={cn("truncate text-sm", depth === 0 ? "font-semibold text-slate-950" : "font-semibold text-slate-800")}>{cat.name}</span>
                     </button>
                   </div>
+                  {open && (cat.linked_child_ids ?? []).map((id) => {
+                    const child = items.find((item) => item.id === id);
+                    if (!child) return null;
+                    return (
+                      <button key={id} type="button" onClick={() => setFocusId(id)}
+                        className="flex w-full items-center gap-2 rounded-md py-2 pr-3 text-left text-sm text-muted-foreground hover:bg-secondary/60"
+                        style={{ paddingLeft: 36 + depth * 20 }}
+                      >
+                        <CornerDownRight aria-hidden="true" className="size-4 shrink-0" />
+                        <span className="truncate">{child.name}</span>
+                        <span className="ml-auto shrink-0 text-xs">Liên kết</span>
+                      </button>
+                    );
+                  })}
                 </div>
               );
             })}
@@ -1365,11 +1422,15 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                   const archived = cat.status === "archived";
                   const focused = focusId === cat.id;
                   return (
+                    <Fragment key={cat.id}>
                     <tr
-                      key={cat.id}
                       id={`cat-row-${cat.id}`}
+                      onClick={(event) => {
+                        if ((event.target as HTMLElement).closest("button, input, a, [role='menuitem']")) return;
+                        openEdit(cat);
+                      }}
                       className={cn(
-                        "group border-b border-border/70 transition-colors last:border-b-0",
+                        "group cursor-pointer border-b border-border/70 transition-colors last:border-b-0",
                         checked || focused ? "bg-[#EAF0F6]/40" : "hover:bg-slate-50/70",
                         archived && "opacity-60",
                       )}
@@ -1390,6 +1451,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                               type="button"
                               className="grid size-5 shrink-0 place-items-center rounded-xs text-muted-foreground hover:text-foreground transition-transform duration-200"
                               aria-label={isCollapsed ? "Mở rộng" : "Thu gọn"}
+                              aria-expanded={!isCollapsed}
                               onClick={() => toggleCollapse(cat.id)}
                             >
                               {isCollapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
@@ -1481,6 +1543,35 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                         </Popover>
                       </td>
                     </tr>
+                    {!isCollapsed && advFilter.depthLevel !== "root" && (cat.linked_child_ids ?? []).map((id) => {
+                      const child = matchingById.get(id);
+                      if (!child || child.parent_id === cat.id) return null;
+                      return (
+                        <tr key={id} className={cn("border-b border-border/70 bg-secondary/20 hover:bg-secondary/45", child.status === "archived" && "opacity-60")}>
+                          <td />
+                          <td className="px-2 py-2.5 align-middle" style={{ paddingLeft: 8 + (depth + 1) * 36 }}>
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <CornerDownRight aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+                              <Thumb cat={child} className="size-9" />
+                              <div className="min-w-0">
+                                <a href={`/danhmuc/sua/${child.id}`}
+                                  onClick={(event) => { event.preventDefault(); openEdit(child); }}
+                                  className="block truncate font-semibold hover:underline">
+                                  {child.name}
+                                </a>
+                                <span className="text-xs text-muted-foreground">Liên kết</span>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-muted-foreground">{child.slug}</td>
+                          <td className="px-3 py-2.5 font-semibold tabular-nums">{child.product_count ?? 0}</td>
+                          <td className="px-3 py-2.5"><StatusPill status={child.status} /></td>
+                          <td className="px-3 py-2.5 text-center text-muted-foreground">—</td>
+                          <td />
+                        </tr>
+                      );
+                    })}
+                    </Fragment>
                   );
                 })}
               </tbody>

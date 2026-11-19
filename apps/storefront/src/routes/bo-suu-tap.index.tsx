@@ -44,25 +44,10 @@ function Collections() {
   }, [orderedItems, selectedCategory]);
 
   return (
-    <main className="pb-16">
-      <div className="w-full px-4 pt-5 md:px-6 md:pt-5">
-        <nav
-          aria-label="Breadcrumb"
-          className="relative left-1/2 mb-8 flex w-screen max-w-[100vw] -translate-x-1/2 px-4 md:mb-10 md:px-6"
-        >
-          <span className="flex w-fit max-w-full flex-wrap items-center gap-2 border-b border-border/60 pb-4 text-base font-medium text-muted-foreground">
-          <Link to="/" className="transition-colors hover:text-foreground">
-            Trang chủ
-          </Link>
-          <span aria-hidden="true" className="opacity-40">/</span>
-          <span className="text-foreground">Bộ sưu tập</span>
-          </span>
-        </nav>
-      </div>
-
+    <main className="pb-16 pt-2">
       {featured && selectedCategory === "all" && (
         <section
-          className="relative left-1/2 mt-12 w-screen max-w-[100vw] -translate-x-1/2 overflow-hidden sm:mt-16"
+          className="relative left-1/2 mt-5 w-screen max-w-[100vw] -translate-x-1/2 overflow-hidden sm:mt-5"
           aria-label={`Banner ${featured.name}`}
         >
           <Link

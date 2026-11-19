@@ -9,6 +9,7 @@ import {
   mediaAssets,
   orderItems,
   orders,
+  productColorways,
   productMedia,
   products,
   productVariants,
@@ -591,12 +592,14 @@ meRoutes.post("/orders", async (c) => {
           productName: products.name,
           priceVnd: productVariants.priceVnd,
           sizeLabel: sizes.label,
+          colorLabel: productColorways.name,
           onHand: inventoryBalances.onHand,
           reserved: inventoryBalances.reserved,
         })
         .from(productVariants)
         .innerJoin(products, eq(products.id, productVariants.productId))
         .innerJoin(sizes, eq(sizes.id, productVariants.sizeId))
+        .innerJoin(productColorways, eq(productColorways.id, productVariants.colorwayId))
         .leftJoin(
           inventoryBalances,
           and(
@@ -604,7 +607,11 @@ meRoutes.post("/orders", async (c) => {
             eq(inventoryBalances.warehouseId, wh.id),
           ),
         )
-        .where(eq(productVariants.id, it.variant_id))
+        .where(and(
+          eq(productVariants.id, it.variant_id),
+          eq(productVariants.status, "active"),
+          eq(products.status, "published"),
+        ))
         .limit(1)
     )[0];
 
@@ -625,7 +632,7 @@ meRoutes.post("/orders", async (c) => {
       sku: row.sku,
       productName: row.productName,
       sizeLabel: row.sizeLabel,
-      colorLabel: null,
+      colorLabel: row.colorLabel,
       unitPrice,
       qty: it.qty,
       lineTotal: unitPrice * it.qty,

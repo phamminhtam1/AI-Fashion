@@ -14,7 +14,10 @@ export async function markOrderPaid(db: Db, orderIdOrNumber: string, paymentRef:
   const [existing] = await db
     .select({
       id: orders.id,
+      status: orders.status,
       paymentStatus: orders.paymentStatus,
+      paidAt: orders.paidAt,
+      paymentRef: orders.paymentRef,
       customerId: orders.customerId,
       grandTotalVnd: orders.grandTotalVnd,
     })
@@ -26,7 +29,7 @@ export async function markOrderPaid(db: Db, orderIdOrNumber: string, paymentRef:
     return false;
   }
 
-  if (existing.paymentStatus === "paid") {
+  if (existing.paymentStatus === "paid" && existing.status === "confirmed") {
     return true;
   }
 
@@ -34,8 +37,8 @@ export async function markOrderPaid(db: Db, orderIdOrNumber: string, paymentRef:
     .update(orders)
     .set({
       paymentStatus: "paid",
-      paidAt: new Date(),
-      paymentRef,
+      paidAt: existing.paidAt ?? new Date(),
+      paymentRef: existing.paymentStatus === "paid" ? existing.paymentRef : paymentRef,
       status: "confirmed",
       updatedAt: new Date(),
     })

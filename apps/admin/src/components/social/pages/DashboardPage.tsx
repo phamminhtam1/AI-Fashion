@@ -179,7 +179,7 @@ function Row({ c, onOpen }: { c: ChannelAccount; onOpen: () => void }) {
   const tone = c.status === "active" ? "green" : c.status === "paused" ? "amber" : "rose";
   const text = c.status === "active" ? "Đang hoạt động" : c.status === "paused" ? "Tạm dừng" : "Lỗi kết nối";
   return (
-    <tr className="hover:bg-slate-50/60">
+    <tr onClick={(event) => { if ((event.target as HTMLElement).closest("button, input, a")) return; onOpen(); }} className="cursor-pointer hover:bg-slate-50/60">
       <td className="py-3 pl-4"><input type="checkbox" aria-label={`Chọn ${CHANNEL_META[c.id].name}`} /></td>
       <td className="py-3"><div className="flex items-center gap-3"><ChannelLogo id={c.id} /><div><p className="font-semibold">{CHANNEL_META[c.id].name}</p><p className="text-xs text-slate-500">{c.id === "facebook" || c.id === "shopee" ? c.accountName : c.handle}</p></div></div></td>
       <td><Pill tone={tone}><Dot />{text}</Pill></td>

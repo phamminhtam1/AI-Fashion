@@ -1,16 +1,17 @@
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { ArrowRight, Heart, Minus, Plus, RefreshCw, Sparkles, Star, Truck } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { fetchProductsByIds, formatVND, getCategory, getProduct, products, type Product } from "@/lib/products";
 import { useStore } from "@/lib/store";
 import { ProductCard } from "@/components/site/ProductCard";
+import { ProductReviews } from "@/components/site/ProductReviews";
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { colorwayHasStock, findVariant, isSizeInStock } from "@/lib/variant-stock";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { VirtualTryOnDialog } from "@/components/tryon/VirtualTryOnDialog";
-import { fetchProductReviews, type PublicProductReview } from "@/lib/api";
+import { fetchProductReviews, trackProductView, type PublicProductReview } from "@/lib/api";
 import hero from "@/assets/hero.jpg";
 
 export const Route = createFileRoute("/san-pham/$slug")({
@@ -40,41 +41,12 @@ export const Route = createFileRoute("/san-pham/$slug")({
   component: ProductPage,
 });
 
-function preloadImage(src: string) {
-  return new Promise<void>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve();
-    image.onerror = () => reject(new Error("image load failed"));
-    image.src = src;
-    if (image.complete) resolve();
-  });
-}
-
 const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const ADJACENT_MS = 800;
 const JUMP_MS = 1000;
-const THUMB_VISIBLE = 4;
-const THUMB_W_PX = 80; // w-20
-const THUMB_GAP_PX = 8; // gap-2
-const THUMB_H_PX = (THUMB_W_PX * 4) / 3; // aspect-[3/4]
-const THUMB_SLOT_PX = THUMB_H_PX + THUMB_GAP_PX;
-const THUMB_VIEWPORT_PX = THUMB_H_PX * THUMB_VISIBLE + THUMB_GAP_PX * (THUMB_VISIBLE - 1);
 
 function filmDurationForSteps(steps: number) {
   return Math.abs(steps) <= 1 ? ADJACENT_MS : JUMP_MS;
-}
-
-/** Shortest circular delta; forward wins ties (last→first is +1). */
-function loopDelta(from: number, to: number, n: number) {
-  if (n <= 0 || from === to) return 0;
-  const forward = (to - from + n) % n;
-  const backward = (from - to + n) % n;
-  return forward <= backward ? forward : -backward;
-}
-
-function normalizeStripIndex(index: number, n: number) {
-  // Keep cursor in the middle copy of a triple track [n, 2n).
-  return ((index % n) + n) % n + n;
 }
 
 function ProductPage() {
@@ -108,8 +80,7 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
   const navigate = useNavigate();
 
   const initialCw = p.colorways[0];
-  const initialGallery = initialCw?.images?.length ? initialCw.images : p.images;
-  const initialLoop = initialGallery.length > THUMB_VISIBLE;
+  const gallery = [...new Set([...p.images, ...p.colorways.flatMap((colorway) => colorway.images)])];
 
   const [colorwayId, setColorwayId] = useState(initialCw?.id ?? "");
   const cw = p.colorways.find((c) => c.id === colorwayId) ?? p.colorways[0];
@@ -127,9 +98,27 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
   const [tryOnOpen, setTryOnOpen] = useState(false);
   const [reviewData, setReviewData] = useState<{ summary: { count: number; average: number }; items: PublicProductReview[] } | null>(null);
   const [recentlyViewed, setRecentlyViewed] = useState<Product[]>([]);
+  const trackedViewRef = useRef<string | null>(null);
 
   const currentVariant = size ? findVariant(p.variants, colorwayId, size) : null;
   const currentStock = currentVariant ? currentVariant.available : null;
+  const pricedVariants = p.variants.filter(
+    (variant) => (!colorwayId || variant.colorwayId === colorwayId) && variant.price !== undefined,
+  );
+  const priceVariant = currentVariant ??
+    pricedVariants.reduce<Product["variants"][number] | undefined>(
+      (lowest, variant) => !lowest || variant.price! < lowest.price! ? variant : lowest,
+      undefined,
+    );
+  const displayedPrice = priceVariant?.price ?? p.salePrice ?? p.price;
+  const comparePrice = priceVariant?.price !== undefined ? priceVariant.compareAtPrice : p.salePrice ? p.price : null;
+  const priceVaries = !currentVariant && pricedVariants.some((variant) => variant.price !== displayedPrice);
+
+  useEffect(() => {
+    if (trackedViewRef.current === p.id) return;
+    trackedViewRef.current = p.id;
+    void trackProductView(p.id).catch(() => undefined);
+  }, [p.id]);
 
   useEffect(() => {
     let active = true;
@@ -195,67 +184,44 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
     .concat(products.filter((x) => x.bestSeller && x.id !== p.id))
     .slice(0, 4);
 
-  // Shared stripIndex: main slides horizontally, thumbs vertically; selected always at top of 4-slot window.
-  // >4 images → triple track so last↔first loops as one circle.
-  const [gallery, setGallery] = useState<string[]>(initialGallery);
-  const [stripIndex, setStripIndex] = useState(initialLoop ? initialGallery.length : 0);
-  const [galleryKey, setGalleryKey] = useState(0);
+  const desktopThumbsRef = useRef<HTMLDivElement>(null);
+  const mobileThumbsRef = useRef<HTMLDivElement>(null);
+  const [img, setImg] = useState(0);
   const [transitionMs, setTransitionMs] = useState(ADJACENT_MS);
-  const [stripReady, setStripReady] = useState(true);
   const [zooming, setZooming] = useState(false);
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
-
-  const n = gallery.length;
-  const loop = n > THUMB_VISIBLE;
-  const img = n === 0 ? 0 : loop ? ((stripIndex % n) + n) % n : stripIndex;
-  const track = loop ? [...gallery, ...gallery, ...gallery] : gallery;
-
-  useEffect(() => {
-    gallery.forEach((src) => {
-      void preloadImage(src).catch(() => { });
-    });
-  }, [gallery]);
 
   useEffect(() => {
     setZooming(false);
     setZoomOrigin({ x: 50, y: 50 });
-  }, [img, galleryKey]);
+  }, [img]);
 
-  const settleLoopIfNeeded = () => {
-    if (!loop || n === 0) return;
-    const normalized = normalizeStripIndex(stripIndex, n);
-    if (normalized === stripIndex) return;
-    setStripReady(false);
-    setStripIndex(normalized);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => setStripReady(true));
-    });
-  };
-
-  const changeImage = (nextIndex: number) => {
-    if (n === 0 || nextIndex < 0 || nextIndex >= n) return;
-    const delta = loop ? loopDelta(img, nextIndex, n) : nextIndex - img;
-    if (delta === 0) return;
-    setTransitionMs(filmDurationForSteps(delta));
-    setStripIndex((i) => i + delta);
+  const changeImage = (nextIndex: number, jump = false) => {
+    if (nextIndex < 0 || nextIndex >= gallery.length) return;
+    setTransitionMs(jump ? 0 : filmDurationForSteps(nextIndex - img));
+    setImg(nextIndex);
+    const behavior = jump || window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    for (const [strip, vertical] of [[desktopThumbsRef.current, true], [mobileThumbsRef.current, false]] as const) {
+      if (!strip?.clientWidth) continue;
+      const thumbnail = strip.children[nextIndex];
+      if (!thumbnail) continue;
+      const bounds = strip.getBoundingClientRect();
+      const item = thumbnail.getBoundingClientRect();
+      const start = vertical ? item.top - bounds.top : item.left - bounds.left;
+      const end = vertical ? item.bottom - bounds.bottom : item.right - bounds.right;
+      const distance = start < 0 ? start : Math.max(0, end);
+      if (distance) strip.scrollBy(vertical ? { top: distance, behavior } : { left: distance, behavior });
+    }
   };
 
   const handleColorwayChange = (nextId: string) => {
-    if (nextId === colorwayId) return;
-    setColorwayId(nextId);
-    setSize(null);
-
+    if (nextId !== colorwayId) {
+      setColorwayId(nextId);
+      setSize(null);
+    }
     const nextCw = p.colorways.find((c) => c.id === nextId);
-    const nextGallery = nextCw?.images?.length ? nextCw.images : p.images;
-    const nextLoop = nextGallery.length > THUMB_VISIBLE;
-    setGalleryKey((k) => k + 1);
-    setStripReady(false);
-    setGallery(nextGallery);
-    setStripIndex(nextLoop ? nextGallery.length : 0);
-    setTransitionMs(0);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => setStripReady(true));
-    });
+    const colorImage = nextCw?.images[0];
+    if (colorImage) changeImage(gallery.indexOf(colorImage), true);
   };
 
   const onZoomMove = (e: MouseEvent<HTMLDivElement>) => {
@@ -344,51 +310,28 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
   );
 
   return (
-    <div className="mx-auto max-w-[1600px] px-4 py-6 md:px-6 md:py-10">
-      <nav aria-label="Breadcrumb" className="relative left-1/2 mb-8 flex w-screen max-w-[100vw] -translate-x-1/2 px-4 md:mb-10 md:px-6">
-        <span className="flex w-fit max-w-full flex-wrap items-center gap-2 border-b border-border/60 pb-4 text-base font-medium text-muted-foreground">
-        <Link to="/" className="hover:text-foreground transition-colors">Trang chủ</Link>
-        <span className="opacity-40">/</span>
-        {cat && (
-          <>
-            <Link to="/danh-muc/$slug" params={{ slug: cat.slug }} className="hover:text-foreground transition-colors">{cat.name}</Link>
-            <span className="opacity-40">/</span>
-          </>
-        )}
-        <span className="text-foreground">{p.name}</span>
-        </span>
-      </nav>
-
+    <div className="mx-auto max-w-[1600px] px-4 py-4 md:px-6 md:py-8">
       <div className="grid gap-8 xl:grid-cols-[1.3fr_1fr] xl:gap-12">
-        <div className="mx-auto grid w-full max-w-[760px] gap-3 xl:mx-0 xl:max-w-none xl:grid-cols-[80px_1fr]">
+        <div className="mx-auto grid w-full min-w-0 max-w-[760px] gap-3 xl:mx-0 xl:max-w-none xl:grid-cols-[80px_minmax(0,1fr)]">
           {/* Phones and tablets: horizontal strip */}
           <div
-            key={`thumbs-m-${galleryKey}`}
-            className="order-2 flex gap-2 overflow-x-auto xl:hidden motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-200"
+            ref={mobileThumbsRef}
+            role="group"
+            aria-label="Ảnh thu nhỏ sản phẩm"
+            className="no-scrollbar order-2 flex min-w-0 gap-2 overflow-x-auto xl:hidden"
           >
             {gallery.map((src, i) => renderThumb(src, i, `m-${src}-${i}`))}
           </div>
 
-          {/* Wide desktop: vertical filmstrip, max 4 visible; loops when >4 */}
-          <div
-            className="order-1 hidden overflow-hidden xl:block"
-            style={{ height: THUMB_VIEWPORT_PX }}
-          >
+          <div className="relative order-1 hidden xl:block">
             <div
-              key={`thumbs-d-${galleryKey}`}
-              className={cn(
-                "flex w-20 flex-col gap-2 will-change-transform motion-reduce:transition-none",
-                stripReady && "transition-transform",
-              )}
-              style={{
-                transform: `translate3d(0, -${(loop ? stripIndex : 0) * THUMB_SLOT_PX}px, 0)`,
-                transitionDuration: stripReady ? `${transitionMs}ms` : "0ms",
-                transitionTimingFunction: EASE,
-              }}
+              ref={desktopThumbsRef}
+              role="region"
+              aria-label="Ảnh thu nhỏ sản phẩm"
+              tabIndex={0}
+              className="no-scrollbar absolute inset-0 flex flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-y-contain [&>button]:w-full"
             >
-              {track.map((src, i) =>
-                renderThumb(src, n === 0 ? 0 : i % n, `d-${src}-${i}`),
-              )}
+              {gallery.map((src, i) => renderThumb(src, i, `d-${src}-${i}`))}
             </div>
           </div>
 
@@ -402,35 +345,25 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
             onMouseMove={onZoomMove}
           >
             <div
-              key={galleryKey}
-              className={cn(
-                "flex h-full w-full will-change-transform motion-reduce:transition-none",
-                stripReady && "transition-transform",
-              )}
+              className="flex h-full w-full will-change-transform transition-transform motion-reduce:transition-none"
               style={{
-                transform: `translate3d(-${stripIndex * 100}%, 0, 0)`,
-                transitionDuration: stripReady ? `${transitionMs}ms` : "0ms",
+                transform: `translate3d(-${img * 100}%, 0, 0)`,
+                transitionDuration: `${transitionMs}ms`,
                 transitionTimingFunction: EASE,
               }}
-              onTransitionEnd={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.propertyName !== "transform") return;
-                settleLoopIfNeeded();
-              }}
             >
-              {track.map((src, i) => {
-                const logical = n === 0 ? 0 : i % n;
+              {gallery.map((src, i) => {
                 return (
                   <div key={`${src}-${i}`} className="h-full w-full shrink-0 grow-0 basis-full overflow-hidden">
                     <img
                       src={src}
-                      alt={logical === img ? p.name : ""}
+                      alt={i === img ? p.name : ""}
                       width={768}
                       height={1024}
                       draggable={false}
                       className="h-full w-full cursor-zoom-in object-cover transition-transform duration-500 ease-out motion-reduce:transition-none motion-reduce:scale-100"
                       style={
-                        logical === img && i === stripIndex
+                        i === img
                           ? {
                             transformOrigin: `${zoomOrigin.x}% ${zoomOrigin.y}%`,
                             transform: zooming ? "scale(1.35)" : "scale(1)",
@@ -446,16 +379,16 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
         </div>
 
         <div className="mx-auto w-full max-w-[760px] xl:sticky xl:top-40 xl:mx-0 xl:max-w-none xl:self-start">
-          {p.isNew && <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">Hàng mới</p>}
           <h1 className="mt-2 text-2xl md:text-3xl">{p.name}</h1>
           <div className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
             <div className="flex">{Array.from({ length: 5 }).map((_, i) => <Star key={i} className={`h-3.5 w-3.5 ${i < Math.round(reviewData?.summary.average ?? p.rating) ? "fill-foreground text-foreground" : ""}`} />)}</div>
             {(reviewData?.summary.average ?? p.rating).toFixed(1)} · {reviewData?.summary.count ?? p.reviews} đánh giá
           </div>
           <div className="mt-5 flex items-baseline gap-3 text-xl">
-            {p.salePrice ? (
-              <><span className="text-sale">{formatVND(p.salePrice)}</span><span className="text-base text-muted-foreground line-through">{formatVND(p.price)}</span></>
-            ) : formatVND(p.price)}
+            {priceVaries && <span className="text-sm text-muted-foreground">Từ</span>}
+            {comparePrice != null && comparePrice > displayedPrice ? (
+              <><span className="text-sale">{formatVND(displayedPrice)}</span><span className="text-base text-muted-foreground line-through">{formatVND(comparePrice)}</span></>
+            ) : formatVND(displayedPrice)}
           </div>
 
           {p.colorways.length > 0 && (
@@ -469,7 +402,9 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
                       key={c.id}
                       type="button"
                       onClick={() => handleColorwayChange(c.id)}
-                      aria-label={`Màu ${i + 1}`}
+                      aria-label={c.name ?? `Màu ${i + 1}`}
+                      title={c.name}
+                      aria-pressed={selected}
                       className={cn(
                         "relative h-[68px] w-[52px] overflow-hidden border-2 transition-[border-color,transform,opacity] duration-200 active:scale-[0.96] motion-reduce:transition-none",
                         selected ? "border-[#8B1E2D]" : "border-border",
@@ -499,15 +434,13 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
                   <button
                     key={s}
                     type="button"
-                    disabled={!inStock}
-                    onClick={() => inStock && setSize(s)}
+                    onClick={() => setSize(s)}
                     aria-label={inStock ? undefined : `Size ${s} hết hàng`}
-                    aria-disabled={!inStock ? true : undefined}
+                    aria-pressed={selected}
                     className={cn(
                       "relative h-11 min-w-14 border px-3 text-sm transition",
-                      !inStock && "cursor-not-allowed opacity-40 border-border text-muted-foreground",
-                      inStock && selected && "border-foreground bg-primary text-primary-foreground",
-                      inStock && !selected && "border-border hover:border-foreground",
+                      !inStock && !selected && "opacity-50 text-muted-foreground",
+                      selected ? "border-foreground bg-primary text-primary-foreground" : "border-border hover:border-foreground",
                     )}
                   >
                     <span className={cn(!inStock && "opacity-70")}>{s}</span>
@@ -658,33 +591,61 @@ function ProductDetail({ product: p, slug }: { product: Product; slug: string })
           </div>
 
           <Accordion type="single" collapsible defaultValue="desc" className="mt-8 border-t border-border">
-            <AccordionItem value="desc"><AccordionTrigger className="text-xs uppercase tracking-widest">Mô tả</AccordionTrigger><AccordionContent className="leading-relaxed text-muted-foreground">{p.description}</AccordionContent></AccordionItem>
-            <AccordionItem value="mat"><AccordionTrigger className="text-xs uppercase tracking-widest">Chất liệu & bảo quản</AccordionTrigger><AccordionContent className="text-muted-foreground">Chất liệu: {p.material}. Giặt tay hoặc giặt khô, không dùng chất tẩy, ủi ở nhiệt độ thấp.</AccordionContent></AccordionItem>
-            <AccordionItem value="ship"><AccordionTrigger className="text-xs uppercase tracking-widest">Vận chuyển & đổi trả</AccordionTrigger><AccordionContent className="text-muted-foreground">Giao nội thành {storeSettings.shipping.cityDeliveryDays.toLowerCase()}, các tỉnh thành khác {storeSettings.shipping.otherDeliveryDays.toLowerCase()}. Đổi trả trong {storeSettings.returns.returnWindowDays} ngày: {storeSettings.returns.conditions}</AccordionContent></AccordionItem>
+            <AccordionItem value="desc">
+              <AccordionTrigger className="text-xs uppercase tracking-widest font-semibold hover:no-underline">
+                Mô tả
+              </AccordionTrigger>
+              <AccordionContent className="pt-2 pb-4 text-foreground">
+                {/* Thông số sản phẩm từ backend */}
+                {p.specifications && p.specifications.length > 0 ? (
+                  <div className="w-full overflow-hidden border-t border-border/70 text-xs sm:text-[13px] my-1">
+                    <table className="w-full border-collapse">
+                      <tbody>
+                        {p.specifications.map((spec, idx) => (
+                          <tr key={idx} className="border-b border-border/70 last:border-b-0">
+                            <td className="w-[30%] sm:w-[26%] py-3 pr-4 border-r border-border/70 text-muted-foreground font-normal">
+                              {spec.label}
+                            </td>
+                            <td className="w-[70%] sm:w-[74%] py-3 pl-4 sm:pl-6 text-foreground font-medium">
+                              {spec.value}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : p.description ? (
+                  <div
+                    className="prose prose-sm max-w-none text-xs sm:text-[13px] my-1 text-foreground"
+                    dangerouslySetInnerHTML={{ __html: p.description }}
+                  />
+                ) : null}
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="mat">
+              <AccordionTrigger className="text-xs uppercase tracking-widest font-semibold hover:no-underline">
+                Chất liệu & bảo quản
+              </AccordionTrigger>
+              <AccordionContent className="text-muted-foreground text-xs leading-relaxed">
+                Chất liệu: {p.material || "Vải cao cấp"}. Giặt tay hoặc giặt khô, không dùng chất tẩy, ủi ở nhiệt độ thấp.
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="ship">
+              <AccordionTrigger className="text-xs uppercase tracking-widest font-semibold hover:no-underline">
+                Vận chuyển & đổi trả
+              </AccordionTrigger>
+              <AccordionContent className="text-muted-foreground text-xs leading-relaxed">
+                Giao nội thành {storeSettings.shipping.cityDeliveryDays.toLowerCase()}, các tỉnh thành khác {storeSettings.shipping.otherDeliveryDays.toLowerCase()}. Đổi trả trong {storeSettings.returns.returnWindowDays} ngày: {storeSettings.returns.conditions}
+              </AccordionContent>
+            </AccordionItem>
           </Accordion>
 
-          <section className="mt-10 pt-6" aria-labelledby="reviews-heading">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-xs uppercase tracking-widest text-muted-foreground">Đánh giá từ khách hàng</p>
-                <h2 id="reviews-heading" className="mt-2 text-2xl">Trải nghiệm thực tế</h2>
-              </div>
-              {reviewData && <div className="text-right"><p className="text-2xl font-medium">{reviewData.summary.average.toFixed(1)} <span className="text-amber-400">★</span></p><p className="text-xs text-muted-foreground">{reviewData.summary.count} đánh giá đã xác thực</p></div>}
-            </div>
-            {reviewData?.items.length ? (
-              <div className="mt-5 space-y-4">
-                {reviewData.items.map((review) => (
-                  <article key={review.id} className="border-b border-border/60 pb-4">
-                    <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-sm"><span className="font-medium">{review.customer_name}</span><span className="text-emerald-700 dark:text-emerald-400 text-xs">✓ Đã mua hàng</span></div><span className="text-amber-400 text-sm">{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span></div>
-                    {review.title && <h3 className="mt-2 text-sm font-medium">{review.title}</h3>}
-                    {review.comment && <p className="mt-1 text-sm leading-6 text-muted-foreground">{review.comment}</p>}
-                  </article>
-                ))}
-              </div>
-            ) : <p className="mt-5 text-sm text-muted-foreground">Chưa có đánh giá. Hãy là người đầu tiên chia sẻ trải nghiệm sau khi mua hàng.</p>}
-          </section>
         </div>
       </div>
+
+      {reviewData && reviewData.items.length > 0 && (
+        <ProductReviews summary={reviewData.summary} items={reviewData.items} />
+      )}
 
       <VirtualTryOnDialog
         open={tryOnOpen}

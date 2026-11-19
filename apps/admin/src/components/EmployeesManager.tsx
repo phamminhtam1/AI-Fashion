@@ -408,7 +408,7 @@ export function EmployeesManager({ embedded = false, permissions = [] }: { embed
                 : pageItems.map((employee) => {
                   const style = roleStyle[employee.roleCode];
                   const RoleIcon = style?.icon ?? UserRound;
-                  return <tr key={employee.id} className={cn("transition-colors hover:bg-slate-50/80", selectedIds.has(employee.id) && "bg-slate-50")}>
+                  return <tr key={employee.id} onClick={(event) => { if ((event.target as HTMLElement).closest("button, input, [role='checkbox'], [role='menuitem']")) return; setDetailEmployee(employee); }} className={cn("cursor-pointer transition-colors hover:bg-slate-50/80", selectedIds.has(employee.id) && "bg-slate-50")}>
                     <td className="px-3 py-2.5"><Checkbox checked={selectedIds.has(employee.id)} onChange={() => toggleSelected(employee.id)} label={`Chọn ${employee.name}`} /></td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-3">

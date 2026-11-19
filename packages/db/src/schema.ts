@@ -1,6 +1,9 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
+  index,
   integer,
   jsonb,
   numeric,
@@ -133,6 +136,15 @@ export const categories = pgTable("categories", {
   updatedAt: updatedAt(),
 });
 
+export const categoryParents = pgTable("category_parents", {
+  parentId: uuid("parent_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
+  childId: uuid("child_id").notNull().references(() => categories.id, { onDelete: "cascade" }),
+}, (t) => [
+  primaryKey({ columns: [t.parentId, t.childId] }),
+  index("category_parents_child_idx").on(t.childId),
+  check("category_parents_distinct_check", sql`${t.parentId} <> ${t.childId}`),
+]);
+
 export const occasions = pgTable("occasions", {
   id: id(),
   code: text("code").notNull().unique(),
@@ -162,6 +174,7 @@ export const products = pgTable("products", {
     .references(() => categories.id),
   sizeChartId: uuid("size_chart_id").references(() => sizeCharts.id),
   status: text("status").notNull().default("draft"), // draft|published|archived
+  viewCount: integer("view_count").notNull().default(0),
   publishedAt: ts("published_at"),
   newUntil: ts("new_until"),
   isBestSeller: boolean("is_best_seller").notNull().default(false),
@@ -242,6 +255,9 @@ export const productColorways = pgTable("product_colorways", {
     .notNull()
     .references(() => products.id),
   sortOrder: integer("sort_order").notNull().default(0),
+  name: text("name"),
+  colorHex: text("color_hex"),
+  colorId: uuid("color_id").references(() => colors.id),
   createdAt: createdAt(),
 });
 
@@ -319,6 +335,7 @@ export const collections = pgTable("collections", {
   sortOrder: integer("sort_order").notNull().default(0),
   isFeatured: boolean("is_featured").notNull().default(false),
   status: text("status").notNull().default("draft"),
+  viewCount: integer("view_count").notNull().default(0),
   startsAt: ts("starts_at"),
   endsAt: ts("ends_at"),
   seoTitle: text("seo_title"),
@@ -591,6 +608,9 @@ export const productReviews = pgTable(
     title: text("title"),
     comment: text("comment").notNull().default(""),
     status: text("status").notNull().default("published"), // published|hidden
+    reply: text("reply"),
+    repliedBy: uuid("replied_by").references(() => accounts.id, { onDelete: "set null" }),
+    repliedAt: ts("replied_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

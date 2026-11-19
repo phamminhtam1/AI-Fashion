@@ -816,6 +816,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                       <div className="flex items-center gap-3 border-t border-border/70 pt-2 text-xs text-muted-foreground">
                         <span>{item.product_count} sản phẩm</span>
                         <span>{item.gallery_images?.length ?? 0} ảnh album</span>
+                        <span>{Number(item.view_count ?? 0).toLocaleString("vi-VN")} lượt xem</span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                         {canWrite && (

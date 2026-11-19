@@ -6,6 +6,7 @@ import {
   enrichTree,
   sortTreeOrder,
   rollupProductCounts,
+  withAdditionalParents,
 } from "./category-tree.js";
 
 const nodes = [
@@ -64,5 +65,18 @@ describe("category-tree", () => {
     assert.equal(counts.get("a"), 4);
     // d has 1 (p5)
     assert.equal(counts.get("d"), 1);
+  });
+
+  it("includes linked children once and rejects cycles across parent links", () => {
+    const graph = withAdditionalParents(nodes, [
+      { parentId: "d", childId: "b" },
+      { parentId: "d", childId: "c" },
+    ]);
+    assert.deepEqual(collectDescendantIds(graph, "d").sort(), ["b", "c"]);
+    assert.equal(wouldCreateCycle(graph, "d", "c"), true);
+    assert.equal(enrichTree(graph).find((node) => node.id === "d")?.child_count, 2);
+    const counts = rollupProductCounts(graph, new Map([["b", ["p1"]], ["c", ["p1", "p2"]]]));
+    assert.equal(counts.get("a"), 2);
+    assert.equal(counts.get("d"), 2);
   });
 });

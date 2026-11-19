@@ -6,7 +6,7 @@ import pants from "@/assets/p-pants.jpg";
 import skirt from "@/assets/p-skirt.jpg";
 import coat from "@/assets/p-coat.jpg";
 import acc from "@/assets/p-acc.jpg";
-import { fetchCategories, fetchProduct, fetchProducts, mediaUrl, type ApiProduct } from "./api";
+import { fetchCategories, fetchProduct, fetchProducts, mediaUrl, type ApiProduct, type CatalogFacets } from "./api";
 
 export type Category = {
   id: string;
@@ -15,6 +15,7 @@ export type Category = {
   image: string;
   description: string;
   parent_id: string | null;
+  additional_parent_ids?: string[];
 };
 
 const catImage: Record<string, string> = {
@@ -36,7 +37,7 @@ export type Product = {
   price: number;
   salePrice?: number | undefined;
   images: string[];
-  colorways: Array<{ id: string; thumbnail: string; images: string[] }>;
+  colorways: Array<{ id: string; name?: string; thumbnail: string; images: string[] }>;
   colors: { name: string; hex: string }[];
   sizes: string[];
   variants: Array<{
@@ -55,12 +56,14 @@ export type Product = {
   reviews: number;
   material: string;
   description: string;
+  specifications?: Array<{ label: string; value: string }>;
   occasion: string;
 };
 
 export type NavItem = {
   label: string;
   slug: string;
+  image?: string;
   children?: { label: string; slug: string }[];
 };
 
@@ -68,34 +71,50 @@ let cache: Product[] = [];
 let categoriesCache: Category[] = [];
 let loadedAt = 0;
 let categoriesLoadedAt = 0;
-/** TTL set to 5 minutes to prevent frequent full-catalog fetches during user navigation */
-const CATALOG_TTL_MS = 5 * 60 * 1000;
+/** TTL set to 15 seconds so changes in admin (new categories/products) appear promptly */
+const CATALOG_TTL_MS = 15 * 1000;
 let inFlightCatalogPromise: Promise<void> | null = null;
 let inFlightCategoriesPromise: Promise<Category[]> | null = null;
+
+export function parseProductSpecifications(html?: string | null): Array<{ label: string; value: string }> {
+  if (!html) return [];
+  const specs: Array<{ label: string; value: string }> = [];
+  const trRegex = /<tr[^>]*>[\s\S]*?<td[^>]*>([\s\S]*?)<\/td>[\s\S]*?<td[^>]*>([\s\S]*?)<\/td>[\s\S]*?<\/tr>/gi;
+  let match;
+  while ((match = trRegex.exec(html)) !== null) {
+    const rawLabel = match[1].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+    const rawValue = match[2].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+    if (rawLabel && rawValue) {
+      specs.push({ label: rawLabel, value: rawValue });
+    }
+  }
+  return specs;
+}
 
 export function mapApiProduct(p: ApiProduct): Product {
   const compare = p.sale_compare_vnd;
   const price = compare && compare > p.price_vnd ? compare : p.price_vnd;
   const salePrice = compare && compare > p.price_vnd ? p.price_vnd : undefined;
   const fallback = catImage[p.category?.slug ?? ""] ?? dress;
+  const variants = (p.variants ?? []).filter((variant) => !variant.status || variant.status === "active");
+  const activeColorways = new Set(variants.map((variant) => variant.colorway_id ?? variant.color?.code));
+  const productImages = p.images.length
+    ? p.images.map((img) => img.startsWith("/media") ? mediaUrl(img) : img)
+    : [fallback];
   const colorways = (p.colorways ?? [])
-    .filter((c) => c.images?.length)
-    .map((c) => ({
-      id: c.id,
-      thumbnail: mediaUrl(c.thumbnail ?? c.images[0]!),
-      images: c.images.map((img) => (img.startsWith("http") ? img : mediaUrl(img))),
-    }));
-  const images = colorways[0]?.images?.length
-    ? colorways[0].images
-    : p.images.length
-      ? p.images.map((img) =>
-          img.startsWith("/media") || img.startsWith("http")
-            ? img.startsWith("http")
-              ? img
-              : mediaUrl(img)
-            : img,
-        )
-      : [fallback];
+    .filter((c) => activeColorways.has(c.id) || (!p.variants?.length && c.images.length > 0))
+    .map((c) => {
+      const images = c.images.length
+        ? c.images.map((img) => img.startsWith("http") ? img : mediaUrl(img))
+        : productImages;
+      return {
+        id: c.id,
+        name: c.name ?? p.colors.find((color) => color.code === c.id)?.name ?? "Màu",
+        thumbnail: c.thumbnail ? mediaUrl(c.thumbnail) : images[0] ?? fallback,
+        images,
+      };
+    });
+  const images = productImages;
   return {
     id: p.id,
     slug: p.slug,
@@ -107,7 +126,7 @@ export function mapApiProduct(p: ApiProduct): Product {
     colorways,
     colors: p.colors.map((c) => ({ name: c.name, hex: c.hex ?? "#ccc" })),
     sizes: p.sizes.map((s) => s.label),
-    variants: (p.variants ?? []).map((v) => ({
+    variants: variants.map((v) => ({
       id: v.id,
       sku: v.sku,
       colorwayId: v.colorway_id ?? v.color?.code ?? "",
@@ -122,6 +141,7 @@ export function mapApiProduct(p: ApiProduct): Product {
     reviews: 24,
     material: p.material ?? "",
     description: p.description,
+    specifications: p.specifications ?? parseProductSpecifications(p.description),
     occasion: p.occasion ?? "",
   };
 }
@@ -178,9 +198,15 @@ export function hydrateCatalog(p?: Product[], c?: Category[]) {
     cache = [...p];
     updated = true;
   }
-  if (c && c.length > 0 && categoriesCache.length === 0) {
-    categoriesCache = [...c];
-    updated = true;
+  if (c && c.length > 0) {
+    const hasDiff =
+      categoriesCache.length !== c.length ||
+      c.some((cat, i) => cat.id !== categoriesCache[i]?.id);
+    if (hasDiff) {
+      categoriesCache = [...c];
+      categoriesLoadedAt = Date.now();
+      updated = true;
+    }
   }
   if (updated) {
     loadedAt = Date.now();
@@ -207,15 +233,14 @@ export function registerProducts(prods: Product[]) {
 
 /** Slugs of this category and all descendants (for listing). */
 export function categorySubtreeSlugs(slug: string): Set<string> {
-  const norm = slug === "vay-dam" ? "dam" : slug;
-  const root = categoriesCache.find((c) => c.slug === norm || c.slug === slug);
-  if (!root) return new Set([slug, norm]);
-  const out = new Set<string>([root.slug, slug, norm]);
+  const root = getCategory(slug);
+  if (!root) return new Set([slug]);
+  const out = new Set<string>([root.slug, slug]);
   const queue = [root.id];
   while (queue.length) {
     const id = queue.shift()!;
     for (const child of categoriesCache) {
-      if (child.parent_id === id) {
+      if (!out.has(child.slug) && (child.parent_id === id || child.additional_parent_ids?.includes(id))) {
         out.add(child.slug);
         queue.push(child.id);
       }
@@ -303,7 +328,8 @@ export async function ensureCategories(force = false): Promise<Category[]> {
         name: c.name,
         description: c.description ?? "",
         parent_id: c.parent_id,
-        image: catImage[c.slug] ?? dress,
+        additional_parent_ids: c.additional_parent_ids ?? [],
+        image: c.image_url || catImage[c.slug] || dress,
       }));
       categoriesLoadedAt = Date.now();
       notifyCatalog();
@@ -345,6 +371,8 @@ export async function fetchListingPage(params: {
   slug: string;
   page?: number;
   limit?: number;
+  filters?: { minPrice: number; maxPrice: number | null; size: string | null };
+  signal?: AbortSignal | undefined;
 }): Promise<{
   title: string;
   description: string;
@@ -353,6 +381,7 @@ export async function fetchListingPage(params: {
   page: number;
   limit: number;
   hasMore: boolean;
+  facets: CatalogFacets | null;
 }> {
   const { slug, page = 1, limit = 50 } = params;
   await ensureCategories();
@@ -390,7 +419,7 @@ export async function fetchListingPage(params: {
     if (c) {
       title = c.name;
       description = c.description || `Bộ sưu tập thời trang ${c.name} cao cấp từ ÉLANE.`;
-      queryParams.category = slug;
+      queryParams.category = c.slug;
     } else {
       title = slug;
       description = "";
@@ -398,7 +427,14 @@ export async function fetchListingPage(params: {
     }
   }
 
-  const res = await fetchProducts(queryParams);
+  if (queryParams.category && page === 1 && !params.filters) queryParams.facets = "1";
+  if (queryParams.category && params.filters) {
+    const { minPrice, maxPrice, size } = params.filters;
+    if (minPrice > 0) queryParams.min_price = String(minPrice);
+    if (maxPrice !== null) queryParams.max_price = String(maxPrice);
+    if (size) queryParams.size = size;
+  }
+  const res = await fetchProducts(queryParams, params.signal ? { signal: params.signal } : undefined);
   let items = (res.items ?? []).map(mapApiProduct);
   if (slug === "hang-moi") {
     items = [...items].sort((a, b) => Number(isAccessory(a)) - Number(isAccessory(b)));
@@ -414,6 +450,7 @@ export async function fetchListingPage(params: {
     page,
     limit,
     hasMore,
+    facets: res.facets ?? null,
   };
 }
 
@@ -482,8 +519,11 @@ export const formatVND = (n?: number | null) =>
   typeof n === "number" && !isNaN(n) ? n.toLocaleString("vi-VN") + "₫" : "0₫";
 
 export const getCategory = (slug: string) => {
-  const norm = slug === "vay-dam" ? "dam" : slug;
-  return categoriesCache.find((c) => c.slug === norm || c.slug === slug);
+  const category = categoriesCache.find((c) => c.slug === slug);
+  if (category) return category;
+  if (slug === "vay-dam" || slug === "chan-vay") {
+    return categoriesCache.find((c) => c.slug === "dam");
+  }
 };
 export const getProduct = (slugOrId: string) =>
   cache.find((p) => p.slug === slugOrId || p.id === slugOrId);
@@ -595,20 +635,19 @@ export function productsForListing(slug: string): { title: string; description: 
   };
 }
 
-/** Hàng mới → [API roots] → Công sở → Dự tiệc → Sale */
+/** Hàng mới → danh mục gốc → Sale */
 export function getNavItems(): NavItem[] {
   const mid = rootCategoriesList().map((r) => ({
     label: r.name,
     slug: r.slug,
+    image: r.image.startsWith("/media/") ? mediaUrl(r.image) : r.image,
     children: categoriesCache
-      .filter((c) => c.parent_id === r.id)
+      .filter((c) => c.parent_id === r.id || c.additional_parent_ids?.includes(r.id))
       .map((c) => ({ label: c.name, slug: c.slug })),
   }));
   return [
     { label: "Hàng mới", slug: "hang-moi" },
     ...mid,
-    { label: "Công sở", slug: "cong-so" },
-    { label: "Dự tiệc", slug: "du-tiec" },
     { label: "Sale", slug: "sale" },
   ];
 }

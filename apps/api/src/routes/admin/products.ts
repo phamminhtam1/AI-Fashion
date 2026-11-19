@@ -10,7 +10,9 @@ import {
   productMedia,
   mediaAssets,
   collectionProducts,
+  collections,
   categories,
+  categoryParents,
   colors,
   sizes,
   sizeCharts,
@@ -21,13 +23,16 @@ import {
   warehouses,
   inventoryDocumentLines,
   stockMovements,
+  orderItems,
+  orders,
+  wishlistItems,
 } from "@elane/db";
 import type { Db } from "@elane/db";
 import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError, requestId } from "../../lib/errors.js";
 import { requirePerm } from "../../lib/session.js";
-import { enrichTree } from "../../lib/category-tree.js";
+import { collectDescendantIds, enrichTree, sortTreeOrder, withAdditionalParents } from "../../lib/category-tree.js";
 import { deleteMediaObjects } from "../../lib/media-storage.js";
 import { mapProduct } from "../public/catalog.js";
 
@@ -35,9 +40,41 @@ const canReadCost = (u: { permissions: string[] }) =>
   u.permissions.includes("cost.read") || u.permissions.includes("product.read") || u.permissions.includes("*");
 
 async function mapAdminProduct(db: Db, product: typeof products.$inferSelect, includeCost = false) {
+  const base = await mapProduct(db, product, includeCost);
+  const colLinks = await db
+    .select({
+      collection_id: collectionProducts.collectionId,
+      name: collections.name,
+      slug: collections.slug,
+      category: collections.category,
+    })
+    .from(collectionProducts)
+    .innerJoin(collections, eq(collections.id, collectionProducts.collectionId))
+    .where(eq(collectionProducts.productId, product.id))
+    .limit(1);
+
+  const occLinks = await db
+    .select({
+      occasion_id: productOccasions.occasionId,
+      name: occasions.name,
+      slug: occasions.slug,
+    })
+    .from(productOccasions)
+    .innerJoin(occasions, eq(occasions.id, productOccasions.occasionId))
+    .where(eq(productOccasions.productId, product.id))
+    .limit(1);
+
   return {
-    ...(await mapProduct(db, product, includeCost)),
+    ...base,
     primary_category_id: product.primaryCategoryId,
+    view_count: product.viewCount,
+    created_at: product.createdAt ? product.createdAt.toISOString() : null,
+    updated_at: product.updatedAt ? product.updatedAt.toISOString() : null,
+    collection_id: colLinks[0]?.collection_id ?? null,
+    collection_name: colLinks[0]?.name ?? null,
+    collection: colLinks[0] ?? null,
+    occasion_id: occLinks[0]?.occasion_id ?? null,
+    occasion_name: occLinks[0]?.name ?? null,
   };
 }
 
@@ -82,6 +119,7 @@ async function ensureVariantsForColorway(
   price: number,
   compareAt: number | null,
   costVnd?: number | null,
+  customSku?: string,
 ) {
   const allSizes = await db.select().from(sizes);
   const existing = await db
@@ -102,9 +140,12 @@ async function ensureVariantsForColorway(
     }
     i += 1;
     const size = allSizes.find((s) => s.id === sizeId);
+    const sku = customSku
+      ? (sizeIds.length === 1 ? customSku : `${customSku}-${size?.code ?? i}`)
+      : makeSku(slug, colorwayId, size?.code ?? "SZ", i);
     await db.insert(productVariants).values({
       productId,
-      sku: makeSku(slug, colorwayId, size?.code ?? "SZ", i),
+      sku,
       colorwayId,
       sizeId,
       priceVnd: price,
@@ -192,22 +233,13 @@ adminProductRoutes.get("/", async (c) => {
   }
   if (categoryId) {
     const cats = await db.select({ id: categories.id, parentId: categories.parentId }).from(categories);
-    const byParent = new Map<string | null, string[]>();
-    for (const cat of cats) {
-      const p = cat.parentId;
-      if (!byParent.has(p)) byParent.set(p, []);
-      byParent.get(p)!.push(cat.id);
-    }
-    const ids = [categoryId];
-    const queue = [categoryId];
-    while (queue.length) {
-      const id = queue.shift()!;
-      for (const child of byParent.get(id) ?? []) {
-        ids.push(child);
-        queue.push(child);
-      }
-    }
-    conds.push(inArray(products.primaryCategoryId, ids));
+    const graph = withAdditionalParents(cats, await db.select().from(categoryParents));
+    const ids = [categoryId, ...collectDescendantIds(graph, categoryId)];
+    conds.push(or(
+      inArray(products.primaryCategoryId, ids),
+      sql`exists (select 1 from ${productCategories}
+        where ${productCategories.productId} = ${products.id} and ${inArray(productCategories.categoryId, ids)})`,
+    )!);
   }
   if (occasionSlug) {
     conds.push(sql`exists (
@@ -286,8 +318,40 @@ adminProductRoutes.get("/", async (c) => {
     .offset(offset);
 
   const includeCost = canReadCost(user);
-  const items = [];
-  for (const r of rows) items.push(await mapAdminProduct(db, r.product, includeCost));
+  const mappedItems = await Promise.all(rows.map((r) => mapAdminProduct(db, r.product, includeCost)));
+  const items = mappedItems.map((item) => ({ ...item, sold_count: 0, wishlist_count: 0 }));
+  const productIds = rows.map((r) => r.product.id);
+  if (productIds.length > 0) {
+    const soldRows = await db
+      .select({
+        productId: orderItems.productId,
+        soldCount: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(and(
+        inArray(orderItems.productId, productIds),
+        sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} != 'refunded'`,
+      ))
+      .groupBy(orderItems.productId);
+    const soldByProduct = new Map(soldRows.map((row) => [row.productId, Number(row.soldCount)]));
+    for (const item of items) {
+      item.sold_count = soldByProduct.get(item.id) ?? 0;
+    }
+
+    const wishlistRows = await db
+      .select({
+        productId: wishlistItems.productId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(wishlistItems)
+      .where(inArray(wishlistItems.productId, productIds))
+      .groupBy(wishlistItems.productId);
+    const wishlistByProduct = new Map(wishlistRows.map((row) => [row.productId, Number(row.count)]));
+    for (const item of items) {
+      item.wishlist_count = wishlistByProduct.get(item.id) ?? 0;
+    }
+  }
 
   const statusRows = await db
     .select({ status: products.status, n: sql<number>`count(*)::int` })
@@ -308,30 +372,55 @@ adminProductRoutes.get("/", async (c) => {
 adminProductRoutes.get("/meta", async (c) => {
   requirePerm(c.get("user")!, "product.read");
   const db = c.get("db");
-  const [cats, cols, szs, charts, occs] = await Promise.all([
+  const [cats, cols, szs, charts, occs, colList, categoryLinks] = await Promise.all([
     db.select().from(categories).orderBy(categories.sortOrder),
     db.select().from(colors),
     db.select().from(sizes).orderBy(sizes.sortOrder),
     db.select().from(sizeCharts).orderBy(sizeCharts.name),
     db.select().from(occasions),
+    db.select().from(collections).orderBy(collections.sortOrder),
+    db.select().from(categoryParents),
   ]);
+  const linkedChildren = new Map<string, string[]>();
+  for (const link of categoryLinks) {
+    const children = linkedChildren.get(link.parentId) ?? [];
+    children.push(link.childId);
+    linkedChildren.set(link.parentId, children);
+  }
   const catEnriched = enrichTree(
     cats.map((r) => ({ id: r.id, parentId: r.parentId, name: r.name, sortOrder: r.sortOrder })),
   );
-  const catById = Object.fromEntries(catEnriched.map((e) => [e.id, e]));
+  const orderedTree = sortTreeOrder(catEnriched);
+  const catMap = Object.fromEntries(cats.map((r) => [r.id, r]));
+  const enrichedById = Object.fromEntries(catEnriched.map((e) => [e.id, e]));
   return c.json({
-    categories: cats.map((r) => ({
-      id: r.id,
-      name: r.name,
-      slug: r.slug,
-      status: r.status,
-      parent_id: r.parentId,
-      is_leaf: catById[r.id]!.is_leaf,
-    })),
+    categories: orderedTree.map((node) => {
+      const r = catMap[node.id]!;
+      const e = enrichedById[node.id]!;
+      return {
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        status: r.status,
+        parent_id: r.parentId,
+        linked_child_ids: linkedChildren.get(r.id) ?? [],
+        depth: e.depth,
+        child_count: e.child_count,
+        is_leaf: e.is_leaf,
+      };
+    }),
     colors: cols.map((r) => ({ id: r.id, code: r.code, name: r.name, hex: r.hex })),
     sizes: szs.map((r) => ({ id: r.id, code: r.code, label: r.label })),
     size_charts: charts.map((r) => ({ id: r.id, name: r.name, unit: r.unit })),
     occasions: occs.map((r) => ({ id: r.id, code: r.code, name: r.name, slug: r.slug })),
+    collections: colList.map((r) => ({
+      id: r.id,
+      name: r.name,
+      slug: r.slug,
+      category: r.category,
+      status: r.status,
+      is_featured: r.isFeatured,
+    })),
   });
 });
 
@@ -353,7 +442,29 @@ adminProductRoutes.get("/:id", async (c) => {
     .where(isUuid ? eq(products.id, param) : eq(products.slug, param))
     .limit(1);
   if (!rows[0]) throw new ApiError(404, "not_found", "Không tìm thấy");
-  return c.json(await mapAdminProduct(db, rows[0], canReadCost(user)));
+  const mapped = await mapAdminProduct(db, rows[0], canReadCost(user));
+
+  const [soldRes] = await db
+    .select({ soldCount: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int` })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(
+      and(
+        eq(orderItems.productId, rows[0].id),
+        sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} != 'refunded'`,
+      ),
+    );
+
+  const [wishlistRes] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(wishlistItems)
+    .where(eq(wishlistItems.productId, rows[0].id));
+
+  return c.json({
+    ...mapped,
+    sold_count: soldRes?.soldCount ?? 0,
+    wishlist_count: wishlistRes?.count ?? 0,
+  });
 });
 
 adminProductRoutes.post("/:id/colorways", async (c) => {
@@ -475,12 +586,14 @@ adminProductRoutes.post("/", async (c) => {
       description: z.string().default(""),
       material: z.string().optional(),
       primary_category_id: z.string().uuid(),
+      collection_id: z.string().uuid().nullable().optional(),
       occasion_id: z.string().uuid().optional(),
       size_chart_id: z.string().uuid().nullable().optional(),
       status: z.enum(["draft", "published", "archived"]).default("draft"),
       price_vnd: z.number().int().nonnegative().optional(),
       compare_at_price_vnd: z.number().int().nonnegative().nullable().optional(),
       cost_vnd: z.number().int().nonnegative().nullable().optional(),
+      sku: z.string().optional(),
       size_id: z.string().uuid().optional(),
       size_ids: z.array(z.string().uuid()).optional(),
       size_stocks: sizeStockSchema.optional(),
@@ -517,6 +630,13 @@ adminProductRoutes.post("/", async (c) => {
     .returning();
 
   await db.insert(productCategories).values({ productId: row!.id, categoryId: body.data.primary_category_id });
+  if (body.data.collection_id) {
+    await db.insert(collectionProducts).values({
+      collectionId: body.data.collection_id,
+      productId: row!.id,
+      sortOrder: 0,
+    });
+  }
   if (body.data.occasion_id) {
     await db.insert(productOccasions).values({ productId: row!.id, occasionId: body.data.occasion_id });
   }
@@ -557,6 +677,7 @@ adminProductRoutes.post("/", async (c) => {
       price,
       body.data.compare_at_price_vnd ?? null,
       cost,
+      body.data.sku?.trim(),
     );
   }
 
@@ -584,8 +705,10 @@ adminProductRoutes.patch("/:id", async (c) => {
       seo_description: z.string().nullable().optional(),
       status: z.enum(["draft", "published", "archived"]).optional(),
       primary_category_id: z.string().uuid().optional(),
+      collection_id: z.string().uuid().nullable().optional(),
       occasion_id: z.string().uuid().nullable().optional(),
       size_chart_id: z.string().uuid().nullable().optional(),
+      sku: z.string().optional(),
       size_ids: z.array(z.string().uuid()).optional(),
       size_stocks: sizeStockSchema.optional(),
       colorway_sizes: z
@@ -596,6 +719,10 @@ adminProductRoutes.patch("/:id", async (c) => {
           }),
         )
         .optional(),
+      variant_prices: z.array(z.object({
+        variant_id: z.string().uuid(),
+        price_vnd: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      })).optional(),
       price_vnd: z.number().int().nonnegative().optional(),
       compare_at_price_vnd: z.number().int().nonnegative().nullable().optional(),
       cost_vnd: z.number().int().nonnegative().nullable().optional(),
@@ -606,6 +733,18 @@ adminProductRoutes.patch("/:id", async (c) => {
   const db = c.get("db");
   const existing = await db.select().from(products).where(eq(products.id, c.req.param("id"))).limit(1);
   if (!existing[0]) throw new ApiError(404, "not_found", "Không tìm thấy");
+
+  const variantPrices = new Map(body.data.variant_prices?.map((v) => [v.variant_id, v.price_vnd]));
+  if (variantPrices.size !== (body.data.variant_prices?.length ?? 0)) {
+    throw new ApiError(400, "validation_error", "Biến thể bị trùng");
+  }
+  if (variantPrices.size) {
+    const scopedVariants = await db.select({ id: productVariants.id }).from(productVariants)
+      .where(and(eq(productVariants.productId, existing[0].id), inArray(productVariants.id, [...variantPrices.keys()])));
+    if (scopedVariants.length !== variantPrices.size) {
+      throw new ApiError(400, "invalid_variant", "Biến thể không thuộc sản phẩm này");
+    }
+  }
 
   if (body.data.size_chart_id) {
     const chart = await db.select().from(sizeCharts).where(eq(sizeCharts.id, body.data.size_chart_id)).limit(1);
@@ -664,9 +803,25 @@ adminProductRoutes.patch("/:id", async (c) => {
     .where(eq(products.id, existing[0].id))
     .returning();
 
-  if (body.data.primary_category_id) {
-    await db.delete(productCategories).where(eq(productCategories.productId, existing[0].id));
-    await db.insert(productCategories).values({ productId: existing[0].id, categoryId: body.data.primary_category_id });
+  if (body.data.primary_category_id && body.data.primary_category_id !== existing[0].primaryCategoryId) {
+    await db.insert(productCategories)
+      .values({ productId: existing[0].id, categoryId: body.data.primary_category_id })
+      .onConflictDoNothing();
+    await db.delete(productCategories).where(and(
+      eq(productCategories.productId, existing[0].id),
+      eq(productCategories.categoryId, existing[0].primaryCategoryId),
+    ));
+  }
+
+  if (body.data.collection_id !== undefined) {
+    await db.delete(collectionProducts).where(eq(collectionProducts.productId, existing[0].id));
+    if (body.data.collection_id) {
+      await db.insert(collectionProducts).values({
+        collectionId: body.data.collection_id,
+        productId: existing[0].id,
+        sortOrder: 0,
+      });
+    }
   }
 
   if (body.data.occasion_id !== undefined) {
@@ -676,15 +831,30 @@ adminProductRoutes.patch("/:id", async (c) => {
     }
   }
 
-  if (body.data.price_vnd !== undefined || body.data.compare_at_price_vnd !== undefined || body.data.cost_vnd !== undefined) {
+  if (body.data.sku !== undefined && body.data.sku.trim()) {
+    const customSku = body.data.sku.trim();
+    const vars = await db.select().from(productVariants).where(eq(productVariants.productId, existing[0].id));
+    for (let i = 0; i < vars.length; i++) {
+      const v = vars[i];
+      const newSku = vars.length === 1 ? customSku : `${customSku}-${i + 1}`;
+      await db.update(productVariants).set({ sku: newSku, updatedAt: new Date() }).where(eq(productVariants.id, v.id));
+    }
+  }
+
+  const applySharedPricing = body.data.price_vnd !== undefined ||
+    body.data.compare_at_price_vnd !== undefined || body.data.cost_vnd !== undefined;
+  if (applySharedPricing || variantPrices.size) {
     const variants = await db.select().from(productVariants).where(eq(productVariants.productId, existing[0].id));
     for (const v of variants) {
+      const overridePrice = variantPrices.get(v.id);
+      if (!applySharedPricing && overridePrice === undefined) continue;
+      const priceVnd = overridePrice ?? body.data.price_vnd ?? v.priceVnd;
+      const compareAt = body.data.compare_at_price_vnd === undefined ? v.compareAtPriceVnd : body.data.compare_at_price_vnd;
       await db
         .update(productVariants)
         .set({
-          priceVnd: body.data.price_vnd ?? v.priceVnd,
-          compareAtPriceVnd:
-            body.data.compare_at_price_vnd !== undefined ? body.data.compare_at_price_vnd : v.compareAtPriceVnd,
+          priceVnd,
+          compareAtPriceVnd: overridePrice !== undefined && compareAt !== null && compareAt <= priceVnd ? null : compareAt,
           costVnd:
             body.data.cost_vnd !== undefined ? body.data.cost_vnd : v.costVnd,
           updatedAt: new Date(),

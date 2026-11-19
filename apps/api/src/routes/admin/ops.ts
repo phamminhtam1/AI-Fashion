@@ -22,6 +22,8 @@ import {
   elaneWomanPosts,
   productMedia,
   mediaAssets,
+  wishlistItems,
+  collections,
 } from "@elane/db";
 import { mediaPublicUrl, uploadMediaObject } from "../../lib/media-storage.js";
 import type { AppVars } from "../../middleware/auth.js";
@@ -49,6 +51,28 @@ adminOpsRoutes.use("/warehouses", requireAuth);
 adminOpsRoutes.get("/overview", async (c) => {
   requireAnyPerm(c.get("user")!, ["dashboard.read", "product.read"]);
   const db = c.get("db");
+  const fromDate = c.req.query("from");
+  const toDate = c.req.query("to");
+  const vnTodayStart = sql`date_trunc('day', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'`;
+  const localOrderDay = sql`date_trunc('day', ${orders.placedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`;
+  const rangeStart = sql`${fromDate}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'`;
+  const rangeEnd = sql`(${toDate}::date + interval '1 day') AT TIME ZONE 'Asia/Ho_Chi_Minh'`;
+  const dateCondition =
+    fromDate && toDate
+      ? sql`${orders.placedAt} >= ${rangeStart} and ${orders.placedAt} < ${rangeEnd}`
+      : sql`${orders.placedAt} >= ${vnTodayStart} - interval '29 days'`;
+  const custDateCondition =
+    fromDate && toDate
+      ? sql`${customers.createdAt} >= ${rangeStart} and ${customers.createdAt} < ${rangeEnd}`
+      : sql`${customers.createdAt} >= ${vnTodayStart} - interval '29 days'`;
+  const priorDateCondition =
+    fromDate && toDate
+      ? sql`${orders.placedAt} >= (${rangeStart} - (${rangeEnd} - ${rangeStart})) and ${orders.placedAt} < ${rangeStart}`
+      : sql`${orders.placedAt} >= ${vnTodayStart} - interval '59 days' and ${orders.placedAt} < ${vnTodayStart} - interval '29 days'`;
+  const priorCustCondition =
+    fromDate && toDate
+      ? sql`${customers.createdAt} >= (${rangeStart} - (${rangeEnd} - ${rangeStart})) and ${customers.createdAt} < ${rangeStart}`
+      : sql`${customers.createdAt} >= ${vnTodayStart} - interval '59 days' and ${customers.createdAt} < ${vnTodayStart} - interval '29 days'`;
   const [pub] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(products)
@@ -115,7 +139,9 @@ adminOpsRoutes.get("/overview", async (c) => {
   let todayRevenueVnd = 0;
   let todayOrders = 0;
   let ordersByStatus: Array<{ status: string; count: number }> = [];
+  let orderStageDistribution: Array<{ status: string; count: number }> = [];
   let revenueByDay: Array<{ date: string; revenue: number; orders: number }> = [];
+  let revenueByHour: Array<{ hour: string; label: string; revenue: number; orders: number; items: number }> = [];
   let recentOrders: Array<{
     id: string;
     order_number: string;
@@ -133,12 +159,13 @@ adminOpsRoutes.get("/overview", async (c) => {
     const [orderAgg] = await db
       .select({
         total_orders: sql<number>`count(*)::int`,
-        total_revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+        total_revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
         pending_orders: sql<number>`count(case when ${orders.status} = 'pending' then 1 end)::int`,
         confirmed_orders: sql<number>`count(case when ${orders.status} = 'confirmed' then 1 end)::int`,
         cancelled_orders: sql<number>`count(case when ${orders.status} = 'cancelled' then 1 end)::int`,
       })
-      .from(orders);
+      .from(orders)
+      .where(dateCondition);
 
     if (orderAgg) {
       totalOrders = Number(orderAgg.total_orders ?? 0);
@@ -151,10 +178,10 @@ adminOpsRoutes.get("/overview", async (c) => {
     const [todayAgg] = await db
       .select({
         today_orders: sql<number>`count(*)::int`,
-        today_revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+        today_revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
       })
       .from(orders)
-      .where(sql`${orders.placedAt} >= date_trunc('day', now())`);
+      .where(sql`${orders.placedAt} >= ${vnTodayStart}`);
 
     if (todayAgg) {
       todayOrders = Number(todayAgg.today_orders ?? 0);
@@ -164,33 +191,83 @@ adminOpsRoutes.get("/overview", async (c) => {
     const orderStatusAgg = await db
       .select({ key: orders.status, count: sql<number>`count(*)::int` })
       .from(orders)
+      .where(dateCondition)
       .groupBy(orders.status);
     ordersByStatus = orderStatusAgg.map((r) => ({ status: r.key, count: Number(r.count) }));
 
-    const fromDate = c.req.query("from");
-    const toDate = c.req.query("to");
-
-    const dateCondition =
-      fromDate && toDate
-        ? sql`${orders.placedAt} >= ${fromDate}::date and ${orders.placedAt} <= (${toDate}::date + interval '1 day')`
-        : sql`${orders.placedAt} >= now() - interval '30 days'`;
-
     const dailyAgg = await db
       .select({
-        day: sql<string>`to_char(date_trunc('day', ${orders.placedAt}), 'YYYY-MM-DD')`,
-        revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+        day: sql<string>`to_char(${localOrderDay}, 'YYYY-MM-DD')`,
+        revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
         orders: sql<number>`count(*)::int`,
       })
       .from(orders)
       .where(dateCondition)
-      .groupBy(sql`date_trunc('day', ${orders.placedAt})`)
-      .orderBy(sql`date_trunc('day', ${orders.placedAt}) asc`);
+      .groupBy(localOrderDay)
+      .orderBy(localOrderDay);
 
     revenueByDay = dailyAgg.map((r) => ({
       date: r.day,
       revenue: Number(r.revenue),
       orders: Number(r.orders),
     }));
+
+    const isSingleDay = Boolean(fromDate && toDate && fromDate === toDate);
+    if (isSingleDay) {
+      const localOrderHour = sql`to_char(${orders.placedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24')`;
+      const hourlyOrdersAgg = await db
+        .select({
+          hour: sql<string>`${localOrderHour}`,
+          revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+          orders: sql<number>`count(*)::int`,
+        })
+        .from(orders)
+        .where(dateCondition)
+        .groupBy(localOrderHour);
+
+      const hourlyItemsAgg = await db
+        .select({
+          hour: sql<string>`to_char(${orders.placedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24')`,
+          sold: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orders.id, orderItems.orderId))
+        .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${dateCondition}`)
+        .groupBy(sql`to_char(${orders.placedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh', 'HH24')`);
+
+      const revMap = new Map(hourlyOrdersAgg.map((r) => [r.hour, Number(r.revenue)]));
+      const ordMap = new Map(hourlyOrdersAgg.map((r) => [r.hour, Number(r.orders)]));
+      const itemMap = new Map(hourlyItemsAgg.map((r) => [r.hour, Number(r.sold)]));
+
+      revenueByHour = Array.from({ length: 24 }, (_, h) => {
+        const hh = String(h).padStart(2, "0");
+        return {
+          hour: hh,
+          label: `${hh}:00`,
+          revenue: revMap.get(hh) ?? 0,
+          orders: ordMap.get(hh) ?? 0,
+          items: itemMap.get(hh) ?? 0,
+        };
+      });
+    }
+
+    const stageAgg = await db
+      .select({
+        status: sql<string>`case
+          when ${orders.status} = 'cancelled' then 'cancelled'
+          when ${orders.fulfillmentStatus} = 'returned' or ${orders.paymentStatus} = 'refunded' then 'returned'
+          when ${orders.fulfillmentStatus} = 'delivered' then 'delivered'
+          when ${orders.fulfillmentStatus} in ('shipping', 'fulfilled') then 'shipping'
+          when ${orders.paymentStatus} in ('pending', 'awaiting', 'unpaid') and ${orders.paymentMethod} != 'cod' then 'pending_payment'
+          when (${orders.paymentStatus} = 'paid' or ${orders.paymentMethod} = 'cod') and ${orders.fulfillmentStatus} not in ('shipping', 'fulfilled', 'delivered', 'returned') and ${orders.inventoryDocId} is null and ${orders.inventoryDocCode} is null then 'pending_warehouse'
+          else 'processing'
+        end`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(orders)
+      .where(dateCondition)
+      .groupBy(sql`1`);
+    orderStageDistribution = stageAgg.map((row) => ({ status: row.status, count: Number(row.count) }));
 
     const recentOrderRows = await db
       .select({
@@ -229,7 +306,7 @@ adminOpsRoutes.get("/overview", async (c) => {
       })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(sql`${orders.status} != 'cancelled'`)
+      .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${dateCondition}`)
       .groupBy(orderItems.productName)
       .orderBy(sql`sum(${orderItems.qty}) desc`)
       .limit(5);
@@ -252,71 +329,58 @@ adminOpsRoutes.get("/overview", async (c) => {
       })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(sql`${orders.status} != 'cancelled'`);
+      .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${dateCondition}`);
     if (itemSoldAgg) totalItemsSold = Number(itemSoldAgg.total_qty ?? 0);
   } catch {
     // fallback
   }
 
-  // 2. New customers in last 30 days
+  // 2. New customers in date range
   let newCustomers = 0;
   try {
     const [newCustAgg] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(customers)
-      .where(sql`${customers.createdAt} >= now() - interval '30 days'`);
+      .where(custDateCondition);
     if (newCustAgg) newCustomers = Number(newCustAgg.count ?? 0);
   } catch {
     // fallback
   }
 
-  // 3. Trends compared to prior 30 days
+  // 3. Trends compared to prior period of same duration
   let trends = { revenue: 0, orders: 0, customers: 0, items: 0 };
   try {
     const [priorPeriodAgg] = await db
       .select({
-        prior_revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+        prior_revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
         prior_orders: sql<number>`count(*)::int`,
       })
       .from(orders)
-      .where(sql`${orders.placedAt} >= now() - interval '60 days' and ${orders.placedAt} < now() - interval '30 days'`);
-
-    const [currPeriodAgg] = await db
-      .select({
-        curr_revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
-        curr_orders: sql<number>`count(*)::int`,
-      })
-      .from(orders)
-      .where(sql`${orders.placedAt} >= now() - interval '30 days'`);
+      .where(priorDateCondition);
 
     const [priorCustAgg] = await db
       .select({ count: sql<number>`count(*)::int` })
       .from(customers)
-      .where(sql`${customers.createdAt} >= now() - interval '60 days' and ${customers.createdAt} < now() - interval '30 days'`);
-
-    const [currItemsAgg] = await db
-      .select({ total: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int` })
-      .from(orderItems)
-      .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(sql`${orders.status} != 'cancelled' and ${orders.placedAt} >= now() - interval '30 days'`);
+      .where(priorCustCondition);
 
     const [priorItemsAgg] = await db
       .select({ total: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int` })
       .from(orderItems)
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(sql`${orders.status} != 'cancelled' and ${orders.placedAt} >= now() - interval '60 days' and ${orders.placedAt} < now() - interval '30 days'`);
+      .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${priorDateCondition}`);
 
     const calcTrend = (curr: number, prior: number, fallback: number) => {
       if (prior > 0) return Math.round(((curr - prior) / prior) * 1000) / 10;
-      if (curr > 0) return 100.0;
+      if (curr > 0 && prior === 0) return 100.0;
+      if (curr === 0 && prior === 0) return 0.0;
       return fallback;
     };
 
     trends = {
-      revenue: calcTrend(Number(currPeriodAgg?.curr_revenue ?? 0), Number(priorPeriodAgg?.prior_revenue ?? 0), 0),
-      orders: calcTrend(Number(currPeriodAgg?.curr_orders ?? 0), Number(priorPeriodAgg?.prior_orders ?? 0), 0),
+      revenue: calcTrend(totalRevenueVnd, Number(priorPeriodAgg?.prior_revenue ?? 0), 0),
+      orders: calcTrend(totalOrders, Number(priorPeriodAgg?.prior_orders ?? 0), 0),
       customers: calcTrend(newCustomers, Number(priorCustAgg?.count ?? 0), 0),
-      items: calcTrend(Number(currItemsAgg?.total ?? 0), Number(priorItemsAgg?.total ?? 0), 0),
+      items: calcTrend(totalItemsSold, Number(priorItemsAgg?.total ?? 0), 0),
     };
   } catch {
     // fallback
@@ -334,7 +398,7 @@ adminOpsRoutes.get("/overview", async (c) => {
       .innerJoin(orders, eq(orders.id, orderItems.orderId))
       .innerJoin(products, eq(products.id, orderItems.productId))
       .innerJoin(categories, eq(categories.id, products.primaryCategoryId))
-      .where(sql`${orders.status} != 'cancelled'`)
+      .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${dateCondition}`)
       .groupBy(categories.id, categories.name)
       .orderBy(sql`sum(${orderItems.lineTotalVnd}) desc`);
 
@@ -357,6 +421,8 @@ adminOpsRoutes.get("/overview", async (c) => {
     category: string;
     sold: number;
     revenue_vnd: number;
+    previous_sold?: number | null;
+    previous_revenue_vnd?: number | null;
     image_url?: string | null;
   }> = [];
   try {
@@ -374,7 +440,7 @@ adminOpsRoutes.get("/overview", async (c) => {
       .innerJoin(products, eq(products.id, orderItems.productId))
       .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
       .leftJoin(categories, eq(categories.id, products.primaryCategoryId))
-      .where(sql`${orders.status} != 'cancelled'`)
+      .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${dateCondition}`)
       .groupBy(products.id, products.name, categories.name)
       .orderBy(sql`sum(${orderItems.qty}) desc`)
       .limit(5);
@@ -421,6 +487,22 @@ adminOpsRoutes.get("/overview", async (c) => {
       }
     }
 
+    let priorByProduct = new Map<string, { sold: number; revenue_vnd: number }>();
+    if (fromDate && toDate) {
+      const priorRows = await db
+        .select({
+          id: products.id,
+          sold: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+          revenue_vnd: sql<number>`coalesce(sum(${orderItems.lineTotalVnd}), 0)::bigint`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orders.id, orderItems.orderId))
+        .innerJoin(products, eq(products.id, orderItems.productId))
+        .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${orders.placedAt} >= (${fromDate}::date - (${toDate}::date - ${fromDate}::date + 1)) and ${orders.placedAt} < ${fromDate}::date`)
+        .groupBy(products.id);
+      priorByProduct = new Map(priorRows.map((row) => [row.id, { sold: Number(row.sold), revenue_vnd: Number(row.revenue_vnd) }]));
+    }
+
     topProducts = productList.map((p, idx) => ({
       id: p.id,
       name: p.name,
@@ -428,14 +510,178 @@ adminOpsRoutes.get("/overview", async (c) => {
       category: p.category,
       sold: Number(p.sold),
       revenue_vnd: Number(p.revenue_vnd),
+      previous_sold: priorByProduct.get(p.id)?.sold ?? (fromDate && toDate ? 0 : null),
+      previous_revenue_vnd: priorByProduct.get(p.id)?.revenue_vnd ?? (fromDate && toDate ? 0 : null),
       image_url: coverMap.get(p.id) ?? null,
     }));
   } catch (err) {
     console.error("Top products query failed:", err);
   }
 
+  let topWishlistedProducts: Array<{
+    id: string;
+    name: string;
+    category: string;
+    favorites: number;
+    image_url?: string | null;
+  }> = [];
+  let wishlistTotal = 0;
+  try {
+    const [wishlistCount] = await db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(wishlistItems);
+    wishlistTotal = Number(wishlistCount?.total ?? 0);
+
+    const rows = await db
+      .select({
+        id: products.id,
+        name: products.name,
+        category: sql<string>`coalesce(${categories.name}, 'Khác')`,
+        favorites: sql<number>`count(${wishlistItems.customerId})::int`,
+      })
+      .from(wishlistItems)
+      .innerJoin(products, eq(products.id, wishlistItems.productId))
+      .leftJoin(categories, eq(categories.id, products.primaryCategoryId))
+      .groupBy(products.id, products.name, categories.name)
+      .orderBy(desc(sql`count(${wishlistItems.customerId})`))
+      .limit(5);
+
+    const productIds = rows.map((row) => row.id);
+    const coverMap = new Map<string, string>();
+    if (productIds.length > 0) {
+      const covers = await db
+        .select({ productId: productMedia.productId, objectKey: mediaAssets.objectKey })
+        .from(productMedia)
+        .innerJoin(mediaAssets, eq(mediaAssets.id, productMedia.assetId))
+        .where(inArray(productMedia.productId, productIds))
+        .orderBy(desc(productMedia.isCover), productMedia.sortOrder);
+      for (const cover of covers) {
+        if (!coverMap.has(cover.productId)) coverMap.set(cover.productId, mediaPublicUrl(cover.objectKey));
+      }
+    }
+    topWishlistedProducts = rows.map((row) => ({
+      ...row,
+      favorites: Number(row.favorites),
+      image_url: coverMap.get(row.id) ?? null,
+    }));
+  } catch (err) {
+    console.error("Top wishlisted products query failed:", err);
+  }
+
+  let categoryPerformance: Array<{
+    name: string;
+    sold: number;
+    revenue_vnd: number;
+    favorites: number;
+  }> = [];
+  let periodItemsSold = 0;
+  let periodRevenueVnd = 0;
+  let previousPeriodItemsSold: number | null = null;
+  let previousPeriodRevenueVnd: number | null = null;
+  let itemsSoldByDay: Array<{ date: string; sold: number }> = [];
+  try {
+    const deliveredCondition = sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${dateCondition}`;
+    const [summary] = await db
+      .select({
+        sold: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+        revenue: sql<number>`coalesce(sum(${orderItems.lineTotalVnd}), 0)::bigint`,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(deliveredCondition);
+    periodItemsSold = Number(summary?.sold ?? 0);
+    periodRevenueVnd = Number(summary?.revenue ?? 0);
+
+    if (fromDate && toDate) {
+      const [previousSummary] = await db
+        .select({
+          sold: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+          revenue: sql<number>`coalesce(sum(${orderItems.lineTotalVnd}), 0)::bigint`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orders.id, orderItems.orderId))
+        .where(sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${orders.placedAt} >= (${fromDate}::date - (${toDate}::date - ${fromDate}::date + 1)) and ${orders.placedAt} < ${fromDate}::date`);
+      previousPeriodItemsSold = Number(previousSummary?.sold ?? 0);
+      previousPeriodRevenueVnd = Number(previousSummary?.revenue ?? 0);
+    }
+
+    const [categorySales, categoryFavorites] = await Promise.all([
+      db
+        .select({
+          name: sql<string>`coalesce(${categories.name}, 'Khác')`,
+          sold: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+          revenue_vnd: sql<number>`coalesce(sum(${orderItems.lineTotalVnd}), 0)::bigint`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orders.id, orderItems.orderId))
+        .innerJoin(products, eq(products.id, orderItems.productId))
+        .leftJoin(categories, eq(categories.id, products.primaryCategoryId))
+        .where(deliveredCondition)
+        .groupBy(categories.id, categories.name)
+        .orderBy(desc(sql`sum(${orderItems.qty})`))
+        .limit(5),
+      db
+        .select({
+          name: sql<string>`coalesce(${categories.name}, 'Khác')`,
+          favorites: sql<number>`count(${wishlistItems.customerId})::int`,
+        })
+        .from(wishlistItems)
+        .innerJoin(products, eq(products.id, wishlistItems.productId))
+        .leftJoin(categories, eq(categories.id, products.primaryCategoryId))
+        .groupBy(categories.id, categories.name),
+    ]);
+    const favoriteByCategory = new Map(categoryFavorites.map((item) => [item.name, Number(item.favorites)]));
+    categoryPerformance = categorySales.map((item) => ({
+      ...item,
+      sold: Number(item.sold),
+      revenue_vnd: Number(item.revenue_vnd),
+      favorites: favoriteByCategory.get(item.name) ?? 0,
+    }));
+
+    const dailyRows = await db
+      .select({
+        date: sql<string>`to_char(${localOrderDay}, 'YYYY-MM-DD')`,
+        sold: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+      })
+      .from(orderItems)
+      .innerJoin(orders, eq(orders.id, orderItems.orderId))
+      .where(deliveredCondition)
+      .groupBy(localOrderDay)
+      .orderBy(localOrderDay);
+    itemsSoldByDay = dailyRows.map((item) => ({ date: item.date, sold: Number(item.sold) }));
+  } catch (err) {
+    console.error("Product category performance query failed:", err);
+  }
+
   // Chưa có trường nguồn bán trong đơn hàng, vì vậy không suy đoán tỷ lệ kênh.
   const salesChannels: Array<{ key: string; name: string; percent: number; orders: number }> = [];
+
+  let productViewsTotal = 0;
+  let collectionViewsTotal = 0;
+  let topViewedCollections: Array<{ id: string; name: string; view_count: number; image_url: string | null }> = [];
+  try {
+    const [[productViews], [collectionViews]] = await Promise.all([
+      db.select({ total: sql<number>`coalesce(sum(${products.viewCount}), 0)::bigint` }).from(products),
+      db.select({ total: sql<number>`coalesce(sum(${collections.viewCount}), 0)::bigint` }).from(collections),
+    ]);
+    productViewsTotal = Number(productViews?.total ?? 0);
+    collectionViewsTotal = Number(collectionViews?.total ?? 0);
+    const collectionRows = await db
+      .select({ id: collections.id, name: collections.name, viewCount: collections.viewCount, imageUrl: collections.coverImageUrl, objectKey: mediaAssets.objectKey })
+      .from(collections)
+      .leftJoin(mediaAssets, eq(mediaAssets.id, collections.coverAssetId))
+      .where(eq(collections.status, "published"))
+      .orderBy(desc(collections.viewCount))
+      .limit(6);
+    topViewedCollections = collectionRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      view_count: Number(row.viewCount),
+      image_url: row.objectKey ? mediaPublicUrl(row.objectKey) : row.imageUrl,
+    }));
+  } catch (err) {
+    console.error("Catalog view totals query failed:", err);
+  }
 
   // 7. Active promotions
   let activePromotions: Array<{
@@ -525,7 +771,9 @@ adminOpsRoutes.get("/overview", async (c) => {
     today_revenue_vnd: todayRevenueVnd,
     today_orders: todayOrders,
     orders_by_status: ordersByStatus,
+    order_stage_distribution: orderStageDistribution,
     revenue_by_day: revenueByDay,
+    revenue_by_hour: revenueByHour,
     recent_orders: recentOrders,
     top_selling_products: topSellingProducts,
     total_items_sold: totalItemsSold,
@@ -533,6 +781,17 @@ adminOpsRoutes.get("/overview", async (c) => {
     trends,
     revenue_by_category: revenueByCategory,
     top_products: topProducts,
+    top_wishlisted_products: topWishlistedProducts,
+    wishlist_total: wishlistTotal,
+    product_views_total: productViewsTotal,
+    collection_views_total: collectionViewsTotal,
+    top_viewed_collections: topViewedCollections,
+    category_performance: categoryPerformance,
+    period_items_sold: periodItemsSold,
+    period_revenue_vnd: periodRevenueVnd,
+    previous_period_items_sold: previousPeriodItemsSold,
+    previous_period_revenue_vnd: previousPeriodRevenueVnd,
+    items_sold_by_day: itemsSoldByDay,
     sales_channels: salesChannels,
     active_promotions: activePromotions,
     recent_posts: recentPosts,

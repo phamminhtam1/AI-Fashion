@@ -142,6 +142,7 @@ async function toApiCollection(
     is_featured: row.isFeatured,
     status: row.status,
     product_count: productLinks.length,
+    view_count: row.viewCount,
     product_ids: linkedProducts.map((link) => link.productId),
     created_at: row.createdAt,
     updated_at: row.updatedAt,

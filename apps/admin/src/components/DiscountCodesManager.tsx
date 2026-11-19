@@ -1982,7 +1982,11 @@ export function DiscountCodesManager({ permissions = [] }: { permissions?: strin
                       return (
                         <tr
                           key={c.id}
-                          className="border-b border-border/70 transition-colors last:border-b-0 hover:bg-secondary/30"
+                          onClick={(event) => {
+                            if ((event.target as HTMLElement).closest("button, input, a, [role='menuitem']")) return;
+                            openEdit(c);
+                          }}
+                          className="cursor-pointer border-b border-border/70 transition-colors last:border-b-0 hover:bg-secondary/30"
                         >
                           <td className="px-4 py-4 text-muted-foreground">{(page - 1) * pageSize + idx + 1}</td>
                           <td className="px-4 py-4">

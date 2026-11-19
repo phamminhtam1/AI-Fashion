@@ -1,16 +1,41 @@
-export type CatNode = { id: string; parentId: string | null };
+export type CatNode = { id: string; parentId: string | null; additionalParentIds?: string[] };
+
+export function withAdditionalParents<T extends CatNode>(
+  nodes: T[],
+  links: Array<{ parentId: string; childId: string }>,
+) {
+  const extras = new Map<string, string[]>();
+  for (const { parentId, childId } of links) {
+    const parents = extras.get(childId) ?? [];
+    parents.push(parentId);
+    extras.set(childId, parents);
+  }
+  return nodes.map((node) => ({
+    ...node,
+    additionalParentIds: (extras.get(node.id) ?? []).filter((id) => id !== node.parentId),
+  }));
+}
+
+function parentIds(node: CatNode) {
+  return new Set([node.parentId, ...(node.additionalParentIds ?? [])]);
+}
 
 export function collectDescendantIds(nodes: CatNode[], rootId: string): string[] {
   const byParent = new Map<string | null, string[]>();
   for (const n of nodes) {
-    const list = byParent.get(n.parentId) ?? [];
-    list.push(n.id);
-    byParent.set(n.parentId, list);
+    for (const parent of parentIds(n)) {
+      const list = byParent.get(parent) ?? [];
+      list.push(n.id);
+      byParent.set(parent, list);
+    }
   }
   const out: string[] = [];
+  const seen = new Set([rootId]);
   const stack = [...(byParent.get(rootId) ?? [])];
   while (stack.length) {
     const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
     out.push(id);
     for (const child of byParent.get(id) ?? []) stack.push(child);
   }
@@ -30,7 +55,9 @@ export function enrichTree<T extends CatNode>(
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const childCount = new Map<string, number>();
   for (const n of nodes) {
-    if (n.parentId) childCount.set(n.parentId, (childCount.get(n.parentId) ?? 0) + 1);
+    for (const parent of parentIds(n)) {
+      if (parent) childCount.set(parent, (childCount.get(parent) ?? 0) + 1);
+    }
   }
   function depthOf(id: string, seen = new Set<string>()): number {
     const n = byId.get(id);

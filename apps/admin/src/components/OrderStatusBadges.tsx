@@ -14,39 +14,44 @@ const STATUS_LABEL: Record<string, string> = {
 export function PaymentStatusBadge({
   status,
   orderStatus,
+  paymentMethod,
 }: {
   status: string;
   orderStatus?: string;
+  paymentMethod?: string;
 }) {
   const s = (status || "").toLowerCase();
   const o = (orderStatus || "").toLowerCase();
+  const m = (paymentMethod || "").toLowerCase();
+  const isCod = m.includes("cod");
+
   if (o === "cancelled" || s === "failed" || s === "cancelled" || s === "error") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-sm font-semibold text-rose-700 shadow-2xs">
-        <span className="size-1.5 rounded-full bg-rose-500" />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-xs font-medium text-rose-700">
+        <span className="size-1.5 rounded-full bg-rose-500 shrink-0" />
         Đã hủy
       </span>
     );
   }
   if (s === "paid" || s === "completed") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold text-emerald-700 shadow-2xs">
-        <span className="size-1.5 rounded-full bg-emerald-500" />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-emerald-200/70 bg-emerald-50/60 px-2 py-0.5 text-xs font-medium text-emerald-800">
+        <span className="size-1.5 rounded-full bg-emerald-600 shrink-0" />
         Đã thanh toán
       </span>
     );
   }
   if (s === "pending" || s === "awaiting" || s === "unpaid") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-sm font-semibold text-amber-700 shadow-2xs">
-        <span className="size-1.5 rounded-full bg-amber-500" />
-        Chờ thanh toán
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-amber-200/70 bg-amber-50/60 px-2 py-0.5 text-xs font-medium text-amber-800">
+        <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />
+        {isCod ? "Chờ thu COD" : "Chờ thanh toán"}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700 shadow-2xs">
-      <span className="size-1.5 rounded-full bg-slate-400" />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
+      <span className="size-1.5 rounded-full bg-slate-400 shrink-0" />
       {s === "refunded" ? "Đã hoàn tiền" : adminLabel(status)}
     </span>
   );
@@ -68,7 +73,6 @@ export function OrderStatusBadge({
   const isCancelled = s === "cancelled";
   const isPending = s === "pending";
 
-  // Đơn nào giao thành công hoàn tất đầy đủ thì Trạng thái sẽ là "Hoàn thành"
   const isCompleted =
     !isCancelled &&
     (s === "completed" ||
@@ -77,8 +81,8 @@ export function OrderStatusBadge({
 
   if (isCancelled) {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-sm font-semibold tracking-tight text-slate-600 shadow-2xs">
-        <span className="size-1.5 rounded-full bg-slate-400" />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
+        <span className="size-1.5 rounded-full bg-slate-400 shrink-0" />
         Đã hủy
       </span>
     );
@@ -86,8 +90,8 @@ export function OrderStatusBadge({
 
   if (isCompleted) {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold tracking-tight text-emerald-700 shadow-2xs">
-        <span className="size-1.5 rounded-full bg-emerald-600" />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-emerald-200/70 bg-emerald-50/60 px-2 py-0.5 text-xs font-medium text-emerald-800">
+        <span className="size-1.5 rounded-full bg-emerald-600 shrink-0" />
         Hoàn thành
       </span>
     );
@@ -95,8 +99,8 @@ export function OrderStatusBadge({
 
   if (isPending) {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#C4D3E1] bg-[#EAF0F6] px-2.5 py-0.5 text-sm font-semibold tracking-tight text-[#243B53] shadow-2xs">
-        <span className="size-1.5 rounded-full bg-[#243B53]" />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-[#C4D3E1]/80 bg-[#EAF0F6]/70 px-2 py-0.5 text-xs font-medium text-[#243B53]">
+        <span className="size-1.5 rounded-full bg-[#243B53] shrink-0" />
         Chờ xác nhận
       </span>
     );
@@ -104,16 +108,16 @@ export function OrderStatusBadge({
 
   if (s === "shipping" || f === "shipping") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#C4D3E1] bg-[#EAF0F6] px-2.5 py-0.5 text-sm font-semibold tracking-tight text-[#243B53] shadow-2xs">
-        <span className="size-1.5 rounded-full bg-[#EAF0F6]0" />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-sky-200/70 bg-sky-50/60 px-2 py-0.5 text-xs font-medium text-sky-800">
+        <span className="size-1.5 rounded-full bg-sky-500 shrink-0" />
         Đang giao
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-blue-200/80 bg-blue-50 px-2.5 py-0.5 text-sm font-semibold tracking-tight text-blue-700 shadow-2xs">
-      <span className="size-1.5 rounded-full bg-blue-500" />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
+      <span className="size-1.5 rounded-full bg-slate-400 shrink-0" />
       {STATUS_LABEL[s] ?? s}
     </span>
   );

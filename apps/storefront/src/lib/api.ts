@@ -19,6 +19,7 @@ export type ApiProduct = {
   slug: string;
   name: string;
   description: string;
+  specifications?: Array<{ label: string; value: string }>;
   material: string | null;
   category: { slug: string; name: string } | null;
   occasion: string | null;
@@ -29,6 +30,7 @@ export type ApiProduct = {
   images: string[];
   colorways?: Array<{
     id: string;
+    name?: string;
     sort_order: number;
     thumbnail: string | null;
     images: string[];
@@ -41,6 +43,7 @@ export type ApiProduct = {
     price_vnd: number;
     compare_at_price_vnd: number | null;
     colorway_id?: string;
+    status?: string;
     color: { code: string; name: string; hex: string | null };
     size: { code: string; label: string };
     available: number;
@@ -183,6 +186,8 @@ export function mediaUrl(path: string) {
   return `${PUBLIC_API_URL}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+export type CatalogFacets = { max_price_vnd: number; sizes: Array<{ size: string; count: number }> };
+
 export async function fetchProducts(
   params: Record<string, string | undefined> = {},
   init?: RequestInit,
@@ -190,11 +195,17 @@ export async function fetchProducts(
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v) q.set(k, v);
   const qs = q.toString();
-  return get<{ items: ApiProduct[]; total: number }>(`/products${qs ? `?${qs}` : ""}`, init);
+  return get<{ items: ApiProduct[]; total: number; facets?: CatalogFacets }>(`/products${qs ? `?${qs}` : ""}`, init);
 }
 
 export async function fetchProduct(slug: string, init?: RequestInit) {
   return get<ApiProduct>(`/products/${slug}`, init);
+}
+
+export async function trackProductView(productId: string) {
+  await storeReq<{ view_count: number }>(`/products/${encodeURIComponent(productId)}/view`, {
+    method: "POST",
+  });
 }
 
 export type StoreCollection = {
@@ -207,11 +218,16 @@ export type StoreCollection = {
   gallery_images?: Array<{ url: string; layout: "half" | "wide" }>;
   sort_order?: number;
   is_featured: boolean;
+  view_count?: number;
   items?: ApiProduct[];
 };
 
-export async function fetchCollections() {
-  return get<{ items: StoreCollection[]; categories: string[] }>("/collections", {
+export async function fetchCollections(params?: { sort?: string; limit?: number }) {
+  const query = new URLSearchParams();
+  if (params?.sort) query.set("sort", params.sort);
+  if (params?.limit) query.set("limit", String(params.limit));
+  const qs = query.toString() ? `?${query.toString()}` : "";
+  return get<{ items: StoreCollection[]; categories: string[] }>(`/collections${qs}`, {
     cache: "no-store",
   });
 }
@@ -220,7 +236,37 @@ export async function fetchCollectionBySlug(slug: string) {
   return get<StoreCollection>(`/collections/${slug}`, { cache: "no-store" }).catch(() => null);
 }
 
-export type PublicProductReview = StoreReview & { customer_name: string; verified: boolean };
+export async function trackCollectionView(slug: string) {
+  await storeReq<{ view_count: number }>(`/collections/${encodeURIComponent(slug)}/view`, {
+    method: "POST",
+  });
+}
+
+export type PublicProductReview = StoreReview & {
+  customer_name: string;
+  verified: boolean;
+  shop_reply?: string | null;
+  replied_at?: string | null;
+};
+
+export type FeaturedReview = {
+  id: string;
+  rating: number;
+  title: string | null;
+  comment: string;
+  customer_name: string;
+  product_name: string;
+  product_slug: string;
+  image_url: string | null;
+  created_at: string;
+};
+
+export async function fetchFeaturedReviews() {
+  return get<{
+    summary: { count: number; average: number };
+    items: FeaturedReview[];
+  }>("/featured-reviews");
+}
 
 export async function fetchProductReviews(productId: string) {
   return get<{ summary: { count: number; average: number }; items: PublicProductReview[] }>(
@@ -235,7 +281,9 @@ export async function fetchCategories() {
       slug: string;
       name: string;
       description: string | null;
+      image_url?: string | null;
       parent_id: string | null;
+      additional_parent_ids?: string[];
     }>;
   }>("/categories");
 }

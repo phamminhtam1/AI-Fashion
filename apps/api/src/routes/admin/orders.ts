@@ -57,6 +57,13 @@ adminOrderRoutes.get("/", async (c) => {
   await checkAndExpirePendingBankOrders().catch(() => 0);
   const db = c.get("db");
   const limitParam = Math.min(1000, Math.max(1, Number(c.req.query("limit")) || 200));
+  const analyticsDays = [7, 30, 90].includes(Number(c.req.query("analytics_days")))
+    ? Number(c.req.query("analytics_days"))
+    : 7;
+  const vnTodayStart = sql`date_trunc('day', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'`;
+  const localPlacedDay = sql`date_trunc('day', ${orders.placedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`;
+  const chartStart = sql`${vnTodayStart} - (${analyticsDays - 1} * interval '1 day')`;
+  const chartEnd = sql`${vnTodayStart} + interval '1 day'`;
   const rows = await db
     .select({
       id: orders.id,
@@ -84,17 +91,45 @@ adminOrderRoutes.get("/", async (c) => {
   const [stats] = await db
     .select({
       total: sql<number>`count(*)::int`,
-      revenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+      revenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
       pendingPayment: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.paymentStatus} in ('pending', 'awaiting', 'unpaid'))::int`,
+      pendingWarehouse: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.paymentStatus} != 'refunded' and (${orders.paymentStatus} = 'paid' or ${orders.paymentMethod} = 'cod') and ${orders.fulfillmentStatus} not in ('shipping', 'fulfilled', 'delivered') and ${orders.inventoryDocId} is null and ${orders.inventoryDocCode} is null)::int`,
       processing: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} in ('unfulfilled', 'partial', 'processing', 'picking'))::int`,
       shipping: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} in ('shipping', 'fulfilled'))::int`,
       delivered: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered')::int`,
       cancelled: sql<number>`count(*) filter (where ${orders.status} = 'cancelled')::int`,
       returned: sql<number>`count(*) filter (where ${orders.fulfillmentStatus} = 'returned' or ${orders.paymentStatus} = 'refunded')::int`,
-      todayOrders: sql<number>`count(*) filter (where ${orders.placedAt} >= date_trunc('day', now()))::int`,
-      todayRevenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.placedAt} >= date_trunc('day', now()) then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+      todayOrders: sql<number>`count(*) filter (where ${orders.placedAt} >= ${vnTodayStart})::int`,
+      todayRevenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${orders.placedAt} >= ${vnTodayStart} then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
     })
     .from(orders);
+
+  const stageRows = await db
+    .select({
+      status: sql<string>`case
+        when ${orders.status} = 'cancelled' then 'cancelled'
+        when ${orders.fulfillmentStatus} = 'returned' or ${orders.paymentStatus} = 'refunded' then 'returned'
+        when ${orders.fulfillmentStatus} = 'delivered' then 'delivered'
+        when ${orders.fulfillmentStatus} in ('shipping', 'fulfilled') then 'shipping'
+        when ${orders.paymentStatus} in ('pending', 'awaiting', 'unpaid') and ${orders.paymentMethod} != 'cod' then 'pending_payment'
+        when (${orders.paymentStatus} = 'paid' or ${orders.paymentMethod} = 'cod') and ${orders.fulfillmentStatus} not in ('shipping', 'fulfilled', 'delivered', 'returned') and ${orders.inventoryDocId} is null and ${orders.inventoryDocCode} is null then 'pending_warehouse'
+        else 'processing'
+      end`,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(orders)
+    .groupBy(sql`1`);
+
+  const dailyRows = await db
+    .select({
+      date: sql<string>`to_char(${localPlacedDay}, 'YYYY-MM-DD')`,
+      orders: sql<number>`count(*)::int`,
+      revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+    })
+    .from(orders)
+    .where(sql`${orders.placedAt} >= ${chartStart} and ${orders.placedAt} < ${chartEnd}`)
+    .groupBy(localPlacedDay)
+    .orderBy(localPlacedDay);
 
   const orderIds = rows.map((r) => r.id);
   const itemsMap = new Map<string, Array<{ imageUrl: string | null }>>();
@@ -149,6 +184,7 @@ adminOrderRoutes.get("/", async (c) => {
       total: Number(stats?.total ?? 0),
       revenue_vnd: Number(stats?.revenueVnd ?? 0),
       pending_payment: Number(stats?.pendingPayment ?? 0),
+      pending_warehouse: Number(stats?.pendingWarehouse ?? 0),
       processing: Number(stats?.processing ?? 0),
       shipping: Number(stats?.shipping ?? 0),
       delivered: Number(stats?.delivered ?? 0),
@@ -156,6 +192,8 @@ adminOrderRoutes.get("/", async (c) => {
       returned: Number(stats?.returned ?? 0),
       today_orders: Number(stats?.todayOrders ?? 0),
       today_revenue_vnd: Number(stats?.todayRevenueVnd ?? 0),
+      stage_distribution: stageRows.map((row) => ({ status: row.status, count: Number(row.count) })),
+      revenue_by_day: dailyRows.map((row) => ({ date: row.date, orders: Number(row.orders), revenue: Number(row.revenue) })),
     },
     items: rows.map((o) => {
       const itemsList = itemsMap.get(o.id) ?? [];
@@ -327,8 +365,10 @@ adminOrderRoutes.post("/", async (c) => {
         : data.payment_method.toLowerCase().includes("cod")
           ? "cod"
           : "card",
-      paymentStatus: paymentStatusMap[data.payment_status] ?? "unpaid",
-      paidAt: data.payment_status === "paid" ? new Date() : null,
+      paymentStatus: data.payment_method.toLowerCase().includes("cod")
+        ? "unpaid"
+        : (paymentStatusMap[data.payment_status] ?? "unpaid"),
+      paidAt: !data.payment_method.toLowerCase().includes("cod") && data.payment_status === "paid" ? new Date() : null,
       recipientSnapshot: {
         full_name: data.shipping.full_name,
         phone: data.shipping.phone ?? data.customer_phone ?? "",
@@ -550,14 +590,16 @@ adminOrderRoutes.post("/:id/mark-paid", async (c) => {
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
   const condition = isUuid ? eq(orders.id, id) : sql`lower(${orders.orderNumber}) = lower(${id})`;
 
-  const ok = await markOrderPaid(c.get("db"), id, "manual");
+  const db = c.get("db");
+  const ok = await markOrderPaid(db, id, "manual");
   if (!ok) throw new ApiError(404, "not_found", "Không tìm thấy đơn hàng");
-  const order = (await c.get("db").select().from(orders).where(condition).limit(1))[0]!;
+  const order = (await db.select().from(orders).where(condition).limit(1))[0]!;
   return c.json({
     id: order.id,
     order_number: order.orderNumber,
     status: order.status,
     payment_status: order.paymentStatus,
+    paid_at: order.paidAt,
   });
 });
 
@@ -583,6 +625,24 @@ adminOrderRoutes.patch("/:id", async (c) => {
   const condition = isUuid ? eq(orders.id, id) : sql`lower(${orders.orderNumber}) = lower(${id})`;
   const [order] = await db.select().from(orders).where(condition).limit(1);
   if (!order) throw new ApiError(404, "not_found", "Không tìm thấy đơn hàng");
+
+  if (body.data.status === "cancelled" && order.status !== "cancelled") {
+    const fulfillmentCompleted = ["fulfilled", "shipping", "delivered"].includes(order.fulfillmentStatus);
+    const [inventoryDoc] = order.inventoryDocId
+      ? await db
+          .select({ status: inventoryDocuments.status })
+          .from(inventoryDocuments)
+          .where(eq(inventoryDocuments.id, order.inventoryDocId))
+          .limit(1)
+      : [];
+    if (order.paymentStatus === "paid" || fulfillmentCompleted || inventoryDoc?.status === "posted") {
+      throw new ApiError(
+        409,
+        "invalid_state",
+        "Không thể hủy đơn hàng đã thanh toán, đã xuất kho hoặc đã giao hàng thành công",
+      );
+    }
+  }
 
   if (body.data.fulfillment_status && ["fulfilled", "shipping", "delivered"].includes(body.data.fulfillment_status)) {
     if (order.status === "cancelled" || body.data.status === "cancelled") {
@@ -616,6 +676,16 @@ adminOrderRoutes.patch("/:id", async (c) => {
       if (!order.fulfilledAt) updateData.fulfilledAt = new Date();
     } else if (body.data.fulfillment_status === "unfulfilled") {
       updateData.fulfilledAt = null;
+    }
+    // Business rule: COD orders automatically become paid upon successful delivery
+    if (body.data.fulfillment_status === "delivered") {
+      if (order.paymentMethod === "cod" && order.paymentStatus !== "paid" && order.paymentStatus !== "refunded") {
+        updateData.paymentStatus = "paid";
+        updateData.paidAt = new Date();
+        if (order.status === "pending") {
+          updateData.status = "confirmed";
+        }
+      }
     }
   }
   if (body.data.inventory_doc_id !== undefined) updateData.inventoryDocId = body.data.inventory_doc_id;
@@ -668,15 +738,26 @@ adminOrderRoutes.post("/:id/fulfill", async (c) => {
   const docId = body.inventory_doc_id !== undefined ? body.inventory_doc_id : order.inventoryDocId;
   const docCode = body.inventory_doc_code !== undefined ? body.inventory_doc_code : order.inventoryDocCode;
 
+  const updatePayload: Record<string, unknown> = {
+    fulfillmentStatus: targetStatus,
+    fulfilledAt: targetStatus !== "unfulfilled" ? (order.fulfilledAt || new Date()) : null,
+    inventoryDocId: targetStatus !== "unfulfilled" ? docId : null,
+    inventoryDocCode: targetStatus !== "unfulfilled" ? docCode : null,
+    updatedAt: new Date(),
+  };
+
+  // Business rule: COD orders automatically become paid upon successful delivery
+  if (targetStatus === "delivered" && order.paymentMethod === "cod" && order.paymentStatus !== "paid" && order.paymentStatus !== "refunded") {
+    updatePayload.paymentStatus = "paid";
+    updatePayload.paidAt = new Date();
+    if (order.status === "pending") {
+      updatePayload.status = "confirmed";
+    }
+  }
+
   const [row] = await db
     .update(orders)
-    .set({
-      fulfillmentStatus: targetStatus,
-      fulfilledAt: targetStatus !== "unfulfilled" ? (order.fulfilledAt || new Date()) : null,
-      inventoryDocId: targetStatus !== "unfulfilled" ? docId : null,
-      inventoryDocCode: targetStatus !== "unfulfilled" ? docCode : null,
-      updatedAt: new Date(),
-    })
+    .set(updatePayload)
     .where(eq(orders.id, order.id))
     .returning();
 
@@ -684,6 +765,7 @@ adminOrderRoutes.post("/:id/fulfill", async (c) => {
     id: row!.id,
     order_number: row!.orderNumber,
     status: row!.status,
+    payment_status: row!.paymentStatus,
     fulfillment_status: row!.fulfillmentStatus,
     fulfilled_at: row!.fulfilledAt,
     inventory_doc_id: row!.inventoryDocId,

@@ -1,6 +1,3 @@
-// Thay toàn bộ nội dung file route /tai-khoan hiện tại bằng file này.
-// Giữ các component và module @/ hiện có. Không cần thêm file CSS.
-
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import {

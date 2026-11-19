@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useEffect, useState } from "react";
-import { fetchCollectionBySlug, fetchCollections, type StoreCollection } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { fetchCollectionBySlug, fetchCollections, trackCollectionView, type StoreCollection } from "@/lib/api";
 import { pantioCollectionsFallback } from "@/lib/content";
 import { seo } from "@/components/site/PageHeader";
 import { ProductCard } from "@/components/site/ProductCard";
@@ -35,6 +35,7 @@ export const Route = createFileRoute("/bo-suu-tap/$slug")({
 
 function CollectionDetail() {
   const { collection, related } = Route.useLoaderData();
+  const trackedViewRef = useRef<string | null>(null);
   const banner = collection.hero_image_url || collection.cover_image_url;
   const productGalleryImages = Array.from(
     new Set(
@@ -44,6 +45,13 @@ function CollectionDetail() {
       ]),
     ),
   ).slice(0, 24);
+
+  useEffect(() => {
+    if (trackedViewRef.current === collection.slug) return;
+    trackedViewRef.current = collection.slug;
+    void trackCollectionView(collection.slug).catch(() => undefined);
+  }, [collection.slug]);
+
   const galleryImages = collection.gallery_images?.length
     ? collection.gallery_images.slice(0, 40)
     : productGalleryImages.map((url, index) => ({
@@ -52,30 +60,7 @@ function CollectionDetail() {
       }));
 
   return (
-    <main className="pb-16">
-      <div className="w-full px-4 pt-5 md:px-6 md:pt-5">
-        <nav
-          aria-label="Breadcrumb"
-          className="relative left-1/2 mb-8 flex w-screen max-w-[100vw] -translate-x-1/2 px-4 md:mb-10 md:px-6"
-        >
-          <span className="flex w-fit max-w-full flex-wrap items-center gap-2 border-b border-border/60 pb-4 text-base font-medium text-muted-foreground">
-            <Link to="/" className="transition-colors hover:text-foreground">
-              Trang chủ
-            </Link>
-            <span aria-hidden="true" className="opacity-40">
-              /
-            </span>
-            <Link to="/bo-suu-tap" className="transition-colors hover:text-foreground">
-              Bộ sưu tập
-            </Link>
-            <span aria-hidden="true" className="opacity-40">
-              /
-            </span>
-            <span className="truncate text-foreground">{collection.name}</span>
-          </span>
-        </nav>
-      </div>
-
+    <main className="pb-16 pt-2">
       {galleryImages.length > 0 && (
         <section
           className="mt-4 grid grid-cols-1 gap-0 overflow-hidden sm:grid-cols-2"

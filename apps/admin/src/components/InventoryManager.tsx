@@ -2113,8 +2113,12 @@ export function InventoryManager({
                                 return (
                                   <tr
                                     key={row.variant_id}
+                                    onClick={(event) => {
+                                      if ((event.target as HTMLElement).closest("button, input, a, [role='menuitem']")) return;
+                                      navigate({ to: `/sanpham/chitiet/${row.product_id}` as unknown as "/" });
+                                    }}
                                     className={cn(
-                                      "border-b border-slate-100 transition-colors last:border-b-0 hover:bg-slate-50/80",
+                                      "cursor-pointer border-b border-slate-100 transition-colors last:border-b-0 hover:bg-slate-50/80",
                                       checked && "bg-[#EAF0F6]/30",
                                     )}
                                   >

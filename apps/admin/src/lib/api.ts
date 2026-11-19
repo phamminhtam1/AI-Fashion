@@ -13,6 +13,7 @@ export type Category = {
   sort_order: number;
   status: string;
   parent_id: string | null;
+  linked_child_ids?: string[];
   image_url?: string | null;
   seo_title: string | null;
   seo_description: string | null;
@@ -28,9 +29,19 @@ export type AdminProduct = {
   slug: string;
   name: string;
   primary_category_id?: string;
+  collection_id?: string | null;
+  collection_name?: string | null;
+  collection?: { id: string; name: string; slug: string; category?: string } | null;
+  occasion_id?: string | null;
+  occasion_name?: string | null;
   description: string;
   material: string | null;
   status: string;
+  view_count: number;
+  sold_count?: number;
+  wishlist_count?: number;
+  created_at?: string | null;
+  updated_at?: string | null;
   category: { slug: string; name: string } | null;
   occasion: string | null;
   size_chart: { id: string; name: string; unit: string } | null;
@@ -152,12 +163,23 @@ export type ProductMeta = {
     slug: string;
     status: string;
     parent_id?: string | null;
+    linked_child_ids?: string[];
+    depth?: number;
+    child_count?: number;
     is_leaf?: boolean;
   }>;
   colors: Array<{ id: string; code: string; name: string; hex: string | null }>;
   sizes: Array<{ id: string; code: string; label: string }>;
   size_charts: Array<{ id: string; name: string; unit: string }>;
   occasions: Array<{ id: string; code: string; name: string; slug: string }>;
+  collections?: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    category?: string;
+    status?: string;
+    is_featured?: boolean;
+  }>;
 };
 
 export type SizeRow = {
@@ -251,6 +273,38 @@ export type CustomerOverviewMetrics = {
   repeat_customer_rate: number;
 };
 
+export type AdminReview = {
+  id: string;
+  rating: number;
+  title: string | null;
+  comment: string;
+  status: "published" | "hidden" | string;
+  created_at: string;
+  reply: string | null;
+  replied_at: string | null;
+  replied_by_name: string | null;
+  customer: { id: string; name: string; email: string | null };
+  product: { id: string; name: string; slug: string; image_url: string | null; sku: string };
+  order_number: string;
+};
+
+export type AdminReviewsResponse = {
+  items: AdminReview[];
+  products: Array<{ id: string; name: string }>;
+  total: number;
+  page: number;
+  limit: number;
+  summary: {
+    total: number;
+    average: number;
+    replied: number;
+    unanswered: number;
+    published: number;
+    hidden: number;
+    rating_counts: Record<number, number>;
+  };
+};
+
 export type Customer = {
   id: string;
   full_name: string;
@@ -286,7 +340,9 @@ export type Overview = {
   today_revenue_vnd?: number;
   today_orders?: number;
   orders_by_status?: Array<{ status: string; count: number }>;
+  order_stage_distribution?: Array<{ status: string; count: number }>;
   revenue_by_day?: Array<{ date: string; revenue: number; orders: number }>;
+  revenue_by_hour?: Array<{ hour: string; label: string; revenue: number; orders: number; items: number }>;
   recent_orders?: Array<{
     fulfillment_status?: string;
     id: string;
@@ -314,8 +370,32 @@ export type Overview = {
     category: string;
     sold: number;
     revenue_vnd: number;
+    previous_sold?: number | null;
+    previous_revenue_vnd?: number | null;
     image_url?: string | null;
   }>;
+  top_wishlisted_products?: Array<{
+    id: string;
+    name: string;
+    category: string;
+    favorites: number;
+    image_url?: string | null;
+  }>;
+  wishlist_total?: number;
+  product_views_total?: number;
+  collection_views_total?: number;
+  top_viewed_collections?: Array<{ id: string; name: string; view_count: number; image_url?: string | null }>;
+  category_performance?: Array<{
+    name: string;
+    sold: number;
+    revenue_vnd: number;
+    favorites: number;
+  }>;
+  period_items_sold?: number;
+  period_revenue_vnd?: number;
+  previous_period_items_sold?: number | null;
+  previous_period_revenue_vnd?: number | null;
+  items_sold_by_day?: Array<{ date: string; sold: number }>;
   sales_channels?: Array<{ key: string; name: string; percent: number; orders: number }>;
   active_promotions?: Array<{
     id: string;
@@ -682,11 +762,13 @@ export const adminApi = {
     req<{ ok: boolean }>(`/admin/customers/${customerId}/addresses/${addressId}`, {
       method: "DELETE",
     }),
-  orders: (params?: { status?: string; q?: string; fulfillment_status?: string }) => {
+  orders: (params?: { status?: string; q?: string; fulfillment_status?: string; analytics_days?: number; limit?: number }) => {
     const q = new URLSearchParams();
     if (params?.status) q.set("status", params.status);
     if (params?.q) q.set("q", params.q);
     if (params?.fulfillment_status) q.set("fulfillment_status", params.fulfillment_status);
+    if (params?.analytics_days) q.set("analytics_days", String(params.analytics_days));
+    if (params?.limit) q.set("limit", String(params.limit));
     const qs = q.toString();
     return req<{
       items: Array<{
@@ -713,6 +795,7 @@ export const adminApi = {
         total: number;
         revenue_vnd: number;
         pending_payment: number;
+        pending_warehouse: number;
         processing: number;
         shipping: number;
         delivered: number;
@@ -720,6 +803,8 @@ export const adminApi = {
         returned: number;
         today_orders: number;
         today_revenue_vnd: number;
+        stage_distribution: Array<{ status: string; count: number }>;
+        revenue_by_day: Array<{ date: string; revenue: number; orders: number }>;
       };
     }>(`/admin/orders${qs ? `?${qs}` : ""}`);
   },
@@ -898,9 +983,37 @@ export const adminApi = {
       body: JSON.stringify(body ?? {}),
     }),
   markOrderPaid: (id: string) =>
-    req<{ id: string; order_number: string; status: string; payment_status: string }>(
+    req<{ id: string; order_number: string; status: string; payment_status: string; paid_at: string | null }>(
       `/admin/orders/${id}/mark-paid`,
       { method: "POST" },
+    ),
+  reviews: (params?: {
+    q?: string;
+    rating?: number;
+    status?: "published" | "hidden";
+    replied?: boolean;
+    product_id?: string;
+    date_from?: string;
+    date_to?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.q) query.set("q", params.q);
+    if (params?.rating) query.set("rating", String(params.rating));
+    if (params?.status) query.set("status", params.status);
+    if (params?.replied !== undefined) query.set("replied", String(params.replied));
+    if (params?.product_id) query.set("product_id", params.product_id);
+    if (params?.date_from) query.set("date_from", params.date_from);
+    if (params?.date_to) query.set("date_to", params.date_to);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.limit) query.set("limit", String(params.limit));
+    return req<AdminReviewsResponse>(`/admin/reviews${query.size ? `?${query}` : ""}`);
+  },
+  updateReview: (id: string, body: { status?: "published" | "hidden"; reply?: string | null }) =>
+    req<{ id: string; status: string; reply: string | null; replied_at: string | null; updated_at: string }>(
+      `/admin/reviews/${id}`,
+      { method: "PATCH", body: JSON.stringify(body) },
     ),
   products: (params?: {
     status?: string;
@@ -1026,6 +1139,7 @@ export const adminApi = {
     sort_order?: number;
     status?: "active" | "archived";
     parent_id?: string | null;
+    linked_child_ids?: string[];
     image_url?: string | null;
   }) => req<Category>("/admin/categories", { method: "POST", body: JSON.stringify(body) }),
   updateCategory: (
@@ -1037,6 +1151,7 @@ export const adminApi = {
       sort_order: number;
       status: "active" | "archived";
       parent_id: string | null;
+      linked_child_ids: string[];
       image_url: string | null;
     }>,
   ) => req<Category>(`/admin/categories/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
@@ -1771,6 +1886,7 @@ export type AdminCollection = {
   sort_order: number;
   is_featured: boolean;
   status: "published" | "draft" | "archived" | string;
+  view_count: number;
   product_count: number;
   product_ids?: string[];
   created_at: string;

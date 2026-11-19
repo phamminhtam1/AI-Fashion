@@ -36,12 +36,17 @@ function getInvertedTitleLines(
 export function ProductCard({
   product: p,
   imageRevealOnScroll = false,
+  hideInfo = false,
+  listingLayout = "grid",
 }: {
   product: Product;
   imageRevealOnScroll?: boolean;
+  hideInfo?: boolean;
+  listingLayout?: "grid" | "dense" | "list";
 }) {
+  const isList = listingLayout === "list";
   const { wishlist, toggleWishlist, addToCart } = useStore();
-  const [selectedCwId, setSelectedCwId] = useState<string>(p.colorways[0]?.id ?? "");
+  const [selectedCwId, setSelectedCwId] = useState("");
   const titleRef = useRef<HTMLAnchorElement>(null);
   const [invertedTitleLines, setInvertedTitleLines] = useState([p.name]);
 
@@ -53,11 +58,11 @@ export function ProductCard({
   const activeCw =
     p.colorways.find((c) => c.id === selectedCwId) ?? p.colorways[0];
 
-  const primaryImg =
-    activeCw?.images?.[0] ?? activeCw?.thumbnail ?? p.images[0];
+  const colorPreview = selectedCwId ? activeCw : undefined;
+  const primaryImg = colorPreview?.images[0] ?? colorPreview?.thumbnail ?? p.images[0];
 
   const hoverImg =
-    activeCw?.images?.[1] ?? p.images[1] ?? primaryImg;
+    colorPreview?.images[1] ?? p.images.find((image) => image !== primaryImg) ?? primaryImg;
 
   useEffect(() => {
     const title = titleRef.current;
@@ -83,10 +88,19 @@ export function ProductCard({
   }, [p.name]);
 
   return (
-    <article className="group flex h-full min-w-0 flex-col">
+    <article className={cn("group h-full min-w-0",
+      isList ? "grid grid-cols-[5.5rem_minmax(0,1fr)] gap-4 border-b border-border pb-4 sm:grid-cols-[8rem_minmax(0,1fr)] sm:gap-6" : "flex flex-col",
+    )}>
       <div
         data-category-image-reveal={imageRevealOnScroll ? "" : undefined}
-        className="relative aspect-[5/8] overflow-hidden bg-[#f4f3f1]"
+        className={cn(
+          "relative overflow-hidden bg-[#f4f3f1]",
+          isList
+            ? "aspect-[3/4] self-start"
+            : hideInfo
+              ? "aspect-[3/4] sm:aspect-[2/3]"
+              : "aspect-[5/8]",
+        )}
       >
         <Link
           to="/san-pham/$slug"
@@ -113,155 +127,177 @@ export function ProductCard({
           />
         </Link>
 
-        <div className="pointer-events-none absolute left-3 top-3 flex flex-col items-start gap-1.5">
-          {p.isNew && (
-            <span className="bg-background/95 px-2.5 py-1.5 text-[9px] font-medium uppercase tracking-[0.16em] text-foreground">
-              Mới
-            </span>
-          )}
-
-          {p.bestSeller && !p.isNew && (
-            <span className="bg-foreground px-2.5 py-1.5 text-[9px] font-medium uppercase tracking-[0.16em] text-background">
-              Bán chạy
-            </span>
-          )}
-
+        {/* Badges: Top Left */}
+        <div className="pointer-events-none absolute left-2 top-2 z-10 flex flex-col items-start gap-1">
           {discount > 0 && (
-            <span className="bg-sale px-2.5 py-1.5 text-[9px] font-medium uppercase tracking-[0.13em] text-primary-foreground">
+            <span
+              className={cn(
+                "bg-sale font-semibold uppercase tracking-[0.05em] text-primary-foreground shadow-xs",
+                hideInfo ? "px-1.5 py-0.5 text-[8px]" : "px-2 py-0.5 text-[9px]",
+              )}
+            >
               -{discount}%
             </span>
           )}
+          {!hideInfo && p.isNew && (
+            <span className="bg-background/95 px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.16em] text-foreground">
+              Mới
+            </span>
+          )}
+          {!hideInfo && p.bestSeller && !p.isNew && (
+            <span className="bg-foreground px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.16em] text-background">
+              Bán chạy
+            </span>
+          )}
         </div>
 
+        {/* Wishlist Button: Top Right */}
         <button
-          onClick={() => toggleWishlist(p.id)}
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleWishlist(p.id);
+          }}
           aria-label={liked ? "Bỏ yêu thích" : "Yêu thích"}
-          className="absolute right-3 top-3 grid h-9 w-9 cursor-pointer place-items-center rounded-full bg-background/90 text-foreground/75 opacity-100 shadow-sm backdrop-blur-sm transition-all duration-200 hover:bg-background hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+          className={cn(
+            "absolute z-10 grid cursor-pointer place-items-center rounded-full transition-all duration-200",
+            hideInfo
+              ? "right-2 top-2 h-6 w-6 text-foreground/75 hover:text-foreground hover:scale-110"
+              : "right-2.5 top-2.5 h-7 w-7 sm:h-8 sm:w-8 bg-background/90 text-foreground/75 shadow-xs backdrop-blur-sm hover:bg-background hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+          )}
         >
           <Heart
-            className={`h-[17px] w-[17px] ${liked ? "fill-current" : ""}`}
-            strokeWidth={1.5}
+            className={cn(hideInfo ? "h-3.5 w-3.5" : "h-4 w-4", liked ? "fill-sale text-sale" : "text-foreground/80")}
+            strokeWidth={1.25}
           />
         </button>
 
-        <div className="absolute inset-x-0 bottom-0 hidden translate-y-2 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 md:block md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100">
-          <div className="flex flex-wrap items-center justify-center gap-1.5 bg-background/95 px-3 py-3 backdrop-blur-sm">
-            {p.sizes.map((s) => {
-              const v =
-                p.variants.find(
-                  (x) =>
-                    x.size === s &&
-                    (!selectedCwId || x.colorwayId === selectedCwId),
-                ) ?? p.variants.find((x) => x.size === s);
+        {!hideInfo && !isList && (
+          <div className="absolute inset-x-0 bottom-0 hidden translate-y-2 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 md:block md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 bg-background/95 px-3 py-3 backdrop-blur-sm">
+              {p.sizes.map((s) => {
+                const v =
+                  p.variants.find(
+                    (x) =>
+                      x.size === s &&
+                      (!activeCw || x.colorwayId === activeCw.id),
+                  ) ?? p.variants.find((x) => x.size === s);
 
-              const inStock = v && v.available > 0;
+                const inStock = v && v.available > 0;
 
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  disabled={!inStock}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    if (v && inStock) addToCart(p, v.id);
-                  }}
-                  className="min-w-9 cursor-pointer border border-border/80 bg-background px-2 py-1.5 text-[11px] text-foreground transition-colors hover:border-foreground hover:bg-foreground hover:text-background disabled:cursor-not-allowed disabled:opacity-35"
-                  title={
-                    !inStock
-                      ? `Size ${s} hết hàng`
-                      : `Chọn size ${s}`
-                  }
-                >
-                  {s}
-                </button>
-              );
-            })}
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={!inStock}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      if (v && inStock) addToCart(p, v.id);
+                    }}
+                    className="min-w-9 cursor-pointer border border-border/80 bg-background px-2 py-1.5 text-[11px] text-foreground transition-colors hover:border-foreground hover:bg-foreground hover:text-background disabled:cursor-not-allowed disabled:opacity-35"
+                    title={
+                      !inStock
+                        ? `Size ${s} hết hàng`
+                        : `Chọn size ${s}`
+                    }
+                  >
+                    {s}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      <div className="flex flex-1 flex-col bg-background pt-3 sm:pt-3.5">
-        <div className="flex flex-1 flex-col">
-          <Link
-            to="/san-pham/$slug"
-            params={{ slug: p.slug }}
-            ref={titleRef}
-            className="mx-0 text-center text-[14px] font-normal uppercase leading-[1.35] tracking-[0.025em] text-foreground transition-colors hover:text-foreground/70 xl:mx-8 xl:text-left xl:text-[15px]"
-            title={p.name}
-          >
-            <span className="flex min-h-[2.7em] flex-col items-center xl:hidden">
-              {invertedTitleLines.map((line, index) => (
-                <span
-                  key={`${index}-${line}`}
-                  className={cn(
-                    "block max-w-full",
-                    index === 0
-                      ? "overflow-hidden text-clip whitespace-nowrap"
-                      : "truncate",
-                    index === 0 && "w-full",
-                    index === 1 && "w-[82%]",
-                  )}
-                >
-                  {line}
-                </span>
-              ))}
-            </span>
-            <span className="hidden truncate xl:block">{p.name}</span>
-          </Link>
+      {!hideInfo && (
+        <div className={cn("flex min-w-0 flex-1 flex-col bg-background", isList ? "justify-center py-2" : "pt-1.5 sm:pt-2")}>
+          <div className="flex flex-1 flex-col">
+            <Link
+              to="/san-pham/$slug"
+              params={{ slug: p.slug }}
+              ref={titleRef}
+              className={cn("text-[14px] font-medium uppercase leading-[1.35] tracking-[0.025em] text-neutral-600 transition-colors hover:text-neutral-800 xl:text-[15px]",
+                isList ? "text-left" : "text-center xl:mx-8")}
+              title={p.name}
+            >
+              {isList ? <span className="block wrap-anywhere">{p.name}</span> : <>
+              <span className="flex min-h-[2.7em] flex-col items-center xl:hidden">
+                {invertedTitleLines.map((line, index) => (
+                  <span
+                    key={`${index}-${line}`}
+                    className={cn(
+                      "block max-w-full",
+                      index === 0
+                        ? "overflow-hidden text-clip whitespace-nowrap"
+                        : "truncate",
+                      index === 0 && "w-full",
+                      index === 1 && "w-[82%]",
+                    )}
+                  >
+                    {line}
+                  </span>
+                ))}
+              </span>
+              <span className="hidden truncate xl:block">{p.name}</span>
+              </>}
+            </Link>
 
-          <div className="mt-2 flex min-h-5 items-baseline justify-center gap-x-2 whitespace-nowrap leading-tight">
-            {p.salePrice ? (
-              <>
-                <span className="text-[15px] font-semibold tabular-nums text-sale sm:text-base">
-                  {formatVND(p.salePrice)}
-                </span>
+            <div className={cn("flex min-h-5 flex-wrap items-baseline gap-x-2 leading-tight",
+              isList ? "mt-2 justify-start" : "mt-4 justify-center")}>
+              {p.salePrice ? (
+                <>
+                  <span className="text-[15px] font-semibold tabular-nums text-sale sm:text-base">
+                    {formatVND(p.salePrice)}
+                  </span>
 
-                <span className="text-[10px] tabular-nums text-muted-foreground/80 line-through sm:text-[11px]">
+                  <span className="text-[14px] tabular-nums text-muted-foreground/80 line-through sm:text-[15px]">
+                    {formatVND(p.price)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[15px] font-medium tabular-nums text-foreground sm:text-base">
                   {formatVND(p.price)}
                 </span>
-              </>
-            ) : (
-              <span className="text-[15px] font-medium tabular-nums text-foreground sm:text-base">
-                {formatVND(p.price)}
-              </span>
-            )}
+              )}
+            </div>
+
+            <div className={cn("mt-2.5 flex min-h-7 flex-wrap items-center gap-1.5", isList ? "justify-start" : "justify-center")}>
+              {p.colorways.map((c) => {
+                const isSelected =
+                  c.id === (activeCw?.id ?? selectedCwId);
+
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onMouseEnter={() => setSelectedCwId(c.id)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setSelectedCwId(c.id);
+                    }}
+                    className={cn(
+                      "relative h-7 w-6 overflow-hidden border border-transparent bg-secondary transition-all duration-200",
+                      isSelected
+                        ? "opacity-100 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground/65"
+                        : "opacity-55 hover:opacity-90",
+                    )}
+                    title={c.name}
+                  >
+                    <img
+                      src={c.thumbnail}
+                      alt={c.name ?? ""}
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                );
+              })}
+            </div>
           </div>
-
-          <div className="mt-2.5 flex min-h-7 items-center justify-center gap-1.5">
-            {p.colorways.map((c) => {
-              const isSelected =
-                c.id === (activeCw?.id ?? selectedCwId);
-
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onMouseEnter={() => setSelectedCwId(c.id)}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setSelectedCwId(c.id);
-                  }}
-                  className={cn(
-                    "relative h-7 w-6 overflow-hidden border border-transparent bg-secondary transition-all duration-200",
-                    isSelected
-                      ? "opacity-100 after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground/65"
-                      : "opacity-55 hover:opacity-90",
-                  )}
-                  title={c.name}
-                >
-                  <img
-                    src={c.thumbnail}
-                    alt={c.name ?? ""}
-                    className="h-full w-full object-cover"
-                  />
-                </button>
-              );
-            })}
-          </div>
-
         </div>
-      </div>
+      )}
     </article>
   );
 }

@@ -27,6 +27,7 @@ import { adminDiscountCodeRoutes } from "./routes/admin/discount-codes.js";
 import { adminElaneWomanRoutes } from "./routes/admin/elane-woman.js";
 import { adminCollectionRoutes } from "./routes/admin/collections.js";
 import { adminAiKeyRoutes } from "./routes/admin/ai-keys.js";
+import { adminReviewRoutes } from "./routes/admin/reviews.js";
 import {
   adminSocialRoutes,
   instagramWebhookRoutes,
@@ -115,6 +116,7 @@ app.route("/api/v1/admin/discount-codes", adminDiscountCodeRoutes);
 app.route("/api/v1/admin/elane-woman", adminElaneWomanRoutes);
 app.route("/api/v1/admin/collections", adminCollectionRoutes);
 app.route("/api/v1/admin/ai-keys", adminAiKeyRoutes);
+app.route("/api/v1/admin/reviews", adminReviewRoutes);
 app.route("/api/v1/admin", adminOpsRoutes);
 
 // Lightweight scheduler for approved Instagram posts. The database status update

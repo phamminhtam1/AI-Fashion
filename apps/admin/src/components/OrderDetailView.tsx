@@ -463,11 +463,12 @@ function formatPaymentMethod(method: string | null | undefined): string {
   return method;
 }
 
-function formatPaymentStatus(status: string | null | undefined): {
+function formatPaymentStatus(status: string | null | undefined, method?: string | null | undefined): {
   label: string;
   badgeClass: string;
 } {
   const s = (status || "").toLowerCase();
+  const m = (method || "").toLowerCase();
   if (s === "paid") {
     return { label: "Đã thanh toán", badgeClass: "bg-emerald-100 text-emerald-600" };
   }
@@ -476,6 +477,9 @@ function formatPaymentStatus(status: string | null | undefined): {
   }
   if (s === "failed" || s === "cancelled") {
     return { label: "Đã hủy (Hết hạn)", badgeClass: "bg-rose-100 text-rose-600" };
+  }
+  if (m.includes("cod")) {
+    return { label: "Chờ thu COD", badgeClass: "bg-amber-100 text-amber-700" };
   }
   return { label: "Chờ thanh toán", badgeClass: "bg-amber-100 text-amber-600" };
 }
@@ -857,20 +861,24 @@ export function OrderDetailView({
     setIsMarkingPaid(true);
     try {
       const targetId = order.id || orderId || order.orderNumber;
-      if (targetId) {
-        await adminApi.markOrderPaid(targetId);
+      if (!targetId) throw new Error("Không tìm thấy mã đơn hàng");
+      const paymentResult = await adminApi.markOrderPaid(targetId);
+      if (paymentResult.status === "cancelled" || paymentResult.payment_status !== "paid") {
+        throw new Error("Không thể xác nhận thanh toán cho đơn hàng đã hủy hoặc chưa được cập nhật");
       }
-      const nowStr = formatVnDateTime(new Date());
+      const paidAtStr = paymentResult.paid_at
+        ? formatVnDateTime(paymentResult.paid_at)
+        : formatVnDateTime(new Date());
       setOrder((prev) => {
         const nextTimeline = buildOrderTimeline({
           orderNumber: prev.orderNumber,
           custName: prev.customer.name,
           placedAt: prev.placedAt,
-          paidAt: nowStr,
+          paidAt: paidAtStr,
           paymentMethod: prev.paymentMethod,
           paymentStatus: "paid",
           fulfillmentStatus: prev.fulfillmentStatus,
-          status: "confirmed",
+          status: paymentResult.status,
           inventoryDocCode: prev.inventoryDocCode,
           grandTotalVnd: grandTotal,
           subtotalVnd: subtotal,
@@ -880,8 +888,8 @@ export function OrderDetailView({
         return {
           ...prev,
           paymentStatus: "paid",
-          paidAt: nowStr,
-          status: "confirmed",
+          paidAt: paidAtStr,
+          status: paymentResult.status,
           timeline: nextTimeline,
         };
       });
@@ -1193,7 +1201,7 @@ export function OrderDetailView({
     );
   }
 
-  const paymentInfo = formatPaymentStatus(order.paymentStatus);
+  const paymentInfo = formatPaymentStatus(order.paymentStatus, order.paymentMethod);
   const fulfillmentInfo = formatFulfillmentStatus(order.fulfillmentStatus);
   const packed = Math.min(order.packedCount, totalQty);
   const overallProgress = isCancelled

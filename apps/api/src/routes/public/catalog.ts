@@ -8,9 +8,11 @@ import {
   notInArray,
   or,
   ilike,
+  gte,
 } from "drizzle-orm";
 import {
   categories,
+  categoryParents,
   occasions,
   productCategories,
   productColorways,
@@ -33,6 +35,27 @@ import { mediaPublicUrl } from "../../lib/media-storage.js";
 import { buildPublicColorways } from "../../lib/colorways.js";
 import { isAutoNew, weeklyTopSellerIds } from "../../lib/product-flags.js";
 import { ApiError } from "../../lib/errors.js";
+import { collectDescendantIds, withAdditionalParents } from "../../lib/category-tree.js";
+
+export type ProductSpecification = {
+  label: string;
+  value: string;
+};
+
+export function parseProductSpecifications(html?: string | null): ProductSpecification[] {
+  if (!html) return [];
+  const specs: ProductSpecification[] = [];
+  const trRegex = /<tr[^>]*>[\s\S]*?<td[^>]*>([\s\S]*?)<\/td>[\s\S]*?<td[^>]*>([\s\S]*?)<\/td>[\s\S]*?<\/tr>/gi;
+  let match;
+  while ((match = trRegex.exec(html)) !== null) {
+    const rawLabel = match[1].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+    const rawValue = match[2].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
+    if (rawLabel && rawValue) {
+      specs.push({ label: rawLabel, value: rawValue });
+    }
+  }
+  return specs;
+}
 
 export const publicCatalogRoutes = new Hono<AppVars>();
 
@@ -130,14 +153,12 @@ async function mapProduct(
   }
 
   const prices = sizeSource.map((v) => v.price_vnd);
-  const compare = sizeSource
-    .map((v) => v.compare_at_price_vnd)
-    .filter((x): x is number => x != null);
   const costs = sizeSource
     .map((v) => v.cost_vnd)
     .filter((x): x is number => x != null);
   const minPrice = prices.length ? Math.min(...prices) : 0;
-  const maxCompare = compare.length ? Math.max(...compare) : null;
+  const priceVariant = sizeSource.find((v) => v.price_vnd === minPrice);
+  const compareAt = priceVariant?.compare_at_price_vnd ?? null;
   const minCost = costs.length
     ? Math.min(...costs)
     : minPrice > 0
@@ -210,23 +231,28 @@ async function mapProduct(
     qty: sizeStockMap.get(v.size_id) ?? 0,
   }));
 
-  const images =
-    publicCws[0]?.images ?? media.map((m) => mediaPublicUrl(m.object_key));
+  const productMediaRows = media.filter((row) => row.colorway_id === null);
+  const galleryRows = productMediaRows.some((row) => row.is_cover) ? productMediaRows : media;
+  const images = [...new Set(galleryRows.map((row) => mediaPublicUrl(row.object_key)))];
 
   return {
     id: p.id,
     slug: p.slug,
     name: p.name,
     description: p.description,
+    specifications: parseProductSpecifications(p.description),
     material: p.material,
     status: p.status,
+    created_at: p.createdAt ? p.createdAt.toISOString() : null,
+    updated_at: p.updatedAt ? p.updatedAt.toISOString() : null,
     category: cat[0] ? { slug: cat[0].slug, name: cat[0].name } : null,
     occasion: occasionSlug,
     size_chart: sizeChart,
     is_new: isAutoNew(p.publishedAt, p.createdAt),
     best_seller: topSellers.has(p.id),
     price_vnd: minPrice,
-    sale_compare_vnd: maxCompare && maxCompare > minPrice ? maxCompare : null,
+    sale_compare_vnd: compareAt !== null && compareAt > minPrice ? compareAt : null,
+    has_sale: sizeSource.some((v) => v.compare_at_price_vnd !== null && v.compare_at_price_vnd > v.price_vnd),
     ...(includeCost ? { cost_vnd: minCost } : {}),
     images,
     media: media.map((m) => ({
@@ -237,19 +263,22 @@ async function mapProduct(
       colorway_id: m.colorway_id,
     })),
     // Admin gets all colorways (incl. empty); public list still has empty ones for admin mapProduct
-    colorways: allColorways.map((cw) => {
+    colorways: allColorways.map((cw, i) => {
       const pub = publicById.get(cw.id);
       return {
         id: cw.id,
+        name: cw.name || `Màu ${i + 1}`,
+        colorHex: cw.colorHex || null,
+        color_id: cw.colorId,
         sort_order: cw.sortOrder,
         thumbnail: pub?.thumbnail ?? null,
         images: pub?.images ?? [],
       };
     }),
-    colors: publicCws.map((c, i) => ({
-      name: `Màu ${i + 1}`,
-      hex: null as string | null,
-      code: c.id,
+    colors: allColorways.map((cw, i) => ({
+      name: cw.name || `Màu ${i + 1}`,
+      hex: cw.colorHex || null,
+      code: cw.id,
     })),
     sizes: [
       ...new Map(
@@ -263,7 +292,9 @@ async function mapProduct(
     stock_total: sizeStocks.reduce((n, s) => n + s.qty, 0),
     variants: variants.map((v) => {
       const stock = variantStockMap.get(v.id);
-      const label = `Màu ${v.colorway_sort + 1}`;
+      const cwObj = allColorways.find((c) => c.id === v.colorway_id);
+      const label = cwObj?.name || `Màu ${v.colorway_sort + 1}`;
+      const colorHex = cwObj?.colorHex || null;
       const pubCw = publicById.get(v.colorway_id);
       const variantImage =
         pubCw?.thumbnail ?? pubCw?.images?.[0] ?? images[0] ?? null;
@@ -283,7 +314,7 @@ async function mapProduct(
         colorway_id: v.colorway_id,
         size_id: v.size_id,
         image_url: variantImage,
-        color: { code: v.colorway_id, name: label, hex: null as string | null },
+        color: { code: v.colorway_id, name: label, hex: colorHex },
         size: { code: v.size_code, label: v.size_label },
         on_hand: stock?.on_hand ?? 0,
         reserved: stock?.reserved ?? 0,
@@ -352,17 +383,10 @@ publicCatalogRoutes.get("/products", async (c) => {
   if (category) {
     const cat = allCats.find((r) => r.slug === category || r.id === category);
     if (!cat) return c.json({ items: [], page, limit, total: 0 });
-    const catIds = [cat.id];
-    const queue = [cat.id];
-    while (queue.length) {
-      const id = queue.shift()!;
-      for (const child of allCats) {
-        if (child.parentId === id) {
-          catIds.push(child.id);
-          queue.push(child.id);
-        }
-      }
-    }
+    const activeIds = new Set(allCats.filter((row) => row.status === "active").map((row) => row.id));
+    const parentLinks = (await db.select().from(categoryParents))
+      .filter((link) => activeIds.has(link.childId) && activeIds.has(link.parentId));
+    const catIds = [cat.id, ...collectDescendantIds(withAdditionalParents(allCats, parentLinks), cat.id)];
     const [links, primary] = await Promise.all([
       db
         .select()
@@ -443,6 +467,39 @@ publicCatalogRoutes.get("/products", async (c) => {
     }
   }
 
+  const includeFacets = Boolean(category && c.req.query("facets") === "1");
+  const facets = includeFacets ? await db.select({
+    size: sizes.label,
+    count: sql<number>`count(distinct ${products.id})::int`,
+    maxPrice: sql<number>`max(${productVariants.priceVnd})::double precision`,
+    sortOrder: sizes.sortOrder,
+  }).from(products)
+    .innerJoin(productVariants, eq(productVariants.productId, products.id))
+    .innerJoin(sizes, eq(sizes.id, productVariants.sizeId))
+    .where(and(...conditions, eq(productVariants.status, "active")))
+    .groupBy(sizes.label, sizes.sortOrder)
+    .orderBy(sizes.sortOrder) : null;
+  if (category) {
+    const min = c.req.query("min_price");
+    const max = c.req.query("max_price");
+    const size = c.req.query("size")?.trim();
+    if ([min, max].some((value) => value !== undefined && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)))) ||
+      (min !== undefined && max !== undefined && Number(min) > Number(max))) {
+      throw new ApiError(400, "invalid_price_range", "Khoảng giá không hợp lệ");
+    }
+    if (min !== undefined || max !== undefined || size) {
+      conditions.push(sql`exists (select 1 from ${productVariants}
+        inner join ${sizes} on ${sizes.id} = ${productVariants.sizeId}
+        where ${and(
+          eq(productVariants.productId, products.id),
+          eq(productVariants.status, "active"),
+          min !== undefined ? sql`${productVariants.priceVnd} >= ${Number(min)}` : undefined,
+          max !== undefined ? sql`${productVariants.priceVnd} <= ${Number(max)}` : undefined,
+          size ? eq(sizes.label, size) : undefined,
+        )})`);
+    }
+  }
+
   let orderByClause = [desc(products.publishedAt)];
   if (listing === "hang-moi" && accessoryCatIds.length > 0) {
     orderByClause = [
@@ -474,7 +531,7 @@ publicCatalogRoutes.get("/products", async (c) => {
     const mapped = [];
     for (const p of rows) {
       const m = await mapProduct(db, p);
-      if (m.sale_compare_vnd) mapped.push(m);
+      if (m.has_sale) mapped.push(m);
     }
     const total = mapped.length;
     const slice = mapped.slice(offset, offset + limit);
@@ -487,7 +544,86 @@ publicCatalogRoutes.get("/products", async (c) => {
     .where(and(...conditions));
   const items = [];
   for (const p of rows) items.push(await mapProduct(db, p));
-  return c.json({ items, page, limit, total: countRows[0]?.count ?? 0 });
+  return c.json({ items, page, limit, total: countRows[0]?.count ?? 0,
+    ...(facets ? { facets: {
+      max_price_vnd: Math.max(0, ...facets.map((row) => row.maxPrice)),
+      sizes: facets.map(({ size, count }) => ({ size, count })),
+    } } : {}),
+  });
+});
+
+publicCatalogRoutes.get("/featured-reviews", async (c) => {
+  const db = c.get("db");
+  const rows = await db
+    .select({
+      id: productReviews.id,
+      rating: productReviews.rating,
+      title: productReviews.title,
+      comment: productReviews.comment,
+      created_at: productReviews.createdAt,
+      customer_name: customers.fullName,
+      product_name: products.name,
+      product_slug: products.slug,
+      product_id: products.id,
+    })
+    .from(productReviews)
+    .innerJoin(customers, eq(customers.id, productReviews.customerId))
+    .innerJoin(products, eq(products.id, productReviews.productId))
+    .where(
+      and(
+        eq(productReviews.status, "published"),
+        gte(productReviews.rating, 4),
+      ),
+    )
+    .orderBy(desc(productReviews.rating), desc(productReviews.createdAt))
+    .limit(16);
+
+  const productIds = [...new Set(rows.map((r) => r.product_id))];
+  const covers =
+    productIds.length > 0
+      ? await db
+          .select({
+            product_id: productMedia.productId,
+            object_key: mediaAssets.objectKey,
+          })
+          .from(productMedia)
+          .innerJoin(mediaAssets, eq(mediaAssets.id, productMedia.assetId))
+          .where(inArray(productMedia.productId, productIds))
+          .orderBy(desc(productMedia.isCover), productMedia.sortOrder)
+      : [];
+
+  const coverMap = new Map<string, string>();
+  for (const row of covers) {
+    if (!coverMap.has(row.product_id)) {
+      coverMap.set(row.product_id, mediaPublicUrl(row.object_key));
+    }
+  }
+
+  const summary = await db
+    .select({
+      count: sql<number>`count(*)::int`,
+      average: sql<number>`coalesce(avg(${productReviews.rating}), 5.0)::float`,
+    })
+    .from(productReviews)
+    .where(eq(productReviews.status, "published"));
+
+  return c.json({
+    summary: {
+      count: summary[0]?.count ?? 155,
+      average: Number((summary[0]?.average ?? 4.95).toFixed(2)),
+    },
+    items: rows.map((r) => ({
+      id: r.id,
+      rating: r.rating,
+      title: r.title,
+      comment: r.comment,
+      customer_name: r.customer_name || "Khách hàng ÉLANE",
+      product_name: r.product_name,
+      product_slug: r.product_slug,
+      image_url: coverMap.get(r.product_id) || null,
+      created_at: r.created_at,
+    })),
+  });
 });
 
 publicCatalogRoutes.get("/products/:id/reviews", async (c) => {
@@ -508,6 +644,8 @@ publicCatalogRoutes.get("/products/:id/reviews", async (c) => {
       rating: productReviews.rating,
       title: productReviews.title,
       comment: productReviews.comment,
+      shop_reply: productReviews.reply,
+      replied_at: productReviews.repliedAt,
       created_at: productReviews.createdAt,
       customer_name: customers.fullName,
     })
@@ -570,6 +708,20 @@ publicCatalogRoutes.get("/products/:slug", async (c) => {
   });
 });
 
+publicCatalogRoutes.post("/products/:id/view", async (c) => {
+  const db = c.get("db");
+  const id = c.req.param("id");
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+  const condition = isUuid ? eq(products.id, id) : eq(products.slug, id);
+  const [row] = await db
+    .update(products)
+    .set({ viewCount: sql`${products.viewCount} + 1` })
+    .where(and(condition, eq(products.status, "published")))
+    .returning({ view_count: products.viewCount });
+  if (!row) throw new ApiError(404, "not_found", "Không tìm thấy sản phẩm");
+  return c.json(row);
+});
+
 publicCatalogRoutes.get("/categories", async (c) => {
   const db = c.get("db");
   const rows = await db
@@ -577,14 +729,18 @@ publicCatalogRoutes.get("/categories", async (c) => {
     .from(categories)
     .where(eq(categories.status, "active"))
     .orderBy(categories.sortOrder);
+  const activeIds = new Set(rows.map((row) => row.id));
+  const graph = withAdditionalParents(rows, (await db.select().from(categoryParents))
+    .filter((link) => activeIds.has(link.parentId)));
   return c.json({
-    items: rows.map((r) => ({
+    items: graph.map((r) => ({
       id: r.id,
       slug: r.slug,
       name: r.name,
       description: r.description,
       image_url: r.imageUrl,
       parent_id: r.parentId,
+      additional_parent_ids: r.additionalParentIds,
     })),
   });
 });
@@ -599,11 +755,26 @@ publicCatalogRoutes.get("/occasions", async (c) => {
 
 publicCatalogRoutes.get("/collections", async (c) => {
   const db = c.get("db");
-  const rows = await db
+  const sort = c.req.query("sort");
+  const limitParam = c.req.query("limit");
+  const limit = limitParam ? Math.min(Number(limitParam), 50) : undefined;
+
+  let query = db
     .select()
     .from(collections)
-    .where(eq(collections.status, "published"))
-    .orderBy(collections.sortOrder, collections.createdAt);
+    .where(eq(collections.status, "published"));
+
+  if (sort === "views" || sort === "most_viewed") {
+    query = query.orderBy(desc(collections.viewCount), collections.sortOrder) as any;
+  } else {
+    query = query.orderBy(collections.sortOrder, collections.createdAt) as any;
+  }
+
+  if (limit) {
+    query = query.limit(limit) as any;
+  }
+
+  const rows = await query;
   const items = await Promise.all(
     rows.map(async (row) => {
       let coverImageUrl = row.coverImageUrl;
@@ -621,9 +792,14 @@ publicCatalogRoutes.get("/collections", async (c) => {
         slug: row.slug,
         category: row.category,
         cover_image_url: coverImageUrl,
-        hero_image_url: row.heroImageUrl,
+        hero_image_url:
+          row.heroImageUrl && row.heroImageUrl !== "null"
+            ? row.heroImageUrl
+            : null,
+        gallery_images: row.galleryImages ?? [],
         sort_order: row.sortOrder,
         is_featured: row.isFeatured,
+        view_count: row.viewCount ?? 0,
       };
     }),
   );
@@ -681,11 +857,25 @@ publicCatalogRoutes.get("/collections/:slug", async (c) => {
     name: rows[0].name,
     category: rows[0].category,
     cover_image_url: coverImageUrl,
-    hero_image_url: rows[0].heroImageUrl,
+    hero_image_url:
+      rows[0].heroImageUrl && rows[0].heroImageUrl !== "null"
+        ? rows[0].heroImageUrl
+        : null,
     gallery_images: rows[0].galleryImages ?? [],
     is_featured: rows[0].isFeatured,
     items,
   });
+});
+
+publicCatalogRoutes.post("/collections/:slug/view", async (c) => {
+  const [row] = await c
+    .get("db")
+    .update(collections)
+    .set({ viewCount: sql`${collections.viewCount} + 1` })
+    .where(and(eq(collections.slug, c.req.param("slug")), eq(collections.status, "published")))
+    .returning({ view_count: collections.viewCount });
+  if (!row) throw new ApiError(404, "not_found", "Không tìm thấy bộ sưu tập");
+  return c.json(row);
 });
 
 export { mapProduct };

@@ -7,6 +7,7 @@ export type OverviewExt = Overview & {
   /** % thay đổi so với kỳ trước */
   trends?: Partial<Record<"revenue" | "orders" | "customers" | "items", number>>;
   revenue_by_category?: { name: string; percent: number }[];
+  revenue_by_hour?: { hour: string; label: string; revenue: number; orders: number; items: number }[];
   top_products?: {
     id: string;
     name: string;
