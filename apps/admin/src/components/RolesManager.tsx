@@ -46,18 +46,17 @@ import { adminApi } from "@/lib/api";
 
 /* ═════════════════════════ Design tokens (đo từ design) ═════════════════════════ */
 
-const BRAND = "#243B53"; // màu nhấn dùng chung trong admin
-const ACCENT = "#243B53"; // checkbox, chữ active, link
+const ACCENT = "#1d1d1f"; // checkbox, chữ active, link
 
 const INK = "text-slate-900"; // tiêu đề / chữ đậm
 const BODY = "text-slate-700"; // chữ nội dung (nhãn quyền, menu)
 const MUTED = "text-slate-500"; // mô tả
 const LINE = "border-slate-200";
 
-const panel = "rounded-xs border border-slate-200 bg-white";
-const outlineBtn = "rounded-xs border-slate-200 bg-white font-medium text-slate-700 shadow-none transition-colors hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2";
-const primaryBtn = "h-9 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-none transition-colors hover:bg-[#1B2E42] focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2";
-const inputCls = "rounded-xs border-slate-200 bg-white pl-9 text-sm shadow-none placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-[#243B53]";
+const panel = "glass-surface rounded-2xl";
+const outlineBtn = "rounded-xl border-black/[0.08] bg-white/80 font-medium text-[#1d1d1f] shadow-none backdrop-blur-sm transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-[#1d1d1f] focus-visible:ring-offset-2";
+const primaryBtn = "h-9 rounded-xl bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-none transition-colors hover:bg-[#323236] focus-visible:ring-2 focus-visible:ring-[#1d1d1f] focus-visible:ring-offset-2";
+const inputCls = "rounded-xl border-black/[0.08] bg-white/80 pl-9 text-sm shadow-none backdrop-blur-sm placeholder:text-[#86868b] focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#1d1d1f]";
 
 type IconType = ComponentType<{ className?: string; strokeWidth?: number }>;
 
@@ -107,15 +106,17 @@ const roles: Role[] = [
   { id: "warehouse", code: "warehouse_staff", name: "Nhân viên kho", description: "Quản lý tồn kho, kiểm hàng.", members: 3, icon: Box, createdAt: "03/01/2024 08:30", updatedAt: "14/06/2024 09:45" },
 ];
 
+const monochromeAccent = { foreground: "#1d1d1f", background: "rgba(29, 29, 31, 0.06)", selectedBackground: "#f2f2f5" };
+
 const roleAccent: Record<string, { foreground: string; background: string; selectedBackground: string }> = {
-  system_owner: { foreground: "#243B53", background: "#EAF0F6", selectedBackground: "#EAF0F6" },
-  ops_manager: { foreground: "#2878c7", background: "#edf6ff", selectedBackground: "#f5faff" },
-  sales_staff: { foreground: "#16886b", background: "#eaf8f3", selectedBackground: "#f3fbf7" },
-  content_editor: { foreground: "#c44575", background: "#fff0f5", selectedBackground: "#fff7fa" },
-  warehouse_staff: { foreground: "#c47b20", background: "#fff5e7", selectedBackground: "#fffbf4" },
+  system_owner: monochromeAccent,
+  ops_manager: monochromeAccent,
+  sales_staff: monochromeAccent,
+  content_editor: monochromeAccent,
+  warehouse_staff: monochromeAccent,
 };
 
-const fallbackRoleAccent = { foreground: "#64748b", background: "#f1f5f9", selectedBackground: "#f8fafc" };
+const fallbackRoleAccent = monochromeAccent;
 
 const permissionGroupMeta: Array<{ id: string; title: string; description: string; icon: IconType; codes: string[] }> = [
   { id: "overview", title: "Tổng quan", description: "Truy cập dashboard và số liệu tổng quan.", icon: Home, codes: ["dashboard.read", "audit.read"] },
@@ -203,9 +204,8 @@ function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: ()
       onClick={onChange}
       style={checked ? { backgroundColor: ACCENT, borderColor: ACCENT } : undefined}
       className={cn(
-        "grid shrink-0 place-items-center rounded-xs border text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2",
-        "size-4",
-        !checked && "border-slate-300 bg-white",
+        "grid size-[17px] shrink-0 place-items-center rounded-[5px] border text-white transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/20 focus-visible:ring-offset-1",
+        checked ? "shadow-xs" : "border-black/[0.2] bg-white/90 hover:border-black/[0.35]",
       )}
     >
       {checked && <Check className="size-3" strokeWidth={3} />}
@@ -215,12 +215,12 @@ function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: ()
 
 function InfoRow({ icon: Icon, label, value }: { icon: IconType; label: string; value: string }) {
   return (
-      <div className="grid grid-cols-[32px_minmax(0,1fr)] items-start">
-      <Icon className="mt-0.5 size-4 text-slate-400" strokeWidth={1.75} />
-      <div>
-        <p className={cn("text-[13px] leading-4", MUTED)}>{label}</p>
-        <p className="mt-1 text-sm font-medium leading-5 text-slate-700">{value}</p>
-      </div>
+    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+      <span className="inline-flex items-center gap-2.5 text-[#6e6e73]">
+        <Icon className="size-4 shrink-0 text-[#86868b]" strokeWidth={1.75} />
+        <span>{label}</span>
+      </span>
+      <span className="font-medium tabular-nums text-[#1d1d1f]">{value}</span>
     </div>
   );
 }
@@ -609,7 +609,7 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
   };
 
   if (employeeFormMode) {
-    return <EmployeeFormPage mode={employeeFormMode} employeeId={employeeFormId} permissions={permissions} onBack={() => navigate({ to: "/phanquyen" })} />;
+    return <EmployeeFormPage mode={employeeFormMode} employeeId={employeeFormId} permissions={permissions} onBack={() => navigate({ to: "/phanquyen" as unknown as "/" })} />;
   }
 
   return (
@@ -617,9 +617,6 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
       {/* ───────── HEADER ───────── */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-start gap-[23px]">
-          <button type="button" className="ml-2.5 mt-[9px] grid size-8 place-items-center rounded-xs text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53]" aria-label="Quay lại">
-            <ArrowLeft className="size-4" strokeWidth={1.75} />
-          </button>
           <div>
             <h1 className="text-3xl font-bold leading-9 tracking-tight text-[#00000b]">Phân quyền</h1>
             <p className={cn("text-sm leading-5", MUTED)}>Tạo và quản lý các vai trò, phân quyền truy cập hệ thống.</p>
@@ -627,11 +624,11 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
         </div>
         <div className="mt-1.5 flex gap-3">
           {activeTab === "employees" && canStaffManage ? <>
-              <Button variant="outline" className={cn("h-9 gap-2 px-3.5 text-sm", outlineBtn)}>
+            <Button variant="outline" className={cn("h-9 gap-2 px-3.5 text-sm", outlineBtn)}>
               <Clock className="size-4" strokeWidth={1.75} /> Nhật ký hoạt động
             </Button>
             <Button
-              onClick={() => navigate({ to: "/phanquyen/nhanvien/them" })}
+              onClick={() => navigate({ to: "/phanquyen/nhanvien/them" as unknown as "/" })}
               className={cn(primaryBtn, "gap-2")}
             >
               <Plus className="size-4" strokeWidth={1.75} /> Thêm nhân viên
@@ -651,7 +648,7 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
       </div>
 
       {/* ───────── TABS ───────── */}
-      <div role="tablist" aria-label="Phân quyền" className="inline-flex w-fit items-center gap-1 rounded-xs border border-slate-200 bg-slate-100 p-1">
+      <div role="tablist" aria-label="Phân quyền" className="inline-flex w-fit items-center gap-1 rounded-xl border border-black/[0.08] bg-black/[0.04] p-1">
         {permissionTabs.map(({ id, label, icon: TabIcon }, index) => {
           const active = activeTab === id;
           return (
@@ -677,11 +674,11 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
                 document.getElementById(`permission-tab-${nextTab.id}`)?.focus();
               }}
               className={cn(
-                "inline-flex h-9 items-center gap-2 rounded-xs border px-4 text-sm font-medium transition-colors duration-300 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2",
-                active ? "border-slate-200 bg-white text-[#243B53]" : "border-transparent text-slate-600 hover:bg-white/70 hover:text-slate-900",
+                "inline-flex h-9 items-center gap-2 rounded-lg border px-4 text-sm font-medium transition-all duration-200 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f] focus-visible:ring-offset-2",
+                active ? "border-black/[0.06] bg-white text-[#1d1d1f] shadow-xs" : "border-transparent text-[#6e6e73] hover:bg-white/60 hover:text-[#1d1d1f]",
               )}
             >
-              <TabIcon className={cn("size-4", active ? "text-[#243B53]" : "text-slate-400")} strokeWidth={1.75} />
+              <TabIcon className={cn("size-4", active ? "text-[#1d1d1f]" : "text-slate-400")} strokeWidth={1.75} />
               {label}
             </button>
           );
@@ -696,272 +693,280 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
         aria-labelledby={`permission-tab-${activeTab}`}
         className="space-y-[18px]"
       >
-      {activeTab === "employees" && canStaffManage ? <EmployeesManager embedded permissions={permissions} /> : canRoleManage ? <>
-        {/* ───────── DANH SÁCH VAI TRÒ ───────── */}
-        <section className={cn(panel, "p-4")}>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <h2 className={cn("text-[17px] font-semibold leading-6", INK)}>Vai trò ({roleItems.length})</h2>
-              <p className={cn("text-sm leading-5", MUTED)}>Tạo và quản lý các vai trò, phân quyền truy cập hệ thống.</p>
+        {activeTab === "employees" && canStaffManage ? <EmployeesManager embedded permissions={permissions} /> : canRoleManage ? <div className="space-y-4">
+          {/* ───────── DANH SÁCH VAI TRÒ ───────── */}
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="text-[17px] font-semibold leading-6 text-[#1d1d1f]">Vai trò ({roleItems.length})</h2>
+                <p className="text-sm leading-5 text-[#6e6e73]">Tạo và quản lý các vai trò, phân quyền truy cập hệ thống.</p>
+              </div>
+              <div className="relative w-full sm:w-[268px]">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#86868b]" strokeWidth={1.75} />
+                <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm kiếm vai trò..." className={cn("h-9", inputCls)} />
+              </div>
             </div>
-            <div className="relative -mt-1 w-[267px]">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" strokeWidth={1.75} />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm kiếm vai trò..." className={cn("h-9", inputCls)} />
-            </div>
-          </div>
 
-          <div className="mt-[15px] grid gap-4 md:grid-cols-3 xl:grid-cols-5">
-            {filteredRoles.map((role) => {
-              const RoleIcon = role.icon;
-              const isSelected = selectedId === role.id;
-              const accent = roleAccent[role.code] ?? fallbackRoleAccent;
-              return (
-                <button
-                  key={role.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedId(role.id)}
-                  className={cn(
-                    "flex min-h-[112px] w-full items-start gap-3 rounded-xs border p-4 text-left transition duration-200 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2",
-                    isSelected ? "border-[#243B53]" : "border-slate-200 bg-white hover:border-slate-300",
-                  )}
-                  style={isSelected ? { backgroundColor: accent.selectedBackground } : undefined}
-                >
-                  <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xs" style={{ backgroundColor: accent.background, color: accent.foreground }}>
-                    <RoleIcon className="size-[18px]" strokeWidth={1.75} />
-                  </span>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <p className={cn("truncate text-sm font-semibold leading-5", INK)}>{role.name}</p>
-                    <p className={cn("mt-1.5 line-clamp-2 text-xs leading-5", MUTED)}>{role.description}</p>
-                    <p className="mt-auto inline-flex items-center gap-1.5 pt-2.5 text-xs leading-4 text-slate-500">
-                      <span className="size-1.5 rounded-full" style={{ backgroundColor: accent.foreground }} />
-                      {role.members} nhân viên
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,472fr)_minmax(0,910fr)]">
-          {/* ───────── THÔNG TIN VAI TRÒ ───────── */}
-          <section className={cn(panel, "p-4")}>
-            <div className="flex items-start justify-between gap-3">
-              <h2 className={cn("pt-1 text-[17px] font-semibold leading-6", INK)}>Thông tin vai trò</h2>
-              <div className="flex items-center gap-2">
-                {!selected.system && selectedRoleIsPersisted && (
-                  <Button
+            <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5">
+              {filteredRoles.map((role) => {
+                const RoleIcon = role.icon;
+                const isSelected = selectedId === role.id;
+                const accent = roleAccent[role.code] ?? fallbackRoleAccent;
+                return (
+                  <button
+                    key={role.id}
                     type="button"
-                    variant="outline"
-                    onClick={() => setRoleDeleteOpen(true)}
-                    className="h-9 gap-2 rounded-xs border-rose-200 bg-white px-3.5 text-sm font-medium text-rose-700 shadow-none transition-colors hover:bg-rose-50 focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedId(role.id)}
+                    className={cn(
+                      "flex min-h-[116px] w-full items-start gap-3 rounded-2xl p-4 text-left",
+                      isSelected ? "liquid-glass-tile-active text-white" : "liquid-glass-tile text-[#1d1d1f]",
+                    )}
                   >
-                    <Trash2 className="size-4" strokeWidth={1.75} /> Xóa
-                  </Button>
-                )}
-                <Button variant="outline" onClick={openRoleEditor} className={cn("h-9 gap-2 px-3.5 text-sm", outlineBtn)}>
-                  <Pencil className="size-4" strokeWidth={1.75} /> Chỉnh sửa
-                </Button>
-              </div>
-            </div>
-
-            <div className="mt-3 flex items-start gap-5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xs" style={{ backgroundColor: selectedAccent.background, color: selectedAccent.foreground }}>
-                <SelectedIcon className="size-5" strokeWidth={1.75} />
-              </span>
-              <div className="min-w-0 pt-0.5">
-                <h3 className={cn("text-[17px] font-semibold leading-[26px]", INK)}>{selected.name}</h3>
-                <p className={cn("mt-0.5 text-sm leading-5", MUTED)}>{selected.longDescription ?? selected.description}</p>
-              </div>
-            </div>
-
-            <div className={cn("mt-[18px] space-y-[14px] border-b pb-11", LINE)}>
-              <InfoRow icon={Users} label="Số nhân viên" value={String(selected.members)} />
-              <InfoRow icon={Calendar} label="Ngày tạo" value={selected.createdAt} />
-              <InfoRow icon={PieChart} label="Cập nhật lần cuối" value={selected.updatedAt} />
-            </div>
-
-            <div className="mt-6 flex items-center justify-between gap-3">
-              <h3 className={cn("text-[17px] font-semibold leading-6", INK)}>Nhân viên thuộc vai trò ({selected.members})</h3>
-              <Button variant="outline" onClick={() => void openAddMember()} className={cn("h-9 gap-2 px-3.5 text-sm", outlineBtn)}>
-                <Plus className="size-4" strokeWidth={1.75} /> Thêm nhân viên
-              </Button>
-            </div>
-            <div className="relative mt-1.5">
-              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#66769a]" strokeWidth={1.75} />
-              <Input value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder="Tìm kiếm nhân viên..." className={cn("h-9", inputCls)} />
-            </div>
-
-            <div className="mt-2.5">
-              {filteredRoleMembers.map((member, index) => (
-                <div key={member.email} className={cn("flex items-center gap-3 py-2.5", index > 0 && "border-t", LINE)}>
-                  <Checkbox checked={selectedMembers.has(member.email)} onChange={() => toggleMember(member.email)} label={`Chọn ${member.name}`} />
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    {member.avatarUrl
-                      ? <img src={member.avatarUrl} alt={member.name} className="size-10 shrink-0 rounded-full object-cover" />
-                      : <span className={cn("grid size-10 shrink-0 place-items-center rounded-full text-xs font-semibold", member.color)}>{member.initials}</span>}
-                    <div className="min-w-0 flex-1">
-                      <p className={cn("truncate text-sm font-semibold leading-5", INK)}>{member.name}</p>
-                      <p className="truncate text-xs leading-5 text-slate-500">{member.email}</p>
+                    <span
+                      className={cn(
+                        "mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl",
+                        isSelected ? "bg-white/15 text-white" : "bg-black/[0.06] text-[#1d1d1f]",
+                      )}
+                    >
+                      <RoleIcon className="size-[18px]" strokeWidth={1.75} />
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-col h-full">
+                      <p className={cn("truncate text-sm font-semibold leading-5", isSelected ? "text-white" : "text-[#1d1d1f]")}>{role.name}</p>
+                      <p className={cn("mt-1 line-clamp-2 text-xs leading-4.5", isSelected ? "text-white/75" : "text-[#6e6e73]")}>{role.description}</p>
+                      <p className={cn("mt-auto inline-flex items-center gap-1.5 pt-2.5 text-xs leading-4", isSelected ? "text-white/80" : "text-[#6e6e73]")}>
+                        <span className={cn("size-1.5 rounded-full", isSelected ? "bg-white/80" : "bg-[#1d1d1f]")} />
+                        {role.members} nhân viên
+                      </p>
                     </div>
-                  </div>
-                  {member.owner
-                    ? <span className="whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">Chủ cửa hàng</span>
-                    : null}
-                </div>
-              ))}
+                  </button>
+                );
+              })}
             </div>
           </section>
 
-          {/* ───────── THIẾT LẬP QUYỀN ───────── */}
-          <section className={cn(panel, "p-4")}>
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,440fr)_minmax(0,940fr)]">
+            {/* ───────── THÔNG TIN VAI TRÒ ───────── */}
+            <section className={cn(panel, "p-5")}>
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="text-[17px] font-semibold leading-6 text-[#1d1d1f]">Thông tin vai trò</h2>
                 <div className="flex items-center gap-2">
-                  <h2 className={cn("text-[17px] font-semibold leading-6", INK)}>Thiết lập quyền</h2>
-                  {permissionSaving && <span className="text-xs font-medium text-[#243B53]">Đang lưu…</span>}
+                  {!selected.system && selectedRoleIsPersisted && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setRoleDeleteOpen(true)}
+                      className="h-9 gap-2 border-rose-200 px-3.5 text-sm font-medium text-rose-700 hover:bg-rose-50"
+                    >
+                      <Trash2 className="size-4" strokeWidth={1.75} /> Xóa
+                    </Button>
+                  )}
+                  <Button variant="outline" onClick={openRoleEditor} className="h-9 gap-2 px-3.5 text-sm">
+                    <Pencil className="size-4" strokeWidth={1.75} /> Chỉnh sửa
+                  </Button>
                 </div>
-                <p className={cn("mt-0.5 text-sm leading-5", MUTED)}>Chọn các quyền mà vai trò này được phép truy cập và thực hiện.</p>
               </div>
-              <div className="flex gap-3">
-                <Button variant="outline" className={cn("h-9 gap-2 px-4 text-[13px]", outlineBtn)}>
-                  <Copy className="size-4" strokeWidth={1.75} /> Sao chép quyền từ
-                </Button>
-                <Button variant="outline" className={cn("h-9 gap-2 px-4 text-[13px]", outlineBtn)}>
-                  <RotateCw className="size-4" strokeWidth={1.75} /> Đặt lại
-                </Button>
-              </div>
-            </div>
 
-            <div className="-ml-[5px] mt-3 grid gap-0 lg:grid-cols-[203px_minmax(0,1fr)]">
-              {/* Menu nhóm quyền */}
-              <div className={cn("border-r pr-[5px]", LINE)}>
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  const targetId = item.targetId ?? item.id;
-                  const isActive = activeSection === targetId;
-                  const isOpen = Boolean(item.children) && Boolean(expanded[item.id]);
-                  return (
-                    <div key={item.id}>
-                      <button
-                        type="button"
-                        aria-expanded={item.children ? isOpen : undefined}
-                        aria-controls={item.children ? `permission-nav-group-${item.id}` : undefined}
-                        onClick={() => {
-                          activateSection(targetId);
-                          if (item.children) setExpanded((current) => ({ ...current, [item.id]: !current[item.id] }));
-                        }}
-                        className={cn(
-                          "flex w-full items-center gap-3 rounded-xs px-3 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#243B53]",
-                          item.tall ? "h-[42px]" : "h-[37px]",
-                          isActive ? "bg-[#EAF0F6] font-semibold text-[#243B53]" : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900",
-                        )}
-                      >
-                        <Icon className={cn("size-4 shrink-0", isActive ? "text-[#243B53]" : "text-slate-400")} strokeWidth={1.75} />
-                        {item.label}
-                        {(item.children || item.chevron) && (
-                          <ChevronDown className={cn("ml-auto size-3.5 text-[#66769a] transition-transform duration-300 ease-in-out", isOpen && "rotate-180")} />
-                        )}
-                      </button>
-                      {item.children && (
-                        <div
-                          id={`permission-nav-group-${item.id}`}
-                          aria-hidden={!isOpen}
-                          className={cn(
-                            "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
-                            isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-                          )}
-                        >
-                          <div className="min-h-0 overflow-hidden" inert={!isOpen}>
-                            <div className="relative -mt-1 mb-1">
-                              <span className="absolute bottom-1 left-6 top-1 w-px bg-[#e6e9f1]" />
-                              {item.children.map((child) => (
-                                <button key={child} type="button" onClick={() => activateSection("sales")} className="flex h-7 w-full items-center pl-12 text-left text-sm text-slate-500 transition-colors duration-300 ease-in-out hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#243B53]">{child}</button>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      )}
+              <div className="mt-4 flex items-start gap-3.5 rounded-xl border border-black/[0.06] bg-white/55 p-3.5">
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl" style={{ backgroundColor: selectedAccent.background, color: selectedAccent.foreground }}>
+                  <SelectedIcon className="size-5" strokeWidth={1.75} />
+                </span>
+                <div className="min-w-0">
+                  <h3 className="text-[16px] font-semibold leading-6 text-[#1d1d1f]">{selected.name}</h3>
+                  <p className="mt-0.5 text-xs leading-5 text-[#6e6e73]">{selected.longDescription ?? selected.description}</p>
+                </div>
+              </div>
+
+              <div className="mt-3 divide-y divide-black/[0.05] overflow-hidden rounded-xl border border-black/[0.06] bg-white/55">
+                <InfoRow icon={Users} label="Số nhân viên" value={String(selected.members)} />
+                <InfoRow icon={Calendar} label="Ngày tạo" value={selected.createdAt} />
+                <InfoRow icon={PieChart} label="Cập nhật lần cuối" value={selected.updatedAt} />
+              </div>
+
+              <div className="mt-5 border-t border-black/[0.06] pt-5 flex items-center justify-between gap-3">
+                <h3 className="text-[15px] font-semibold leading-6 text-[#1d1d1f]">Nhân viên thuộc vai trò ({selected.members})</h3>
+                <Button variant="outline" onClick={() => void openAddMember()} className="h-8.5 gap-1.5 px-3 text-xs">
+                  <Plus className="size-3.5" strokeWidth={1.75} /> Thêm nhân viên
+                </Button>
+              </div>
+              <div className="relative mt-2.5">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#86868b]" strokeWidth={1.75} />
+                <Input value={memberQuery} onChange={(event) => setMemberQuery(event.target.value)} placeholder="Tìm kiếm nhân viên..." className={cn("h-9", inputCls)} />
+              </div>
+
+              <div className="mt-2.5 divide-y divide-black/[0.05]">
+                {filteredRoleMembers.map((member) => (
+                  <div key={member.email} className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-white/60">
+                    <Checkbox checked={selectedMembers.has(member.email)} onChange={() => toggleMember(member.email)} label={`Chọn ${member.name}`} />
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      {member.avatarUrl
+                        ? <img src={member.avatarUrl} alt={member.name} className="size-9 shrink-0 rounded-full object-cover" />
+                        : <span className={cn("grid size-9 shrink-0 place-items-center rounded-full text-xs font-semibold", member.color)}>{member.initials}</span>}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold leading-5 text-[#1d1d1f]">{member.name}</p>
+                        <p className="truncate text-xs leading-4.5 text-[#6e6e73]">{member.email}</p>
+                      </div>
                     </div>
-                  );
-                })}
+                    {member.owner
+                      ? <span className="liquid-badge liquid-badge-amber shrink-0"><span className="liquid-badge-dot" />Chủ cửa hàng</span>
+                      : null}
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* ───────── THIẾT LẬP QUYỀN ───────── */}
+            <section className={cn(panel, "p-5")}>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-black/[0.06] pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[17px] font-semibold leading-6 text-[#1d1d1f]">Thiết lập quyền</h2>
+                    {permissionSaving && <span className="text-xs font-medium text-[#6e6e73]">Đang lưu…</span>}
+                  </div>
+                  <p className="mt-0.5 text-sm leading-5 text-[#6e6e73]">Chọn các quyền mà vai trò này được phép truy cập và thực hiện.</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" className="h-9 gap-2 px-3.5 text-xs">
+                    <Copy className="size-3.5" strokeWidth={1.75} /> Sao chép quyền từ
+                  </Button>
+                  <Button variant="outline" className="h-9 gap-2 px-3.5 text-xs">
+                    <RotateCw className="size-3.5" strokeWidth={1.75} /> Đặt lại
+                  </Button>
+                </div>
               </div>
 
-              {/* Danh sách quyền */}
-              <div className="min-w-0 pl-4">
-            <div className={cn("mb-0.5 flex items-center justify-between gap-3 rounded-xs border px-[18px] py-[10px]", LINE)}>
-                  <div className="flex items-center gap-4">
-                    <Checkbox checked={allChecked} onChange={toggleAll} label="Chọn tất cả quyền" />
-                    <span className={cn("text-sm font-medium", INK)}>Chọn tất cả quyền</span>
-                  </div>
-                  <div className="relative w-[246px]">
-                    <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#66769a]" strokeWidth={1.75} />
-                    <Input placeholder="Tìm kiếm quyền..." className={cn("h-9", inputCls)} />
-                  </div>
-                </div>
-
-                <AnimatedPanel transitionKey={activeSection} className="min-w-0">
-                <div className="space-y-[9px]">
-                  {visiblePermissionGroups.map((group) => {
-                    const groupPermissions = permissionCatalog.filter((permission) => group.codes.includes(permission.code));
-                    if (!groupPermissions.length) return null;
-                    const Icon = group.icon;
-                    const groupOpen = expandedGroups[group.id] ?? true;
+              <div className="mt-4 grid gap-4 lg:grid-cols-[204px_minmax(0,1fr)]">
+                {/* Menu nhóm quyền */}
+                <div className="space-y-0.5 border-b border-black/[0.06] pb-3 lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3">
+                  {navItems.map((item) => {
+                    const Icon = item.icon;
+                    const targetId = item.targetId ?? item.id;
+                    const isActive = activeSection === targetId;
+                    const isOpen = Boolean(item.children) && Boolean(expanded[item.id]);
                     return (
-              <div key={group.id} id={`permission-group-${group.id}`} className={cn("rounded-xs border px-[18px] pb-5 pt-3", LINE)}>
-                        <button type="button" aria-expanded={groupOpen} aria-controls={`permission-items-${group.id}`} onClick={() => setExpandedGroups((current) => ({ ...current, [group.id]: !groupOpen }))} className="flex w-full items-center gap-3 text-left transition-colors duration-300 ease-in-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2">
-                          <Icon className="size-4 shrink-0 text-[#243B53]" strokeWidth={1.75} />
-                          <div className="min-w-0 flex-1">
-                            <h3 className={cn("text-sm font-semibold leading-5", INK)}>{group.title}</h3>
-                            <p className={cn("text-[13px] leading-5", MUTED)}>{group.description}</p>
-                          </div>
-                          <ChevronDown className={cn("size-4 shrink-0 text-slate-500 transition-transform duration-300 ease-in-out", groupOpen && "rotate-180")} strokeWidth={1.75} />
-                        </button>
-                        <div
-                          id={`permission-items-${group.id}`}
-                          aria-hidden={!groupOpen}
+                      <div key={item.id}>
+                        <button
+                          type="button"
+                          aria-expanded={item.children ? isOpen : undefined}
+                          aria-controls={item.children ? `permission-nav-group-${item.id}` : undefined}
+                          onClick={() => {
+                            activateSection(targetId);
+                            if (item.children) setExpanded((current) => ({ ...current, [item.id]: !current[item.id] }));
+                          }}
                           className={cn(
-                            "grid transition-[grid-template-rows,opacity,transform] duration-300 ease-in-out",
-                            groupOpen ? "grid-rows-[1fr] translate-y-0 opacity-100" : "grid-rows-[0fr] -translate-y-1 opacity-0",
+                            "flex w-full items-center gap-3 rounded-xl px-3 text-left text-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1d1d1f]/25",
+                            item.tall ? "h-[40px]" : "h-[36px]",
+                            isActive
+                              ? "bg-[#1d1d1f] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_2px_8px_-2px_rgba(29,29,31,0.3)]"
+                              : "font-medium text-[#6e6e73] hover:bg-black/[0.045] hover:text-[#1d1d1f]",
                           )}
                         >
-                          <div className="min-h-0 overflow-hidden" inert={!groupOpen}>
-                            <div className="mt-[19px] grid gap-x-0 gap-y-2 pl-[62px] sm:[grid-template-columns:minmax(0,280px)_minmax(0,1fr)]">
-                          {groupPermissions.map((permission) => {
-                            const isOn = permissionCodes.includes(permission.code);
-                            return (
-                              <button
-                                key={permission.code}
-                                type="button"
-                                role="checkbox"
-                                aria-checked={isOn}
-                                onClick={() => togglePermission(group.id, permission.code)}
-                                className={cn("flex items-center gap-3 rounded-xs py-1 text-left text-sm leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2", BODY)}
-                              >
-                                <span
-                                  style={isOn ? { backgroundColor: ACCENT, borderColor: ACCENT } : undefined}
-                                  className={cn("grid size-4 shrink-0 place-items-center rounded-xs border text-white transition-colors", !isOn && "border-slate-300 bg-white")}
-                                >
-                                  {isOn && <Check className="size-3" strokeWidth={3} />}
-                                </span>
-                                {permission.description || permissionLabelByCode[permission.code] || permission.code}
-                              </button>
-                            );
-                          })}
+                          <Icon className={cn("size-4 shrink-0", isActive ? "text-white" : "text-[#86868b]")} strokeWidth={1.75} />
+                          {item.label}
+                          {(item.children || item.chevron) && (
+                            <ChevronDown className={cn("ml-auto size-3.5 transition-transform duration-300 ease-in-out", isActive ? "text-white/75" : "text-[#86868b]", isOpen && "rotate-180")} />
+                          )}
+                        </button>
+                        {item.children && (
+                          <div
+                            id={`permission-nav-group-${item.id}`}
+                            aria-hidden={!isOpen}
+                            className={cn(
+                              "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
+                              isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                            )}
+                          >
+                            <div className="min-h-0 overflow-hidden" inert={!isOpen}>
+                              <div className="relative my-1">
+                                <span className="absolute bottom-1 left-5 top-1 w-px bg-black/[0.08]" />
+                                {item.children.map((child) => (
+                                  <button key={child} type="button" onClick={() => activateSection("sales")} className="flex h-8 w-full items-center rounded-lg pl-10 text-left text-xs font-medium text-[#6e6e73] transition-colors hover:bg-black/[0.04] hover:text-[#1d1d1f] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1d1d1f]/25">{child}</button>
+                                ))}
+                              </div>
                             </div>
                           </div>
-                        </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
-                </AnimatedPanel>
+
+                {/* Danh sách quyền */}
+                <div className="min-w-0">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-white/60 px-4 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <Checkbox checked={allChecked} onChange={toggleAll} label="Chọn tất cả quyền" />
+                      <span className="text-sm font-medium text-[#1d1d1f]">Chọn tất cả quyền</span>
+                    </div>
+                    <div className="relative w-full sm:w-[246px]">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#86868b]" strokeWidth={1.75} />
+                      <Input placeholder="Tìm kiếm quyền..." className={cn("h-9", inputCls)} />
+                    </div>
+                  </div>
+
+                  <AnimatedPanel transitionKey={activeSection} className="min-w-0">
+                    <div className="space-y-2.5">
+                      {visiblePermissionGroups.map((group) => {
+                        const groupPermissions = permissionCatalog.filter((permission) => group.codes.includes(permission.code));
+                        if (!groupPermissions.length) return null;
+                        const Icon = group.icon;
+                        const groupOpen = expandedGroups[group.id] ?? true;
+                        return (
+                          <div key={group.id} id={`permission-group-${group.id}`} className="overflow-hidden rounded-xl border border-black/[0.06] bg-white/55">
+                            <button type="button" aria-expanded={groupOpen} aria-controls={`permission-items-${group.id}`} onClick={() => setExpandedGroups((current) => ({ ...current, [group.id]: !groupOpen }))} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/20">
+                              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-black/[0.045] text-[#1d1d1f]">
+                                <Icon className="size-4" strokeWidth={1.75} />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <h3 className="text-sm font-semibold leading-5 text-[#1d1d1f]">{group.title}</h3>
+                                <p className="text-xs leading-4.5 text-[#6e6e73]">{group.description}</p>
+                              </div>
+                              <ChevronDown className={cn("size-4 shrink-0 text-[#86868b] transition-transform duration-300 ease-in-out", groupOpen && "rotate-180")} strokeWidth={1.75} />
+                            </button>
+                            <div
+                              id={`permission-items-${group.id}`}
+                              aria-hidden={!groupOpen}
+                              className={cn(
+                                "grid transition-[grid-template-rows,opacity,transform] duration-300 ease-in-out",
+                                groupOpen ? "grid-rows-[1fr] translate-y-0 opacity-100" : "grid-rows-[0fr] -translate-y-1 opacity-0",
+                              )}
+                            >
+                              <div className="min-h-0 overflow-hidden" inert={!groupOpen}>
+                                <div className="grid gap-1.5 border-t border-black/[0.05] bg-white/35 px-3 py-2.5 sm:grid-cols-2">
+                                  {groupPermissions.map((permission) => {
+                                    const isOn = permissionCodes.includes(permission.code);
+                                    return (
+                                      <button
+                                        key={permission.code}
+                                        type="button"
+                                        role="checkbox"
+                                        aria-checked={isOn}
+                                        onClick={() => togglePermission(group.id, permission.code)}
+                                        className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm leading-5 text-[#1d1d1f] transition-colors hover:bg-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/20"
+                                      >
+                                        <span
+                                          style={isOn ? { backgroundColor: ACCENT, borderColor: ACCENT } : undefined}
+                                          className={cn("grid size-[17px] shrink-0 place-items-center rounded-[5px] border text-white transition-all", isOn ? "shadow-xs" : "border-black/[0.2] bg-white/90")}
+                                        >
+                                          {isOn && <Check className="size-3" strokeWidth={3} />}
+                                        </span>
+                                        {permission.description || permissionLabelByCode[permission.code] || permission.code}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </AnimatedPanel>
+                </div>
               </div>
-            </div>
-          </section>
-        </div>
-      </> : <div />}
+            </section>
+          </div>
+        </div> : <div />}
       </AnimatedPanel>
       <Dialog open={roleCreateOpen} onOpenChange={(open) => { if (!roleCreating) setRoleCreateOpen(open); }}>
         <DialogContent className="rounded-xs sm:max-w-lg">
@@ -982,7 +987,7 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
                   setRoleCreateCode(buildRoleCode(event.target.value));
                 }}
                 placeholder="Ví dụ: Nhân viên chăm sóc khách hàng"
-                className="h-10 rounded-xs border-slate-200 bg-white px-3 shadow-none focus-visible:ring-1 focus-visible:ring-[#243B53]"
+                className="h-10 rounded-xs border-slate-200 bg-white px-3 shadow-none focus-visible:ring-1 focus-visible:ring-[#1d1d1f]"
                 disabled={roleCreating}
               />
               <p className="text-xs text-slate-500">Từ 2 đến 80 ký tự.</p>
@@ -1007,7 +1012,7 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
                 value={roleCreateDescription}
                 onChange={(event) => setRoleCreateDescription(event.target.value)}
                 placeholder="Mô tả trách nhiệm của vai trò này"
-                className="w-full resize-y rounded-xs border border-slate-200 bg-white px-3 py-2 text-sm leading-5 text-slate-800 shadow-none outline-none placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-[#243B53] disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full resize-y rounded-xs border border-slate-200 bg-white px-3 py-2 text-sm leading-5 text-slate-800 shadow-none outline-none placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-[#1d1d1f] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={roleCreating}
               />
               <p className="text-right text-xs text-slate-500">{roleCreateDescription.length}/240</p>
@@ -1065,7 +1070,7 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
                 maxLength={80}
                 value={roleEditName}
                 onChange={(event) => setRoleEditName(event.target.value)}
-                className="h-10 rounded-xs border-slate-200 bg-white px-3 shadow-none focus-visible:ring-1 focus-visible:ring-[#243B53]"
+                className="h-10 rounded-xs border-slate-200 bg-white px-3 shadow-none focus-visible:ring-1 focus-visible:ring-[#1d1d1f]"
                 disabled={roleSaving}
               />
               <p className="text-xs text-slate-500">Từ 2 đến 80 ký tự.</p>
@@ -1078,7 +1083,7 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
                 maxLength={240}
                 value={roleEditDescription}
                 onChange={(event) => setRoleEditDescription(event.target.value)}
-                className="w-full resize-y rounded-xs border border-slate-200 bg-white px-3 py-2 text-sm leading-5 text-slate-800 shadow-none outline-none placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-[#243B53] disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full resize-y rounded-xs border border-slate-200 bg-white px-3 py-2 text-sm leading-5 text-slate-800 shadow-none outline-none placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-[#1d1d1f] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={roleSaving}
               />
               <p className="text-right text-xs text-slate-500">{roleEditDescription.length}/240</p>
@@ -1093,14 +1098,14 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
         </DialogContent>
       </Dialog>
       <Dialog open={addMemberOpen} onOpenChange={(open) => { setAddMemberOpen(open); if (!open) setMembersToAdd(new Set()); }}>
-            <DialogContent className="rounded-xs sm:max-w-lg">
+        <DialogContent className="rounded-xs sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Thêm nhân viên vào vai trò</DialogTitle>
             <DialogDescription>Chọn nhân viên cần gán vào vai trò {selected.name}.</DialogDescription>
           </DialogHeader>
           <div className="relative">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#66769a]" strokeWidth={1.75} />
-              <Input value={addMemberQuery} onChange={(event) => setAddMemberQuery(event.target.value)} placeholder="Tìm theo tên hoặc email..." className={cn("h-9", inputCls)} />
+            <Input value={addMemberQuery} onChange={(event) => setAddMemberQuery(event.target.value)} placeholder="Tìm theo tên hoặc email..." className={cn("h-9", inputCls)} />
           </div>
           <div className="max-h-80 space-y-1 overflow-y-auto">
             {filteredAvailableMembers.map((member) => {
@@ -1115,9 +1120,9 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
                     else next.add(member.id);
                     return next;
                   })}
-                    className="flex w-full items-center gap-3 rounded-xs px-3 py-2 text-left hover:bg-slate-50"
+                  className="flex w-full items-center gap-3 rounded-xs px-3 py-2 text-left hover:bg-slate-50"
                 >
-                  <span className={cn("grid size-4 shrink-0 place-items-center rounded-xs border text-white", checked ? "border-[#243B53] bg-[#243B53]" : "border-slate-300 bg-white")}>
+                  <span className={cn("grid size-4 shrink-0 place-items-center rounded-xs border text-white", checked ? "border-[#1d1d1f] bg-[#1d1d1f]" : "border-slate-300 bg-white")}>
                     {checked && <Check className="size-3" strokeWidth={3} />}
                   </span>
                   {member.avatarUrl
@@ -1142,17 +1147,17 @@ export function RolesManager({ permissions = [], onPermissionsChanged }: { permi
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(dependencyPrompt)} onOpenChange={(open) => { if (!open) setDependencyPrompt(null); }}>
-            <DialogContent className="sm:max-w-md rounded-xs">
+        <DialogContent className="sm:max-w-md rounded-xs">
           <DialogHeader>
             <DialogTitle>Cần cấp thêm quyền phụ thuộc</DialogTitle>
             <DialogDescription>
               Để bật quyền <strong>{dependencyPrompt?.permissionLabel}</strong>, vai trò này cần thêm các quyền sau:
             </DialogDescription>
           </DialogHeader>
-            <div className="space-y-2 rounded-xs border border-slate-200 bg-slate-50 p-3">
+          <div className="space-y-2 rounded-xs border border-slate-200 bg-slate-50 p-3">
             {dependencyPrompt?.required.map((permission) => (
               <div key={permission.code} className="flex items-center gap-2 text-sm font-medium text-slate-800">
-                <span className="grid size-5 place-items-center rounded-full bg-[#243B53] text-white">
+                <span className="grid size-5 place-items-center rounded-full bg-[#1d1d1f] text-white">
                   <Check className="size-3" strokeWidth={3} />
                 </span>
                 <span>{permission.description || permissionLabelByCode[permission.code] || permission.code}</span>

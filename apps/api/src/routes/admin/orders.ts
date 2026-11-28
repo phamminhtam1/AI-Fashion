@@ -3,23 +3,26 @@ import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   inventoryBalances,
+  inventoryDocumentLines,
   orderItems,
   orders,
   customers,
   productMedia,
   mediaAssets,
   productVariants,
+  warehouses,
   productColorways,
   sizes,
-  products,
   sepayWebhookEvents,
   inventoryDocuments,
+  stockMovements,
 } from "@elane/db";
 import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError } from "../../lib/errors.js";
 import { requirePerm } from "../../lib/session.js";
 import { markOrderPaid } from "../../lib/mark-order-paid.js";
+import { syncOrderRewards } from "../../lib/rewards.js";
 import { mediaPublicUrl } from "../../lib/media-storage.js";
 import { checkAndExpirePendingBankOrders } from "../../workers/order-expiry.worker.js";
 
@@ -54,7 +57,6 @@ adminOrderRoutes.get("/customer-options", async (c) => {
 
 adminOrderRoutes.get("/", async (c) => {
   requirePerm(c.get("user")!, "order.read");
-  await checkAndExpirePendingBankOrders().catch(() => 0);
   const db = c.get("db");
   const limitParam = Math.min(1000, Math.max(1, Number(c.req.query("limit")) || 200));
   const analyticsDays = [7, 30, 90].includes(Number(c.req.query("analytics_days")))
@@ -64,49 +66,49 @@ adminOrderRoutes.get("/", async (c) => {
   const localPlacedDay = sql`date_trunc('day', ${orders.placedAt} AT TIME ZONE 'Asia/Ho_Chi_Minh')`;
   const chartStart = sql`${vnTodayStart} - (${analyticsDays - 1} * interval '1 day')`;
   const chartEnd = sql`${vnTodayStart} + interval '1 day'`;
-  const rows = await db
-    .select({
-      id: orders.id,
-      orderNumber: orders.orderNumber,
-      status: orders.status,
-      grandTotalVnd: orders.grandTotalVnd,
-      paymentMethod: orders.paymentMethod,
-      paymentStatus: orders.paymentStatus,
-      paidAt: orders.paidAt,
-      paymentRef: orders.paymentRef,
-      placedAt: orders.placedAt,
-      customerName: customers.fullName,
-      recipientSnapshot: orders.recipientSnapshot,
-      shippingAddressSnapshot: orders.shippingAddressSnapshot,
-      fulfillmentStatus: orders.fulfillmentStatus,
-      fulfilledAt: orders.fulfilledAt,
-      inventoryDocId: orders.inventoryDocId,
-      inventoryDocCode: orders.inventoryDocCode,
-    })
-    .from(orders)
-    .leftJoin(customers, eq(customers.id, orders.customerId))
-    .orderBy(desc(orders.placedAt))
-    .limit(limitParam);
 
-  const [stats] = await db
-    .select({
-      total: sql<number>`count(*)::int`,
-      revenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
-      pendingPayment: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.paymentStatus} in ('pending', 'awaiting', 'unpaid'))::int`,
-      pendingWarehouse: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.paymentStatus} != 'refunded' and (${orders.paymentStatus} = 'paid' or ${orders.paymentMethod} = 'cod') and ${orders.fulfillmentStatus} not in ('shipping', 'fulfilled', 'delivered') and ${orders.inventoryDocId} is null and ${orders.inventoryDocCode} is null)::int`,
-      processing: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} in ('unfulfilled', 'partial', 'processing', 'picking'))::int`,
-      shipping: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} in ('shipping', 'fulfilled'))::int`,
-      delivered: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered')::int`,
-      cancelled: sql<number>`count(*) filter (where ${orders.status} = 'cancelled')::int`,
-      returned: sql<number>`count(*) filter (where ${orders.fulfillmentStatus} = 'returned' or ${orders.paymentStatus} = 'refunded')::int`,
-      todayOrders: sql<number>`count(*) filter (where ${orders.placedAt} >= ${vnTodayStart})::int`,
-      todayRevenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${orders.placedAt} >= ${vnTodayStart} then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
-    })
-    .from(orders);
-
-  const stageRows = await db
-    .select({
-      status: sql<string>`case
+  const [rows, statsRows, stageRows, dailyRows] = await Promise.all([
+    db
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        status: orders.status,
+        grandTotalVnd: orders.grandTotalVnd,
+        paymentMethod: orders.paymentMethod,
+        paymentStatus: orders.paymentStatus,
+        paidAt: orders.paidAt,
+        paymentRef: orders.paymentRef,
+        placedAt: orders.placedAt,
+        customerName: customers.fullName,
+        recipientSnapshot: orders.recipientSnapshot,
+        shippingAddressSnapshot: orders.shippingAddressSnapshot,
+        fulfillmentStatus: orders.fulfillmentStatus,
+        fulfilledAt: orders.fulfilledAt,
+        inventoryDocId: orders.inventoryDocId,
+        inventoryDocCode: orders.inventoryDocCode,
+      })
+      .from(orders)
+      .leftJoin(customers, eq(customers.id, orders.customerId))
+      .orderBy(desc(orders.placedAt))
+      .limit(limitParam),
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        revenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+        pendingPayment: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.paymentStatus} in ('pending', 'awaiting', 'unpaid'))::int`,
+        pendingWarehouse: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.paymentStatus} != 'refunded' and (${orders.paymentStatus} = 'paid' or ${orders.paymentMethod} = 'cod') and ${orders.fulfillmentStatus} not in ('shipping', 'fulfilled', 'delivered') and ${orders.inventoryDocId} is null and ${orders.inventoryDocCode} is null)::int`,
+        processing: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} in ('unfulfilled', 'partial', 'processing', 'picking'))::int`,
+        shipping: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} in ('shipping', 'fulfilled'))::int`,
+        delivered: sql<number>`count(*) filter (where ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered')::int`,
+        cancelled: sql<number>`count(*) filter (where ${orders.status} = 'cancelled')::int`,
+        returned: sql<number>`count(*) filter (where ${orders.fulfillmentStatus} = 'returned' or ${orders.paymentStatus} = 'refunded')::int`,
+        todayOrders: sql<number>`count(*) filter (where ${orders.placedAt} >= ${vnTodayStart})::int`,
+        todayRevenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${orders.placedAt} >= ${vnTodayStart} then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+      })
+      .from(orders),
+    db
+      .select({
+        status: sql<string>`case
         when ${orders.status} = 'cancelled' then 'cancelled'
         when ${orders.fulfillmentStatus} = 'returned' or ${orders.paymentStatus} = 'refunded' then 'returned'
         when ${orders.fulfillmentStatus} = 'delivered' then 'delivered'
@@ -115,21 +117,22 @@ adminOrderRoutes.get("/", async (c) => {
         when (${orders.paymentStatus} = 'paid' or ${orders.paymentMethod} = 'cod') and ${orders.fulfillmentStatus} not in ('shipping', 'fulfilled', 'delivered', 'returned') and ${orders.inventoryDocId} is null and ${orders.inventoryDocCode} is null then 'pending_warehouse'
         else 'processing'
       end`,
-      count: sql<number>`count(*)::int`,
-    })
-    .from(orders)
-    .groupBy(sql`1`);
-
-  const dailyRows = await db
-    .select({
-      date: sql<string>`to_char(${localPlacedDay}, 'YYYY-MM-DD')`,
-      orders: sql<number>`count(*)::int`,
-      revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
-    })
-    .from(orders)
-    .where(sql`${orders.placedAt} >= ${chartStart} and ${orders.placedAt} < ${chartEnd}`)
-    .groupBy(localPlacedDay)
-    .orderBy(localPlacedDay);
+        count: sql<number>`count(*)::int`,
+      })
+      .from(orders)
+      .groupBy(sql`1`),
+    db
+      .select({
+        date: sql<string>`to_char(${localPlacedDay}, 'YYYY-MM-DD')`,
+        orders: sql<number>`count(*)::int`,
+        revenue: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
+      })
+      .from(orders)
+      .where(sql`${orders.placedAt} >= ${chartStart} and ${orders.placedAt} < ${chartEnd}`)
+      .groupBy(localPlacedDay)
+      .orderBy(localPlacedDay),
+  ]);
+  const stats = statsRows[0];
 
   const orderIds = rows.map((r) => r.id);
   const itemsMap = new Map<string, Array<{ imageUrl: string | null }>>();
@@ -322,7 +325,7 @@ adminOrderRoutes.post("/", async (c) => {
           fullName: data.customer_name,
           email: data.customer_email ?? null,
           phone: data.customer_phone ?? null,
-          segment: "new",
+          segment: "white",
           status: "active",
         })
         .returning({ id: customers.id });
@@ -334,9 +337,8 @@ adminOrderRoutes.post("/", async (c) => {
   const subtotalVnd = data.items.reduce((acc, it) => acc + it.qty * it.unit_price_vnd, 0);
   const grandTotalVnd = Math.max(0, subtotalVnd + data.shipping_vnd - data.discount_vnd);
 
-  // Fallback variant/product if any item variant is not in DB
+  // Fallback variant if any item variant is not in DB
   const defaultVariant = (await db.select().from(productVariants).limit(1))[0];
-  const defaultProduct = (await db.select().from(products).limit(1))[0];
 
   const orderNumber = `EL-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
 
@@ -349,9 +351,45 @@ adminOrderRoutes.post("/", async (c) => {
     awaiting: "awaiting",
   };
 
-  const [order] = await db
-    .insert(orders)
-    .values({
+  const resolvedItems = await Promise.all(data.items.map(async (item) => {
+    let variantId = item.variant_id;
+    let productId = item.product_id;
+    if (!variantId && item.sku) {
+      const variant = (await db.select().from(productVariants).where(eq(productVariants.sku, item.sku)).limit(1))[0];
+      if (variant) {
+        variantId = variant.id;
+        productId = variant.productId;
+      }
+    }
+    if (!variantId && defaultVariant) {
+      variantId = defaultVariant.id;
+      productId = defaultVariant.productId;
+    }
+    return { item, variantId, productId };
+  }));
+
+  const [order] = await db.transaction(async (tx) => {
+    const reservableLines = data.status !== "cancelled"
+      ? resolvedItems.filter((line): line is typeof line & { variantId: string; productId: string } => Boolean(line.variantId && line.productId))
+      : [];
+    const quantitiesByVariant = new Map<string, number>();
+    for (const line of reservableLines) {
+      quantitiesByVariant.set(line.variantId, (quantitiesByVariant.get(line.variantId) ?? 0) + line.item.qty);
+    }
+    if (quantitiesByVariant.size) {
+      const warehouse = (await tx.select().from(warehouses).where(eq(warehouses.code, "MAIN")).limit(1))[0];
+      if (!warehouse) throw new ApiError(500, "inventory_not_configured", "Chưa cấu hình kho chính");
+      for (const [variantId, qty] of quantitiesByVariant) {
+        const balance = (await tx.select().from(inventoryBalances)
+          .where(and(eq(inventoryBalances.warehouseId, warehouse.id), eq(inventoryBalances.variantId, variantId)))
+          .limit(1).for("update"))[0];
+        if (!balance || balance.onHand - balance.reserved < qty) {
+          throw new ApiError(409, "insufficient_stock", "Không đủ tồn kho để giữ hàng cho đơn mới", { variant_id: variantId });
+        }
+      }
+    }
+
+    const [createdOrder] = await tx.insert(orders).values({
       orderNumber,
       customerId,
       status: data.status,
@@ -386,41 +424,39 @@ adminOrderRoutes.post("/", async (c) => {
     })
     .returning();
 
-  if (!order) throw new ApiError(500, "internal_error", "Không thể tạo đơn hàng");
-
-  // Insert order items
-  for (const it of data.items) {
-    let resolvedVariantId = it.variant_id;
-    let resolvedProductId = it.product_id;
-
-    if (!resolvedVariantId && it.sku) {
-      const v = (await db.select().from(productVariants).where(eq(productVariants.sku, it.sku)).limit(1))[0];
-      if (v) {
-        resolvedVariantId = v.id;
-        resolvedProductId = v.productId;
-      }
-    }
-
-    if (!resolvedVariantId && defaultVariant) {
-      resolvedVariantId = defaultVariant.id;
-      resolvedProductId = defaultVariant.productId;
-    }
-
-    if (resolvedVariantId && resolvedProductId) {
-      await db.insert(orderItems).values({
-        orderId: order.id,
-        variantId: resolvedVariantId,
-        productId: resolvedProductId,
-        sku: it.sku,
-        productName: it.product_name,
-        sizeLabel: it.size_label ?? "Standard",
-        colorLabel: it.color_label ?? null,
-        unitPriceVnd: it.unit_price_vnd,
-        qty: it.qty,
-        lineTotalVnd: it.qty * it.unit_price_vnd,
+    if (!createdOrder) throw new ApiError(500, "internal_error", "Không thể tạo đơn hàng");
+    for (const { item, variantId, productId } of resolvedItems) {
+      if (!variantId || !productId) continue;
+      await tx.insert(orderItems).values({
+        orderId: createdOrder.id,
+        variantId,
+        productId,
+        sku: item.sku,
+        productName: item.product_name,
+        sizeLabel: item.size_label ?? "Standard",
+        colorLabel: item.color_label ?? null,
+        unitPriceVnd: item.unit_price_vnd,
+        qty: item.qty,
+        lineTotalVnd: item.qty * item.unit_price_vnd,
       });
     }
-  }
+    if (quantitiesByVariant.size) {
+      const warehouse = (await tx.select().from(warehouses).where(eq(warehouses.code, "MAIN")).limit(1))[0]!;
+      for (const [variantId, qty] of quantitiesByVariant) {
+        const reserved = await tx.update(inventoryBalances)
+        .set({ reserved: sql`${inventoryBalances.reserved} + ${qty}`, updatedAt: new Date() })
+        .where(and(
+          eq(inventoryBalances.warehouseId, warehouse.id),
+          eq(inventoryBalances.variantId, variantId),
+          sql`${inventoryBalances.onHand} - ${inventoryBalances.reserved} >= ${qty}`,
+        )).returning({ variantId: inventoryBalances.variantId });
+        if (!reserved[0]) throw new ApiError(409, "insufficient_stock", "Không đủ tồn kho để giữ hàng cho đơn mới", { variant_id: variantId });
+      }
+    }
+    return [createdOrder];
+  });
+
+  if (!order) throw new ApiError(500, "internal_error", "Không thể tạo đơn hàng");
 
   return c.json({
     id: order.id,
@@ -603,6 +639,26 @@ adminOrderRoutes.post("/:id/mark-paid", async (c) => {
   });
 });
 
+adminOrderRoutes.post("/:id/record-refund", async (c) => {
+  requirePerm(c.get("user")!, "order.update");
+  const id = z.string().uuid().safeParse(c.req.param("id"));
+  if (!id.success) throw new ApiError(400, "validation_error", "Mã đơn không hợp lệ");
+
+  const row = await c.get("db").transaction(async (tx) => {
+    const [order] = await tx.select().from(orders).where(eq(orders.id, id.data)).for("update");
+    if (!order) throw new ApiError(404, "not_found", "Không tìm thấy đơn hàng");
+    if (order.paymentStatus === "refunded") return order;
+    if (order.paymentStatus !== "paid" || order.fulfillmentStatus !== "delivered" || order.status === "cancelled") {
+      throw new ApiError(409, "invalid_state", "Chỉ ghi nhận hoàn tiền cho đơn đã thanh toán và giao thành công");
+    }
+    const [updated] = await tx.update(orders).set({ paymentStatus: "refunded", updatedAt: new Date() })
+      .where(eq(orders.id, order.id)).returning();
+    await syncOrderRewards(tx, updated!);
+    return updated!;
+  });
+  return c.json({ id: row.id, payment_status: row.paymentStatus });
+});
+
 adminOrderRoutes.patch("/:id", async (c) => {
   const id = c.req.param("id");
   const body = z
@@ -625,6 +681,13 @@ adminOrderRoutes.patch("/:id", async (c) => {
   const condition = isUuid ? eq(orders.id, id) : sql`lower(${orders.orderNumber}) = lower(${id})`;
   const [order] = await db.select().from(orders).where(condition).limit(1);
   if (!order) throw new ApiError(404, "not_found", "Không tìm thấy đơn hàng");
+
+  if (body.data.fulfillment_status && order.fulfillmentStatus === "delivered" && body.data.fulfillment_status !== "delivered") {
+    throw new ApiError(409, "invalid_state", "Đơn đã giao thành công không thể chuyển ngược trạng thái");
+  }
+  if (body.data.fulfillment_status === "unfulfilled" && ["shipping", "fulfilled"].includes(order.fulfillmentStatus)) {
+    throw new ApiError(409, "invalid_state", "Đơn đang giao không thể chuyển về chưa xuất kho");
+  }
 
   if (body.data.status === "cancelled" && order.status !== "cancelled") {
     const fulfillmentCompleted = ["fulfilled", "shipping", "delivered"].includes(order.fulfillmentStatus);
@@ -655,20 +718,11 @@ adminOrderRoutes.patch("/:id", async (c) => {
   }
 
   const updateData: Record<string, unknown> = { updatedAt: new Date() };
+  const nextFulfillmentStatus = body.data.fulfillment_status ?? order.fulfillmentStatus;
+  const completesDelivery = nextFulfillmentStatus === "delivered" && order.fulfillmentStatus !== "delivered";
+  const cancelsOrder = body.data.status === "cancelled" && order.status !== "cancelled";
   if (body.data.status !== undefined) {
     updateData.status = body.data.status;
-    if (body.data.status === "cancelled" && order.status !== "cancelled" && order.fulfillmentStatus !== "fulfilled") {
-      const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id));
-      for (const it of items) {
-        await db
-          .update(inventoryBalances)
-          .set({
-            reserved: sql`GREATEST(0, ${inventoryBalances.reserved} - ${it.qty})`,
-            updatedAt: new Date(),
-          })
-          .where(eq(inventoryBalances.variantId, it.variantId));
-      }
-    }
   }
   if (body.data.fulfillment_status !== undefined) {
     updateData.fulfillmentStatus = body.data.fulfillment_status;
@@ -691,11 +745,101 @@ adminOrderRoutes.patch("/:id", async (c) => {
   if (body.data.inventory_doc_id !== undefined) updateData.inventoryDocId = body.data.inventory_doc_id;
   if (body.data.inventory_doc_code !== undefined) updateData.inventoryDocCode = body.data.inventory_doc_code;
 
-  const [row] = await db
-    .update(orders)
-    .set(updateData)
-    .where(eq(orders.id, order.id))
-    .returning();
+  const [row] = await db.transaction(async (tx) => {
+    const [currentOrder] = await tx.select().from(orders).where(eq(orders.id, order.id)).limit(1).for("update");
+    if (!currentOrder) throw new ApiError(404, "not_found", "Không tìm thấy đơn hàng");
+    if (cancelsOrder && currentOrder.status === "cancelled") return [currentOrder];
+    if (completesDelivery && currentOrder.fulfillmentStatus === "delivered") return [currentOrder];
+    if (currentOrder.fulfillmentStatus === "delivered" && body.data.fulfillment_status && body.data.fulfillment_status !== "delivered") {
+      throw new ApiError(409, "invalid_state", "Đơn đã giao thành công không thể chuyển ngược trạng thái");
+    }
+    if (currentOrder.status === "cancelled" && (completesDelivery || (body.data.status && body.data.status !== "cancelled"))) {
+      throw new ApiError(409, "invalid_state", "Đơn đã hủy không thể mở lại hoặc giao hàng");
+    }
+    if (cancelsOrder && (currentOrder.paymentStatus === "paid" || ["fulfilled", "shipping", "delivered"].includes(currentOrder.fulfillmentStatus))) {
+      throw new ApiError(409, "invalid_state", "Đơn đã thanh toán hoặc xuất kho không thể hủy");
+    }
+
+    const wh = (await tx.select().from(warehouses).where(eq(warehouses.code, "MAIN")).limit(1))[0];
+    if ((cancelsOrder || completesDelivery) && !wh) {
+      throw new ApiError(500, "inventory_not_configured", "Chưa cấu hình kho chính");
+    }
+
+    if (cancelsOrder || completesDelivery) {
+      const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+      const postedIssueDoc = currentOrder.inventoryDocId
+        ? (await tx.select({ status: inventoryDocuments.status, type: inventoryDocuments.type })
+            .from(inventoryDocuments)
+            .where(eq(inventoryDocuments.id, currentOrder.inventoryDocId))
+            .limit(1))[0]
+        : undefined;
+      const variantCosts = new Map((await tx.select({ id: productVariants.id, costVnd: productVariants.costVnd })
+        .from(productVariants).where(inArray(productVariants.id, items.map((item) => item.variantId))))
+        .map((variant) => [variant.id, variant.costVnd]));
+      const shouldCreateIssueDoc = completesDelivery && !(postedIssueDoc?.type === "issue" && postedIssueDoc.status === "posted");
+      let automaticIssueDoc: typeof inventoryDocuments.$inferSelect | undefined;
+      if (shouldCreateIssueDoc) {
+        const [createdDoc] = await tx.insert(inventoryDocuments).values({
+          code: `INV-${Date.now()}-${order.id.slice(0, 6)}`,
+          type: "issue",
+          status: "posted",
+          reason: `Xuất kho tự động khi giao thành công đơn #${order.orderNumber}`,
+          requestedBy: user.accountId,
+          approvedBy: user.accountId,
+          sourceWarehouseId: wh!.id,
+          postedAt: new Date(),
+        }).returning();
+        automaticIssueDoc = createdDoc;
+      }
+
+      for (const item of items) {
+        const balance = (await tx.select().from(inventoryBalances)
+          .where(and(eq(inventoryBalances.warehouseId, wh!.id), eq(inventoryBalances.variantId, item.variantId)))
+          .limit(1).for("update"))[0];
+        if (!balance) {
+          if (completesDelivery) throw new ApiError(409, "insufficient_stock", "Không tìm thấy tồn kho cho sản phẩm trong đơn");
+          continue;
+        }
+
+        const reservedRelease = Math.min(balance.reserved, item.qty);
+        const shouldDeductOnHand = shouldCreateIssueDoc;
+        const nextOnHand = balance.onHand - (shouldDeductOnHand ? item.qty : 0);
+        const nextReserved = balance.reserved - reservedRelease;
+        if (nextOnHand < 0 || nextReserved > nextOnHand) {
+          throw new ApiError(409, "insufficient_stock", "Không đủ tồn kho để hoàn tất giao hàng");
+        }
+        await tx.update(inventoryBalances)
+          .set({ onHand: nextOnHand, reserved: nextReserved, updatedAt: new Date() })
+          .where(and(eq(inventoryBalances.warehouseId, wh!.id), eq(inventoryBalances.variantId, item.variantId)));
+        if (automaticIssueDoc) {
+          const unitCostVnd = variantCosts.get(item.variantId) ?? Math.round(item.unitPriceVnd * 0.4);
+          const [line] = await tx.insert(inventoryDocumentLines).values({
+            documentId: automaticIssueDoc.id,
+            variantId: item.variantId,
+            qty: item.qty,
+            direction: "out",
+            unitCostVnd,
+          }).returning();
+          await tx.insert(stockMovements).values({
+            documentLineId: line!.id,
+            warehouseId: wh!.id,
+            variantId: item.variantId,
+            deltaQty: -item.qty,
+            unitCostVnd,
+            operationKey: `doc:${automaticIssueDoc.id}:line:${line!.id}`,
+          });
+        }
+      }
+      if (automaticIssueDoc) {
+        updateData.inventoryDocId = automaticIssueDoc.id;
+        updateData.inventoryDocCode = automaticIssueDoc.code;
+      }
+    }
+
+    const updated = await tx.update(orders).set(updateData).where(eq(orders.id, order.id)).returning();
+    if (updated[0] && (cancelsOrder || completesDelivery)) await syncOrderRewards(tx, updated[0]);
+    return updated;
+  });
   return c.json({
     id: row!.id,
     order_number: row!.orderNumber,
@@ -724,6 +868,13 @@ adminOrderRoutes.post("/:id/fulfill", async (c) => {
   };
 
   const targetStatus = body.status || "fulfilled";
+
+  if (order.fulfillmentStatus === "delivered" && targetStatus !== "delivered") {
+    throw new ApiError(409, "invalid_state", "Đơn đã giao thành công không thể chuyển ngược trạng thái");
+  }
+  if (["shipping", "fulfilled"].includes(order.fulfillmentStatus) && targetStatus === "unfulfilled") {
+    throw new ApiError(409, "invalid_state", "Đơn đang giao không thể chuyển về chưa xuất kho");
+  }
 
   if (targetStatus !== "unfulfilled") {
     if (order.status === "cancelled") {
@@ -755,11 +906,91 @@ adminOrderRoutes.post("/:id/fulfill", async (c) => {
     }
   }
 
-  const [row] = await db
-    .update(orders)
-    .set(updatePayload)
-    .where(eq(orders.id, order.id))
-    .returning();
+  const completesDelivery = targetStatus === "delivered" && order.fulfillmentStatus !== "delivered";
+  const [row] = await db.transaction(async (tx) => {
+    const [currentOrder] = await tx.select().from(orders).where(eq(orders.id, order.id)).limit(1).for("update");
+    if (!currentOrder) throw new ApiError(404, "not_found", "Không tìm thấy đơn hàng");
+    if (currentOrder.fulfillmentStatus === "delivered") {
+      if (targetStatus === "delivered") return [currentOrder];
+      throw new ApiError(409, "invalid_state", "Đơn đã giao thành công không thể chuyển ngược trạng thái");
+    }
+    if (currentOrder.status === "cancelled" && targetStatus !== "unfulfilled") {
+      throw new ApiError(409, "invalid_state", "Đơn đã hủy không thể giao hàng");
+    }
+    if (completesDelivery) {
+      const wh = (await tx.select().from(warehouses).where(eq(warehouses.code, "MAIN")).limit(1))[0];
+      if (!wh) throw new ApiError(500, "inventory_not_configured", "Chưa cấu hình kho chính");
+      const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+      const postedIssueDoc = currentOrder.inventoryDocId
+        ? (await tx.select({ status: inventoryDocuments.status, type: inventoryDocuments.type })
+            .from(inventoryDocuments)
+            .where(eq(inventoryDocuments.id, currentOrder.inventoryDocId))
+            .limit(1))[0]
+        : undefined;
+      const variantCosts = new Map((await tx.select({ id: productVariants.id, costVnd: productVariants.costVnd })
+        .from(productVariants).where(inArray(productVariants.id, items.map((item) => item.variantId))))
+        .map((variant) => [variant.id, variant.costVnd]));
+      const shouldCreateIssueDoc = !(postedIssueDoc?.type === "issue" && postedIssueDoc.status === "posted");
+      let automaticIssueDoc: typeof inventoryDocuments.$inferSelect | undefined;
+      if (shouldCreateIssueDoc) {
+        const [createdDoc] = await tx.insert(inventoryDocuments).values({
+          code: `INV-${Date.now()}-${order.id.slice(0, 6)}`,
+          type: "issue",
+          status: "posted",
+          reason: `Xuất kho tự động khi giao thành công đơn #${order.orderNumber}`,
+          requestedBy: c.get("user")!.accountId,
+          approvedBy: c.get("user")!.accountId,
+          sourceWarehouseId: wh.id,
+          postedAt: new Date(),
+        }).returning();
+        automaticIssueDoc = createdDoc;
+      }
+
+      for (const item of items) {
+        const balance = (await tx.select().from(inventoryBalances)
+          .where(and(eq(inventoryBalances.warehouseId, wh.id), eq(inventoryBalances.variantId, item.variantId)))
+          .limit(1).for("update"))[0];
+        if (!balance) throw new ApiError(409, "insufficient_stock", "Không tìm thấy tồn kho cho sản phẩm trong đơn");
+
+        const reservedRelease = Math.min(balance.reserved, item.qty);
+        const shouldDeductOnHand = shouldCreateIssueDoc;
+        const nextOnHand = balance.onHand - (shouldDeductOnHand ? item.qty : 0);
+        const nextReserved = balance.reserved - reservedRelease;
+        if (nextOnHand < 0 || nextReserved > nextOnHand) {
+          throw new ApiError(409, "insufficient_stock", "Không đủ tồn kho để hoàn tất giao hàng");
+        }
+        await tx.update(inventoryBalances)
+          .set({ onHand: nextOnHand, reserved: nextReserved, updatedAt: new Date() })
+          .where(and(eq(inventoryBalances.warehouseId, wh.id), eq(inventoryBalances.variantId, item.variantId)));
+        if (automaticIssueDoc) {
+          const unitCostVnd = variantCosts.get(item.variantId) ?? Math.round(item.unitPriceVnd * 0.4);
+          const [line] = await tx.insert(inventoryDocumentLines).values({
+            documentId: automaticIssueDoc.id,
+            variantId: item.variantId,
+            qty: item.qty,
+            direction: "out",
+            unitCostVnd,
+          }).returning();
+          await tx.insert(stockMovements).values({
+            documentLineId: line!.id,
+            warehouseId: wh.id,
+            variantId: item.variantId,
+            deltaQty: -item.qty,
+            unitCostVnd,
+            operationKey: `doc:${automaticIssueDoc.id}:line:${line!.id}`,
+          });
+        }
+      }
+      if (automaticIssueDoc) {
+        updatePayload.inventoryDocId = automaticIssueDoc.id;
+        updatePayload.inventoryDocCode = automaticIssueDoc.code;
+      }
+    }
+
+    const updated = await tx.update(orders).set(updatePayload).where(eq(orders.id, order.id)).returning();
+    if (updated[0] && completesDelivery) await syncOrderRewards(tx, updated[0]);
+    return updated;
+  });
 
   return c.json({
     id: row!.id,

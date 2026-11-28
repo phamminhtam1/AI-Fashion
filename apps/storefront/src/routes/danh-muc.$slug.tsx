@@ -6,17 +6,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
-  RotateCcw,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import {
   fetchListingPage,
   formatVND,
+  getCategory,
   isAccessory,
   type Product,
 } from "@/lib/products";
-import { fetchFeaturedReviews, type FeaturedReview } from "@/lib/api";
+import { type FeaturedReview } from "@/lib/api";
 import { ProductCard } from "@/components/site/ProductCard";
 import { SuperSaleCarousel } from "@/components/site/SuperSaleCarousel";
 import { CustomerReviewsCarousel } from "@/components/site/CustomerReviewsCarousel";
@@ -183,11 +183,6 @@ function ListingContent({
   const [showFilterDesktop, setShowFilterDesktop] = useState(true);
   const [showFilterMobile, setShowFilterMobile] = useState(false);
 
-  const [loadedFilters, setLoadedFilters] = useState("");
-  const [filterError, setFilterError] = useState(false);
-  const [retry, setRetry] = useState(0);
-
-  const filterRequest = useRef<AbortController | null>(null);
   const loadingPage = useRef(false);
 
   const ceiling = Math.max(
@@ -196,7 +191,6 @@ function ListingContent({
   );
   const upper = maxPrice ?? ceiling;
   const priceActive = minPrice > 0 || maxPrice !== null;
-  const serverFilters = Boolean(initialData.facets);
 
   function updatePrices(min: number, max: number) {
     setMinPrice(min);
@@ -236,15 +230,16 @@ function ListingContent({
   const categoryOptions = useMemo(() => {
     const counts = new Map<string, { slug: string; name: string; count: number }>();
     for (const p of rawItems) {
-      if (p.category?.name) {
-        const catKey = p.category.slug || p.category.name;
-        const existing = counts.get(catKey);
+      if (p.category) {
+        const catSlug = p.category;
+        const catName = getCategory(catSlug)?.name ?? catSlug;
+        const existing = counts.get(catSlug);
         if (existing) {
           existing.count += 1;
         } else {
-          counts.set(catKey, {
-            slug: p.category.slug,
-            name: p.category.name,
+          counts.set(catSlug, {
+            slug: catSlug,
+            name: catName,
             count: 1,
           });
         }
@@ -277,8 +272,8 @@ function ListingContent({
       // Category filter
       if (
         selectedCategory &&
-        product.category?.slug !== selectedCategory &&
-        product.category?.name !== selectedCategory
+        product.category !== selectedCategory &&
+        getCategory(product.category)?.name !== selectedCategory
       ) {
         return false;
       }
@@ -368,7 +363,7 @@ function ListingContent({
 
   // Load more (Infinite scroll)
   const loadMore = useCallback(async () => {
-    if (loadingPage.current || !hasMore || filterError) return;
+    if (loadingPage.current || !hasMore) return;
     loadingPage.current = true;
     setIsLoadingMore(true);
     try {
@@ -391,7 +386,7 @@ function ListingContent({
       loadingPage.current = false;
       setIsLoadingMore(false);
     }
-  }, [hasMore, filterError, slug, page, initialData.limit, minPrice, maxPrice, size]);
+  }, [hasMore, slug, page, initialData.limit, minPrice, maxPrice, size]);
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const productGridRef = useRef<HTMLDivElement | null>(null);

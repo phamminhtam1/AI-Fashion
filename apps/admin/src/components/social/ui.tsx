@@ -4,10 +4,10 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, Facebook, Globe, Heart, Instagram
 import { cn } from "@/lib/utils";
 import type { ChannelId } from "./types";
 
-export const BRAND = "#243B53";
-export const card = "rounded-xs border border-slate-200/90 bg-white shadow-2xs";
-export const inputCls = "h-9 w-full rounded-xs border border-slate-200 bg-white px-3 text-sm outline-none focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]";
-export const areaCls = "w-full rounded-xs border border-slate-200 bg-white p-3 text-sm outline-none focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]";
+export const BRAND = "#1d1d1f";
+export const card = "glass-surface rounded-2xl";
+export const inputCls = "h-9 w-full rounded-xl border border-black/[0.08] bg-white/80 px-3 text-sm backdrop-blur-sm outline-none transition focus:border-[#1d1d1f] focus:bg-white focus:ring-2 focus:ring-[#1d1d1f]/12";
+export const areaCls = "w-full rounded-xl border border-black/[0.08] bg-white/80 p-3 text-sm backdrop-blur-sm outline-none transition focus:border-[#1d1d1f] focus:bg-white focus:ring-2 focus:ring-[#1d1d1f]/12";
 export const fmt = (n: number) => n.toLocaleString("en-US");
 export const vnd = (n: number) => `${n.toLocaleString("vi-VN")}đ`;
 export const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -55,15 +55,15 @@ export function Delta({ value, className }: { value: number; className?: string 
   return <span className={cn("inline-flex items-center gap-0.5 text-xs font-medium", up ? "text-emerald-600" : "text-rose-600", className)}><Icon className="size-3" />{Math.abs(value).toFixed(1)}%</span>;
 }
 export function Pill({ tone, children }: { tone: "green" | "amber" | "slate" | "rose" | "violet"; children: ReactNode }) {
-  const t = { green: "bg-emerald-50 text-emerald-700", amber: "bg-orange-50 text-orange-600", slate: "bg-slate-100 text-slate-600", rose: "bg-rose-50 text-rose-700", violet: "bg-[#EAF0F6] text-[#243B53]" }[tone];
-  return <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium", t)}>{children}</span>;
+  const t = { green: "liquid-badge-green", amber: "liquid-badge-amber", slate: "liquid-badge-neutral", rose: "liquid-badge-red", violet: "liquid-badge-indigo" }[tone];
+  return <span className={cn("liquid-badge", t)}>{children}</span>;
 }
-export const Dot = ({ className }: { className?: string }) => <span className={cn("size-1.5 rounded-full bg-current", className)} />;
+export const Dot = ({ className }: { className?: string }) => <span className={cn("liquid-badge-dot", className)} />;
 
 export function Switch({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#243B53]", checked ? "bg-[#243B53]" : "bg-slate-300")}>
+      className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d1d1f]", checked ? "bg-[#1d1d1f]" : "bg-black/[0.16]")}>
       <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", checked ? "left-[22px]" : "left-0.5")} />
     </button>
   );
@@ -101,7 +101,7 @@ export function SocialBackButton({ onClick, label = "Quay lại", className }: {
       type="button"
       onClick={onClick}
       className={cn(
-        "social-back-button group inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-[#D7E1EA] bg-[#EAF0F6] px-3 text-sm font-semibold text-[#1B2E42] transition-colors hover:border-[#243B53] hover:bg-[#243B53] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#829BB2] focus-visible:ring-offset-2",
+        "social-back-button group inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/80 bg-white/65 px-3 text-sm font-medium text-[#1d1d1f] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_-3px_rgba(15,23,42,0.08)] transition-all hover:border-white hover:bg-white/92 hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_6px_16px_-6px_rgba(15,23,42,0.14)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/20 focus-visible:ring-offset-2",
         className,
       )}
     >
@@ -121,15 +121,15 @@ export function Stepper({ steps, current }: { steps: { title: string; desc?: str
             <div className="flex shrink-0 items-center gap-2">
               <span className={cn(
                 "social-step-dot grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold transition-all duration-300",
-                on && "is-active bg-[#243B53] text-white shadow-[0_0_0_4px_rgba(36, 59, 83, 0.12)]",
-                done && "bg-[#243B53] text-white",
+                on && "is-active bg-[#1d1d1f] text-white shadow-[0_0_0_4px_rgba(29, 29, 31, 0.12)]",
+                done && "bg-[#1d1d1f] text-white",
                 !on && !done && "bg-slate-100 text-slate-500",
               )}>{done ? <Check className="size-3.5" strokeWidth={3} /> : n}</span>
-              <span className={cn("hidden whitespace-nowrap text-sm font-semibold sm:block", on || done ? "text-[#243B53]" : "text-slate-500")}>{s.title}</span>
+              <span className={cn("hidden whitespace-nowrap text-sm font-semibold sm:block", on || done ? "text-[#1d1d1f]" : "text-slate-500")}>{s.title}</span>
             </div>
             {i < steps.length - 1 && (
               <span className="relative mx-3 h-px min-w-5 flex-1 overflow-hidden bg-slate-200" aria-hidden="true">
-                <span className={cn("social-step-line absolute inset-y-0 left-0 bg-[#243B53]", done ? "is-complete w-full" : "w-0")} />
+                <span className={cn("social-step-line absolute inset-y-0 left-0 bg-[#1d1d1f]", done ? "is-complete w-full" : "w-0")} />
               </span>
             )}
           </li>
@@ -147,8 +147,8 @@ export function Modal({ open, onClose, children, maxW = "max-w-2xl" }: { open: b
   useBodyScrollLock(open);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" className={cn("max-h-[92vh] w-full overflow-y-auto rounded-xs bg-white p-6", maxW)}>{children}</div>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 p-4 backdrop-blur-xs" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" className={cn("glass-elevated max-h-[92vh] w-full overflow-y-auto rounded-2xl p-6", maxW)}>{children}</div>
     </div>, document.body);
 }
 

@@ -155,13 +155,8 @@ function Thumb({ cat, className }: { cat: Category; className?: string }) {
 function StatusPill({ status }: { status: string }) {
   const active = status === "active";
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-xs px-2.5 py-1 text-sm font-semibold",
-        active ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60" : "bg-slate-100 text-slate-600 border border-slate-200",
-      )}
-    >
-      <span className={cn("size-1.5 rounded-full", active ? "bg-emerald-500" : "bg-slate-400")} />
+    <span className={cn("liquid-badge", active ? "liquid-badge-green" : "liquid-badge-neutral")}>
+      <span className="liquid-badge-dot" />
       {active ? "Hiển thị" : "Đã lưu trữ"}
     </span>
   );
@@ -180,7 +175,7 @@ function FormCard({
   bodyClassName?: string;
 }) {
   return (
-    <section className="overflow-hidden rounded-xs border border-border bg-card">
+    <section className="glass-surface overflow-hidden rounded-2xl">
       <div className="flex items-center justify-between border-b border-border px-6 py-4">
         <h2 className=" admin-section-title">{title}</h2>
         {headerAction}
@@ -381,7 +376,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
 
   function openCreate(parentId?: string | null) {
     openCreateInternal(parentId);
-    navigate({ to: "/danhmuc/them" });
+    navigate({ to: "/danhmuc/them" as unknown as "/" });
   }
 
   function openEdit(cat: Category) {
@@ -391,7 +386,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
 
   function backToList() {
     backToListInternal();
-    navigate({ to: "/danhmuc" });
+    navigate({ to: "/danhmuc" as unknown as "/" });
   }
 
   // Đồng bộ state với URL
@@ -702,7 +697,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
               Hủy
             </Button>
             <Button
-              className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#1B2E42] transition-colors disabled:opacity-60 cursor-pointer"
+              className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#323236] transition-colors disabled:opacity-60 cursor-pointer"
               disabled={saving}
               onClick={save}
             >
@@ -1061,7 +1056,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
             <ArrowUpDown className="size-3.5" />
             <span>Sắp xếp lại</span>
           </Button>
-          {canWrite && <Button asChild className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-[#1B2E42] transition-colors cursor-pointer">
+          {canWrite && <Button asChild className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-3.5 text-sm font-semibold text-white shadow-xs hover:bg-[#323236] transition-colors cursor-pointer">
             <a
               href="/danhmuc/them"
               onClick={(e) => {
@@ -1078,7 +1073,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
 
       <div className="mt-6 grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
         {/* ============ Category tree ============ */}
-        <aside className="rounded-xs border border-border bg-card">
+        <aside className="glass-surface rounded-2xl">
           <div className="flex items-center justify-between px-5 pb-2 pt-5">
             <h2 className="text-slate-950 admin-section-title">Cây danh mục</h2>
             <Popover>
@@ -1187,7 +1182,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
         </aside>
 
         {/* ============ Table card ============ */}
-        <section className="min-w-0 overflow-hidden rounded-xs border border-border bg-card">
+        <section className="glass-surface min-w-0 overflow-hidden rounded-2xl">
           {/* Toolbar */}
           <div className="border-b border-border px-4 py-3">
             <div className="flex items-center gap-3">
@@ -1397,7 +1392,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                     <input
                       type="checkbox"
                       aria-label="Chọn tất cả"
-                      className="size-4 rounded-xs accent-[#243B53]"
+                      className="size-4 rounded-xs accent-[#1d1d1f]"
                       checked={allFilteredSelected}
                       ref={(el) => {
                         if (el) el.indeterminate = someFilteredSelected && !allFilteredSelected;
@@ -1431,7 +1426,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                       }}
                       className={cn(
                         "group cursor-pointer border-b border-border/70 transition-colors last:border-b-0",
-                        checked || focused ? "bg-[#EAF0F6]/40" : "hover:bg-slate-50/70",
+                        checked || focused ? "bg-[#f2f2f5]/40" : "hover:bg-slate-50/70",
                         archived && "opacity-60",
                       )}
                     >
@@ -1439,7 +1434,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                         <input
                           type="checkbox"
                           aria-label={`Chọn ${cat.name}`}
-                          className="size-4 rounded-xs accent-[#243B53]"
+                          className="size-4 rounded-xs accent-[#1d1d1f]"
                           checked={checked}
                           onChange={() => toggleOne(cat.id)}
                         />
@@ -1467,7 +1462,7 @@ export function CategoriesManager({ permissions = [] }: { permissions?: string[]
                           <div className="min-w-0">
                             <a
                               href={`/danhmuc/sua/${cat.id}`}
-                              className="block max-w-full truncate text-left text-sm font-semibold text-slate-950 hover:text-[#243B53] hover:underline"
+                              className="block max-w-full truncate text-left text-sm font-semibold text-slate-950 hover:text-[#1d1d1f] hover:underline"
                               onClick={(e) => {
                                 e.preventDefault();
                                 openEdit(cat);

@@ -34,48 +34,95 @@ import { ApiError, requestId } from "../../lib/errors.js";
 import { requirePerm } from "../../lib/session.js";
 import { collectDescendantIds, enrichTree, sortTreeOrder, withAdditionalParents } from "../../lib/category-tree.js";
 import { deleteMediaObjects } from "../../lib/media-storage.js";
-import { mapProduct } from "../public/catalog.js";
+import { mapProductsBatch } from "../public/catalog.js";
 
 const canReadCost = (u: { permissions: string[] }) =>
   u.permissions.includes("cost.read") || u.permissions.includes("product.read") || u.permissions.includes("*");
 
+async function mapAdminProductsBatch(
+  db: Db,
+  productRows: Array<typeof products.$inferSelect>,
+  includeCost = false,
+) {
+  if (productRows.length === 0) return [];
+  const productIds = productRows.map((p) => p.id);
+
+  const [baseItems, colRows, occRows] = await Promise.all([
+    mapProductsBatch(db, productRows, includeCost),
+    db
+      .select({
+        product_id: collectionProducts.productId,
+        collection_id: collectionProducts.collectionId,
+        name: collections.name,
+        slug: collections.slug,
+        category: collections.category,
+      })
+      .from(collectionProducts)
+      .innerJoin(collections, eq(collections.id, collectionProducts.collectionId))
+      .where(inArray(collectionProducts.productId, productIds)),
+    db
+      .select({
+        product_id: productOccasions.productId,
+        occasion_id: productOccasions.occasionId,
+        name: occasions.name,
+        slug: occasions.slug,
+      })
+      .from(productOccasions)
+      .innerJoin(occasions, eq(occasions.id, productOccasions.occasionId))
+      .where(inArray(productOccasions.productId, productIds)),
+  ]);
+
+  const colByProduct = new Map<
+    string,
+    { collection_id: string; name: string; slug: string; category: string }
+  >();
+  for (const row of colRows) {
+    if (!colByProduct.has(row.product_id)) {
+      colByProduct.set(row.product_id, {
+        collection_id: row.collection_id,
+        name: row.name,
+        slug: row.slug,
+        category: row.category,
+      });
+    }
+  }
+
+  const occByProduct = new Map<
+    string,
+    { occasion_id: string; name: string; slug: string }
+  >();
+  for (const row of occRows) {
+    if (!occByProduct.has(row.product_id)) {
+      occByProduct.set(row.product_id, {
+        occasion_id: row.occasion_id,
+        name: row.name,
+        slug: row.slug,
+      });
+    }
+  }
+
+  return productRows.map((product, idx) => {
+    const base = baseItems[idx]!;
+    const col = colByProduct.get(product.id) ?? null;
+    const occ = occByProduct.get(product.id) ?? null;
+    return {
+      ...base,
+      primary_category_id: product.primaryCategoryId,
+      view_count: product.viewCount,
+      created_at: product.createdAt ? product.createdAt.toISOString() : null,
+      updated_at: product.updatedAt ? product.updatedAt.toISOString() : null,
+      collection_id: col?.collection_id ?? null,
+      collection_name: col?.name ?? null,
+      collection: col,
+      occasion_id: occ?.occasion_id ?? null,
+      occasion_name: occ?.name ?? null,
+    };
+  });
+}
+
 async function mapAdminProduct(db: Db, product: typeof products.$inferSelect, includeCost = false) {
-  const base = await mapProduct(db, product, includeCost);
-  const colLinks = await db
-    .select({
-      collection_id: collectionProducts.collectionId,
-      name: collections.name,
-      slug: collections.slug,
-      category: collections.category,
-    })
-    .from(collectionProducts)
-    .innerJoin(collections, eq(collections.id, collectionProducts.collectionId))
-    .where(eq(collectionProducts.productId, product.id))
-    .limit(1);
-
-  const occLinks = await db
-    .select({
-      occasion_id: productOccasions.occasionId,
-      name: occasions.name,
-      slug: occasions.slug,
-    })
-    .from(productOccasions)
-    .innerJoin(occasions, eq(occasions.id, productOccasions.occasionId))
-    .where(eq(productOccasions.productId, product.id))
-    .limit(1);
-
-  return {
-    ...base,
-    primary_category_id: product.primaryCategoryId,
-    view_count: product.viewCount,
-    created_at: product.createdAt ? product.createdAt.toISOString() : null,
-    updated_at: product.updatedAt ? product.updatedAt.toISOString() : null,
-    collection_id: colLinks[0]?.collection_id ?? null,
-    collection_name: colLinks[0]?.name ?? null,
-    collection: colLinks[0] ?? null,
-    occasion_id: occLinks[0]?.occasion_id ?? null,
-    occasion_name: occLinks[0]?.name ?? null,
-  };
+  const [mapped] = await mapAdminProductsBatch(db, [product], includeCost);
+  return mapped!;
 }
 
 async function assertLeafCategory(db: Db, categoryId: string) {
@@ -298,65 +345,71 @@ adminProductRoutes.get("/", async (c) => {
     }
   })();
 
-  const [countRow] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(products)
-    .leftJoin(priceSq, eq(priceSq.productId, products.id))
-    .leftJoin(stockSq, eq(stockSq.productId, products.id))
-    .where(where);
+  const [countRows, rows, statusRows] = await Promise.all([
+    db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(products)
+      .leftJoin(priceSq, eq(priceSq.productId, products.id))
+      .leftJoin(stockSq, eq(stockSq.productId, products.id))
+      .where(where),
+    db
+      .select({ product: products })
+      .from(products)
+      .leftJoin(priceSq, eq(priceSq.productId, products.id))
+      .leftJoin(stockSq, eq(stockSq.productId, products.id))
+      .where(where)
+      .orderBy(orderExpr)
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ status: products.status, n: sql<number>`count(*)::int` })
+      .from(products)
+      .groupBy(products.status),
+  ]);
 
-  const total = countRow?.n ?? 0;
-
-  const rows = await db
-    .select({ product: products })
-    .from(products)
-    .leftJoin(priceSq, eq(priceSq.productId, products.id))
-    .leftJoin(stockSq, eq(stockSq.productId, products.id))
-    .where(where)
-    .orderBy(orderExpr)
-    .limit(limit)
-    .offset(offset);
+  const total = countRows[0]?.n ?? 0;
 
   const includeCost = canReadCost(user);
-  const mappedItems = await Promise.all(rows.map((r) => mapAdminProduct(db, r.product, includeCost)));
+  const mappedItems = await mapAdminProductsBatch(
+    db,
+    rows.map((r) => r.product),
+    includeCost,
+  );
   const items = mappedItems.map((item) => ({ ...item, sold_count: 0, wishlist_count: 0 }));
   const productIds = rows.map((r) => r.product.id);
   if (productIds.length > 0) {
-    const soldRows = await db
-      .select({
-        productId: orderItems.productId,
-        soldCount: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
-      })
-      .from(orderItems)
-      .innerJoin(orders, eq(orders.id, orderItems.orderId))
-      .where(and(
-        inArray(orderItems.productId, productIds),
-        sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} != 'refunded'`,
-      ))
-      .groupBy(orderItems.productId);
+    const [soldRows, wishlistRows] = await Promise.all([
+      db
+        .select({
+          productId: orderItems.productId,
+          soldCount: sql<number>`coalesce(sum(${orderItems.qty}), 0)::int`,
+        })
+        .from(orderItems)
+        .innerJoin(orders, eq(orders.id, orderItems.orderId))
+        .where(and(
+          inArray(orderItems.productId, productIds),
+          sql`${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} != 'refunded'`,
+        ))
+        .groupBy(orderItems.productId),
+      db
+        .select({
+          productId: wishlistItems.productId,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(wishlistItems)
+        .where(inArray(wishlistItems.productId, productIds))
+        .groupBy(wishlistItems.productId),
+    ]);
     const soldByProduct = new Map(soldRows.map((row) => [row.productId, Number(row.soldCount)]));
     for (const item of items) {
       item.sold_count = soldByProduct.get(item.id) ?? 0;
     }
 
-    const wishlistRows = await db
-      .select({
-        productId: wishlistItems.productId,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(wishlistItems)
-      .where(inArray(wishlistItems.productId, productIds))
-      .groupBy(wishlistItems.productId);
     const wishlistByProduct = new Map(wishlistRows.map((row) => [row.productId, Number(row.count)]));
     for (const item of items) {
       item.wishlist_count = wishlistByProduct.get(item.id) ?? 0;
     }
   }
-
-  const statusRows = await db
-    .select({ status: products.status, n: sql<number>`count(*)::int` })
-    .from(products)
-    .groupBy(products.status);
   const status_counts = { all: 0, published: 0, draft: 0, archived: 0 };
   for (const r of statusRows) {
     status_counts.all += r.n;

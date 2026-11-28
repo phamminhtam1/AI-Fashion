@@ -6,6 +6,7 @@ import {
   warehouses,
   discountCodes,
 } from "@elane/db";
+import { syncOrderRewards } from "../lib/rewards.js";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { env } from "../env.js";
 
@@ -66,7 +67,7 @@ export async function checkAndExpirePendingBankOrders(): Promise<number> {
               inArray(orders.paymentStatus, ["awaiting", "unpaid"]),
             ),
           )
-          .returning({ id: orders.id, orderNumber: orders.orderNumber });
+          .returning();
 
         // Nếu đơn đã được cập nhật trước đó (ví dụ webhook SePay vừa đánh dấu paid)
         if (!cancelled) {
@@ -117,6 +118,7 @@ export async function checkAndExpirePendingBankOrders(): Promise<number> {
             })
             .where(eq(discountCodes.id, candidate.discountCodeId));
         }
+        await syncOrderRewards(tx, cancelled);
 
         cancelledCount++;
         console.log(
@@ -134,8 +136,6 @@ export async function checkAndExpirePendingBankOrders(): Promise<number> {
   return cancelledCount;
 }
 
-let scanIntervalTimer: NodeJS.Timeout | null = null;
-
 export function startOrderExpiryWorker() {
   console.log(
     `[order-expiry-worker] Tiến trình tự động hủy đơn quá hạn đã kích hoạt (chu kỳ: ${SCAN_INTERVAL_MS / 1000}s, hạn giữ đơn: ${ORDER_EXPIRATION_MINUTES} phút)`,
@@ -146,7 +146,7 @@ export function startOrderExpiryWorker() {
     void checkAndExpirePendingBankOrders();
   }, 5000);
 
-  scanIntervalTimer = setInterval(() => {
+  setInterval(() => {
     void checkAndExpirePendingBankOrders();
   }, SCAN_INTERVAL_MS);
 }

@@ -182,7 +182,7 @@ export function ShopByCategoryCarousel({
                   e.preventDefault();
                 }
               }}
-              className="group/card relative shrink-0 snap-start overflow-hidden bg-secondary select-none block w-[84vw] min-[700px]:w-[62vw] min-[1150px]:w-[20vw] h-[clamp(15rem,65vw,25rem)] outline-none"
+              className="group/card relative shrink-0 snap-start overflow-hidden bg-secondary select-none block tablet-touch:w-[39vw]! w-[84vw] min-[700px]:w-[62vw] min-[1150px]:w-[20vw] h-[clamp(15rem,65vw,25rem)] outline-none"
             >
               {/* Category Image */}
               <img

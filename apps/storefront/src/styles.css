@@ -3,6 +3,11 @@
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant tablet-touch {
+  @media (min-width: 768px) and (max-width: 1400px) and (pointer: coarse) {
+    @slot;
+  }
+}
 
 /*
  * Design system definition.
@@ -61,13 +66,13 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sale: var(--sale);
   --color-success: var(--success);
-  --font-serif: "Montserrat", Arial, sans-serif;
-  --font-sans: "Montserrat", Arial, sans-serif;
+  --font-serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 
 :root {
-  --font-serif: "Montserrat", Arial, sans-serif;
-  --font-sans: "Montserrat", Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --radius: 0rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.2 0 0);
@@ -111,16 +116,216 @@ body {
   overflow-x: clip;
 }
 
-/* Radix locks body scroll for drawers/dialogs. The vertical scrollbar belongs
-   to the root element here, so react-remove-scroll's body margin compensation
-   is redundant and causes the storefront to shift horizontally while opening. */
 html body[data-scroll-locked] {
   margin-right: 0 !important;
+  overflow: visible !important;
+}
+
+@layer base {
+  *:focus,
+  *:focus-visible {
+    outline: none;
+  }
+}
+
+
+/* =========================================================================
+   Rewards Floating Button - Bouncing Plump Pill & Letter Wave (Every 6s)
+   ========================================================================= */
+@keyframes rewards-button-hop {
+
+  0%,
+  82%,
+  100% {
+    transform: translateY(0);
+  }
+
+  86% {
+    transform: translateY(-8px) scale(1.03);
+  }
+
+  90% {
+    transform: translateY(2px) scale(0.98);
+  }
+
+  94% {
+    transform: translateY(-3px) scale(1.01);
+  }
+
+  97% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rewards-crown-hop {
+
+  0%,
+  80%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+
+  84% {
+    transform: translateY(-8px) rotate(-14deg) scale(1.15);
+  }
+
+  88% {
+    transform: translateY(2px) rotate(10deg) scale(1.05);
+  }
+
+  92% {
+    transform: translateY(-3px) rotate(-4deg) scale(1.02);
+  }
+
+  96% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes rewards-letter-wave {
+
+  0%,
+  85%,
+  100% {
+    transform: translateY(0);
+  }
+
+  89% {
+    transform: translateY(-6px);
+  }
+
+  93% {
+    transform: translateY(1.5px);
+  }
+
+  96% {
+    transform: translateY(-1.5px);
+  }
+}
+
+.rewards-btn-bounce {
+  animation: rewards-button-hop 6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+  will-change: transform;
+}
+
+.rewards-btn-bounce:hover,
+.rewards-btn-bounce:hover * {
+  animation-play-state: paused !important;
+}
+
+.rewards-crown-bounce {
+  animation: rewards-crown-hop 6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+  will-change: transform;
+}
+
+.rewards-letter {
+  display: inline-block;
+  animation: rewards-letter-wave 6s cubic-bezier(0.25, 1, 0.5, 1) infinite;
+  will-change: transform;
+}
+
+/* =========================================================================
+   Floating Instagram Side Tab (Mishow Style)
+   ========================================================================= */
+@keyframes instagram-slide-in {
+  0% {
+    transform: translateX(110%);
+    opacity: 0;
+  }
+
+  60% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.instagram-tab-enter {
+  animation: instagram-slide-in 600ms cubic-bezier(0.16, 1, 0.3, 1) 400ms both;
+  will-change: transform, opacity;
+}
+
+/* =========================================================================
+   Checkout Progress Stepper Animations
+   ========================================================================= */
+@keyframes checkout-line-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes checkout-line-shimmer {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(240%);
+  }
+}
+
+@keyframes checkout-step-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(17, 17, 17, 0.24);
+  }
+  70% {
+    box-shadow: 0 0 0 9px rgba(17, 17, 17, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(17, 17, 17, 0);
+  }
+}
+
+@keyframes checkout-check-pop {
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.checkout-line-fill {
+  transform-origin: left center;
+  animation: checkout-line-fill 550ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.checkout-line-shimmer {
+  animation: checkout-line-shimmer 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.checkout-step-active {
+  animation: checkout-step-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.checkout-check-pop {
+  animation: checkout-check-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkout-line-fill,
+  .checkout-line-shimmer,
+  .checkout-step-active,
+  .checkout-check-pop {
+    animation: none;
+  }
 }
 
 .dark {
-  --font-serif: "Montserrat", Arial, sans-serif;
-  --font-sans: "Montserrat", Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --background: oklch(0.129 0.042 264.695);
   --foreground: oklch(0.984 0.003 247.858);
   --card: oklch(0.208 0.042 265.755);
@@ -168,6 +373,7 @@ html body[data-scroll-locked] {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
+    font-optical-sizing: auto;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -217,12 +423,14 @@ html body[data-scroll-locked] {
   animation: qr-scan 2.6s ease-in-out infinite;
 }
 
-.no-scrollbar {
+.no-scrollbar,
+.scrollbar-none {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
 }
 
-.no-scrollbar::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
   height: 0 !important;
@@ -230,7 +438,10 @@ html body[data-scroll-locked] {
 
 .no-scrollbar::-webkit-scrollbar-track,
 .no-scrollbar::-webkit-scrollbar-thumb,
-.no-scrollbar::-webkit-scrollbar-corner {
+.no-scrollbar::-webkit-scrollbar-corner,
+.scrollbar-none::-webkit-scrollbar-track,
+.scrollbar-none::-webkit-scrollbar-thumb,
+.scrollbar-none::-webkit-scrollbar-corner {
   display: none !important;
   background: transparent !important;
 }
@@ -562,6 +773,51 @@ input:disabled,
   }
 }
 
+/* Floating Discount Side Tab Recurring Shimmer Effect (Matches Logo Shimmer) */
+.tab-discount-shimmer {
+  pointer-events: none;
+  position: absolute;
+  left: -25px;
+  right: -25px;
+  top: -55%;
+  height: 40%;
+  transform: skewY(-22deg);
+  background: linear-gradient(180deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.25) 20%,
+      rgba(255, 255, 255, 0.95) 50%,
+      rgba(255, 255, 255, 0.25) 80%,
+      transparent 100%);
+  filter: blur(3px);
+  opacity: 0;
+  animation: tabDiscountShimmer 3s ease-in-out infinite;
+}
+
+@keyframes tabDiscountShimmer {
+  0% {
+    top: -55%;
+    opacity: 0;
+  }
+
+  6% {
+    opacity: 0.95;
+  }
+
+  24% {
+    opacity: 0.65;
+  }
+
+  38% {
+    top: 135%;
+    opacity: 0;
+  }
+
+  100% {
+    top: 135%;
+    opacity: 0;
+  }
+}
+
 /* Bulletproof line-clamp utility overrides (forces -webkit-box even if conflicting display classes exist) */
 .line-clamp-1,
 [class*="line-clamp-1"] {
@@ -674,20 +930,20 @@ input:disabled,
 }
 
 /* 2. Staggered Container / Product Card Carousel & Grid Reveal */
-[data-reveal-group].reveal-ready > *:not(.reveal-visible) {
+[data-reveal-group].reveal-ready>*:not(.reveal-visible) {
   opacity: 0;
   transform: translateY(22px);
   will-change: opacity, transform;
 }
 
-[data-reveal-group].reveal-ready > * {
+[data-reveal-group].reveal-ready>* {
   transition:
     opacity 600ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
   transition-delay: calc(var(--stagger-index, 0) * 55ms);
 }
 
-[data-reveal-group].reveal-ready > *.reveal-visible {
+[data-reveal-group].reveal-ready>*.reveal-visible {
   opacity: 1;
   transform: translateY(0);
 }
@@ -729,35 +985,44 @@ input:disabled,
 }
 
 /* 5. Trust Features (3 Columns Stagger) */
-[data-reveal-trust].reveal-ready > *:nth-child(1) { transition-delay: 0ms; }
-[data-reveal-trust].reveal-ready > *:nth-child(2) { transition-delay: 120ms; }
-[data-reveal-trust].reveal-ready > *:nth-child(3) { transition-delay: 240ms; }
+[data-reveal-trust].reveal-ready>*:nth-child(1) {
+  transition-delay: 0ms;
+}
 
-[data-reveal-trust].reveal-ready:not(.reveal-visible) > * {
+[data-reveal-trust].reveal-ready>*:nth-child(2) {
+  transition-delay: 120ms;
+}
+
+[data-reveal-trust].reveal-ready>*:nth-child(3) {
+  transition-delay: 240ms;
+}
+
+[data-reveal-trust].reveal-ready:not(.reveal-visible)>* {
   opacity: 0;
   transform: translateY(18px);
   will-change: opacity, transform;
 }
 
-[data-reveal-trust].reveal-ready > * {
+[data-reveal-trust].reveal-ready>* {
   transition:
     opacity 650ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-[data-reveal-trust].reveal-visible > * {
+[data-reveal-trust].reveal-visible>* {
   opacity: 1;
   transform: translateY(0);
 }
 
 /* 6. Respect Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
+
   [data-reveal],
   [data-home-reveal],
-  [data-reveal-group] > *,
+  [data-reveal-group]>*,
   [data-reveal-image] img,
   [data-reveal-split] .editorial-split-text,
-  [data-reveal-trust] > * {
+  [data-reveal-trust]>* {
     opacity: 1 !important;
     transform: none !important;
     transition: none !important;
@@ -817,6 +1082,7 @@ input:disabled,
   from {
     stroke-dashoffset: 20.42035;
   }
+
   to {
     stroke-dashoffset: 0;
   }
@@ -826,6 +1092,7 @@ input:disabled,
   from {
     transform: scale(1.15);
   }
+
   to {
     transform: scale(1);
   }
@@ -847,6 +1114,7 @@ input:disabled,
     animation: none !important;
     transform: none !important;
   }
+
   .mishow-circular-progress circle.progress-ring {
     animation: none !important;
     stroke-dashoffset: 0 !important;
@@ -861,6 +1129,7 @@ input:disabled,
   0% {
     transform: translate3d(0, 0, 0);
   }
+
   100% {
     transform: translate3d(-50%, 0, 0);
   }
@@ -888,6 +1157,7 @@ input:disabled,
     opacity: 0;
     transform: translateY(8px);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0);
@@ -899,6 +1169,7 @@ input:disabled,
     opacity: 0;
     transform: translateY(-4px);
   }
+
   100% {
     opacity: 1;
     transform: translateY(0);
@@ -906,6 +1177,7 @@ input:disabled,
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .mega-menu-item-stagger,
   .mega-menu-header-fade {
     animation: none !important;
@@ -913,7 +1185,3 @@ input:disabled,
     opacity: 1 !important;
   }
 }
-
-
-
-

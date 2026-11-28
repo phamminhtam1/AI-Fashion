@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -71,6 +71,7 @@ export function ProductCombobox({
         description: "",
         material: null,
         status: initialProduct.status || "published",
+        view_count: 0,
         category: initialProduct.category ? { slug: "", name: initialProduct.category.name } : null,
         occasion: null,
         size_chart: null,

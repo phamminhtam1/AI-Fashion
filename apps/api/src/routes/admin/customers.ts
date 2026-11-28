@@ -13,13 +13,18 @@ import {
 import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError, requestId } from "../../lib/errors.js";
+import { getCustomerRewards } from "../../lib/rewards.js";
 import { requirePerm } from "../../lib/session.js";
 import { mediaPublicUrl } from "../../lib/media-storage.js";
+import { normalizeSegment, type CustomerSegment } from "../../lib/customer-labels.js";
 
 export const adminCustomerRoutes = new Hono<AppVars>();
 adminCustomerRoutes.use("*", requireAuth);
 
 const statusEnum = z.enum(["active", "blocked"]);
+const segmentEnum = z
+  .enum(["white", "silver", "golden", "platinum", "black", "new", "loyal", "vip"])
+  .transform(normalizeSegment);
 
 function mapCustomer(
   row: typeof customers.$inferSelect,
@@ -38,7 +43,7 @@ function mapCustomer(
     full_name: row.fullName,
     email: row.email,
     phone: row.phone,
-    segment: row.segment,
+    segment: normalizeSegment(row.segment),
     status: row.status,
     total_spent_vnd: extras?.total_spent_vnd !== undefined ? extras.total_spent_vnd : (row.totalSpentVnd ?? 0),
     internal_note: row.internalNote,
@@ -85,7 +90,7 @@ adminCustomerRoutes.get("/", async (c) => {
   const offset = (page - 1) * limit;
 
   const conds = [];
-  if (segment) conds.push(eq(customers.segment, segment));
+  if (segment) conds.push(eq(customers.segment, normalizeSegment(segment)));
   if (status) conds.push(eq(customers.status, status));
   if (activity === "active_12m") {
     conds.push(sql`customers.status = 'active' and (
@@ -199,6 +204,7 @@ adminCustomerRoutes.get("/", async (c) => {
         select count(*)::int
         from orders o
         where o.customer_id = customers.id
+          and o.status != 'cancelled'
       )`,
       avg_order_value_vnd: sql<number>`(
         select coalesce(avg(o.grand_total_vnd), 0)::bigint
@@ -224,8 +230,17 @@ adminCustomerRoutes.get("/", async (c) => {
     .from(customers)
     .where(where)
     .groupBy(customers.segment);
-  const segDist: Record<string, number> = {};
-  for (const r of segmentCounts) segDist[r.segment] = r.n;
+  const segDist: Record<string, number> = {
+    white: 0,
+    silver: 0,
+    golden: 0,
+    platinum: 0,
+    black: 0,
+  };
+  for (const r of segmentCounts) {
+    const norm = normalizeSegment(r.segment);
+    segDist[norm] = (segDist[norm] || 0) + r.n;
+  }
 
   // Global overview metrics for metric cards
   const [metricsRow] = await db.select({
@@ -380,7 +395,8 @@ adminCustomerRoutes.get("/:id", async (c) => {
     (o.paymentStatus === "paid" ||
       (o.paymentMethod === "cod" && (o.status === "confirmed" || o.fulfillmentStatus === "fulfilled")));
 
-  const totalOrders = customerOrders.length;
+  const validOrders = customerOrders.filter((o) => o.status !== "cancelled");
+  const totalOrders = validOrders.length;
   const paidOrders = customerOrders.filter(isPaidOrder);
   const completedOrders = paidOrders.length;
   const cancelledOrders = customerOrders.filter((o) => o.status === "cancelled").length;
@@ -439,6 +455,7 @@ adminCustomerRoutes.get("/:id", async (c) => {
     ...mapCustomer(row, { total_spent_vnd: totalSpent }),
     addresses: addresses.map(mapAddress),
     orders: mappedOrders,
+    rewards: await getCustomerRewards(db, row.id),
     analytics: {
       total_orders: totalOrders,
       completed_orders: completedOrders,
@@ -465,7 +482,7 @@ adminCustomerRoutes.patch("/:id", async (c) => {
       full_name: z.string().min(1).optional(),
       email: z.string().email().optional().nullable(),
       phone: z.string().optional().nullable(),
-      segment: z.enum(["new", "loyal", "vip"]).optional(),
+      segment: segmentEnum.optional(),
       status: statusEnum.optional(),
       internal_note: z.string().optional().nullable(),
     })
@@ -537,7 +554,7 @@ adminCustomerRoutes.post("/", async (c) => {
       full_name: z.string().min(1, "Họ và tên là bắt buộc"),
       email: z.string().email("Email không hợp lệ").optional().nullable(),
       phone: z.string().optional().nullable(),
-      segment: z.enum(["new", "loyal", "vip"]).optional().default("new"),
+      segment: segmentEnum.optional().default("white" as CustomerSegment),
       status: statusEnum.optional().default("active"),
       internal_note: z.string().optional().default(""),
       address: z

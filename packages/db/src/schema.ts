@@ -46,6 +46,49 @@ export const accountSessions = pgTable("account_sessions", {
   createdAt: createdAt(),
 });
 
+export const passwordResetTokens = pgTable(
+  "password_reset_tokens",
+  {
+    id: id(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    usedAt: ts("used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("password_reset_tokens_email_created_idx").on(t.email, t.createdAt),
+    index("password_reset_tokens_account_created_idx").on(t.accountId, t.createdAt),
+  ],
+);
+
+export const emailOtpChallenges = pgTable(
+  "email_otp_challenges",
+  {
+    id: id(),
+    purpose: text("purpose").notNull(), // register|login
+    email: text("email").notNull(),
+    accountId: uuid("account_id").references(() => accounts.id, { onDelete: "cascade" }),
+    payload: jsonb("payload").$type<{
+      fullName?: string;
+      phone?: string | null;
+      passwordHash?: string;
+    } | null>(),
+    codeHash: text("code_hash").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    usedAt: ts("used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("email_otp_challenges_purpose_email_created_idx").on(t.purpose, t.email, t.createdAt),
+  ],
+);
+
 export const departments = pgTable("departments", {
   id: id(),
   name: text("name").notNull(),
@@ -447,7 +490,7 @@ export const customers = pgTable(
     fullName: text("full_name").notNull(),
     email: text("email"),
     phone: text("phone"),
-    segment: text("segment").notNull().default("new"), // new|loyal|vip — derived from total_spent_vnd
+    segment: text("segment").notNull().default("white"), // white|silver|golden|platinum|black (VIP tiers)
     status: text("status").notNull().default("active"), // active|blocked
     totalSpentVnd: bigint("total_spent_vnd", { mode: "number" })
       .notNull()
@@ -568,6 +611,18 @@ export const orders = pgTable("orders", {
   updatedAt: updatedAt(),
 });
 
+export const rewardTransactions = pgTable("reward_transactions", {
+  id: id(),
+  customerId: uuid("customer_id").notNull().references(() => customers.id),
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: "set null" }),
+  kind: text("kind", { enum: ["earned", "redeemed", "released", "reversed"] }).notNull(),
+  points: integer("points").notNull(),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("reward_transactions_order_kind_uidx").on(t.orderId, t.kind),
+  index("reward_transactions_customer_created_idx").on(t.customerId, t.createdAt),
+]);
+
 export const orderItems = pgTable("order_items", {
   id: id(),
   orderId: uuid("order_id")
@@ -607,6 +662,9 @@ export const productReviews = pgTable(
     rating: integer("rating").notNull(),
     title: text("title"),
     comment: text("comment").notNull().default(""),
+    photos: jsonb("photos").$type<string[]>().default([]),
+    variantInfo: text("variant_info"),
+    likesCount: integer("likes_count").default(0),
     status: text("status").notNull().default("published"), // published|hidden
     reply: text("reply"),
     repliedBy: uuid("replied_by").references(() => accounts.id, { onDelete: "set null" }),

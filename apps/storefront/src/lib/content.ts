@@ -2,10 +2,7 @@ import hero from "@/assets/hero.jpg";
 import setImg from "@/assets/p-set.jpg";
 import dress from "@/assets/p-dress.jpg";
 import coat from "@/assets/p-coat.jpg";
-import pants from "@/assets/p-pants.jpg";
-import skirt from "@/assets/p-skirt.jpg";
 import top from "@/assets/p-top.jpg";
-import acc from "@/assets/p-acc.jpg";
 
 export const collections = [
   {

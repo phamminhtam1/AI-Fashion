@@ -7,6 +7,7 @@ import type { Product } from "@/lib/products";
 interface CategoryCollectionCarouselProps {
   products: Product[];
   title: string;
+  showFavoriteBadge?: boolean;
   viewAllSlug?: string;
   banner?: {
     image: string;
@@ -18,6 +19,7 @@ interface CategoryCollectionCarouselProps {
 export function CategoryCollectionCarousel({
   products,
   title,
+  showFavoriteBadge = false,
   viewAllSlug,
   banner,
 }: CategoryCollectionCarouselProps) {
@@ -97,15 +99,15 @@ export function CategoryCollectionCarousel({
       {banner && (
         <div
           data-reveal-image
-          className="relative w-full overflow-hidden aspect-[4/3] min-[700px]:aspect-[25/9]"
+          className="relative w-full overflow-hidden min-[700px]:aspect-[25/9]"
         >
           {banner.link ? (
-            <Link to={banner.link as any} className="block h-full w-full">
+            <Link to={banner.link as any} className="block w-full min-[700px]:h-full">
               <img
                 src={banner.image}
                 alt={banner.alt || title}
                 loading="lazy"
-                className="h-full w-full object-cover"
+                className="block h-auto w-full min-[700px]:h-full min-[700px]:object-cover"
               />
             </Link>
           ) : (
@@ -113,7 +115,7 @@ export function CategoryCollectionCarousel({
               src={banner.image}
               alt={banner.alt || title}
               loading="lazy"
-              className="h-full w-full object-cover"
+              className="block h-auto w-full min-[700px]:h-full min-[700px]:object-cover"
             />
           )}
         </div>
@@ -121,7 +123,7 @@ export function CategoryCollectionCarousel({
 
       {/* Collection Section: Chuẩn Mishow với 6 items/row desktop, 2 items/row mobile */}
       <section className="relative w-full overflow-hidden pt-6 pb-6 md:pt-8 md:pb-8 bg-background">
-        <div className="mx-auto w-full px-4 sm:px-8 lg:px-12 xl:px-16 2xl:px-20">
+        <div className="mx-auto w-full sm:px-8 lg:px-12 xl:px-16 2xl:px-20">
           {/* Title Header - Chữ đậm dày, căn giữa chuẩn Mishow */}
           <div data-reveal className="mb-4 text-center md:mb-6">
             <h2 className="text-xl sm:text-2xl md:text-[28px] font-bold text-foreground uppercase tracking-tight">
@@ -137,7 +139,7 @@ export function CategoryCollectionCarousel({
               onClick={() => scroll("left")}
               disabled={!canScrollLeft}
               aria-label="Xem sản phẩm trước"
-              className={`absolute left-1 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_16px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 md:flex sm:left-2 md:left-3 h-11 w-11 sm:h-12 sm:w-12 lg:h-[50px] lg:w-[50px] ${
+              className={`absolute left-1 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_16px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 tablet-touch:hidden! md:flex sm:left-2 md:left-3 h-11 w-11 sm:h-12 sm:w-12 lg:h-[50px] lg:w-[50px] ${
                 canScrollLeft ? "opacity-0 group-hover/coll:opacity-100" : "opacity-0 pointer-events-none"
               }`}
             >
@@ -152,15 +154,15 @@ export function CategoryCollectionCarousel({
               onMouseMove={handleMouseMove}
               onMouseUp={handleMouseUpOrLeave}
               onMouseLeave={handleMouseUpOrLeave}
-              className="flex w-full gap-3 sm:gap-4 lg:gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none"
+              className="flex w-full gap-2 sm:gap-4 lg:gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none"
               style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
             >
               {products.map((p) => (
                 <div
                   key={p.id}
-                  className="w-[calc((100%-0.75rem)/2)] sm:w-[calc((100%-2*1rem)/3)] md:w-[calc((100%-3*1rem)/4)] lg:w-[calc((100%-5*1rem)/6)] shrink-0 snap-start"
+                  className="tablet-touch:w-[clamp(15rem,29vw,22rem)]! w-[59vw] max-sm:first:ml-5 max-sm:first:scroll-ml-5 sm:w-[calc((100%-2*1rem)/3)] md:w-[calc((100%-3*1rem)/4)] lg:w-[calc((100%-5*1rem)/6)] shrink-0 snap-start"
                 >
-                  <ProductCard product={p} />
+                  <ProductCard homeMobile product={p} showFavoriteBadge={showFavoriteBadge} />
                 </div>
               ))}
             </div>
@@ -171,7 +173,7 @@ export function CategoryCollectionCarousel({
               onClick={() => scroll("right")}
               disabled={!canScrollRight}
               aria-label="Xem sản phẩm tiếp theo"
-              className={`absolute right-1 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_16px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 md:flex sm:right-2 md:right-3 h-11 w-11 sm:h-12 sm:w-12 lg:h-[50px] lg:w-[50px] ${
+              className={`absolute right-1 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_16px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 tablet-touch:hidden! md:flex sm:right-2 md:right-3 h-11 w-11 sm:h-12 sm:w-12 lg:h-[50px] lg:w-[50px] ${
                 canScrollRight ? "opacity-0 group-hover/coll:opacity-100" : "opacity-0 pointer-events-none"
               }`}
             >

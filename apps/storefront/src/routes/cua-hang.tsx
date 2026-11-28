@@ -10,7 +10,6 @@ export const Route = createFileRoute("/cua-hang")({
 });
 
 function Stores() {
-  const cmsPage = Route.useLoaderData();
   const cities = ["Tất cả", ...new Set(stores.map((s) => s.city))];
   const [city, setCity] = useState("Tất cả");
   const list = city === "Tất cả" ? stores : stores.filter((s) => s.city === city);

@@ -12,9 +12,9 @@ const iconByKind = {
 } as const;
 
 const toneByKind = {
-  new_order: "bg-[#EAF0F6] text-[#243B53]",
-  payment_success: "bg-emerald-50 text-emerald-700",
-  low_stock: "bg-amber-50 text-amber-700",
+  new_order: "bg-black/[0.06] text-[#1d1d1f]",
+  payment_success: "bg-emerald-500/12 text-emerald-700",
+  low_stock: "bg-amber-500/12 text-amber-700",
 } as const;
 
 function timeAgo(value: string) {
@@ -104,7 +104,7 @@ export function AdminNotificationsBell({ permissions, accountId }: { permissions
     if (item.order_number) {
       navigate({ to: `/donhang/${item.order_number}` });
     } else if (item.kind === "low_stock") {
-      navigate({ to: "/khohang" });
+      navigate({ to: "/khohang" as unknown as "/" });
     }
   }
 
@@ -119,7 +119,7 @@ export function AdminNotificationsBell({ permissions, accountId }: { permissions
         <button
           type="button"
           aria-label={unread.length ? `Thông báo, ${unread.length} chưa đọc` : "Thông báo"}
-          className="relative flex size-9 items-center justify-center rounded-xs border border-slate-200/80 bg-white text-slate-600 shadow-2xs transition-colors hover:bg-slate-50 hover:text-slate-900"
+          className="relative flex size-9 items-center justify-center rounded-full border border-black/[0.07] bg-white/65 text-[#3a3a3c] shadow-2xs backdrop-blur-md transition-colors hover:bg-white/95 hover:text-[#1d1d1f]"
         >
           <Bell className="size-4" />
           {unread.length > 0 && (
@@ -129,28 +129,28 @@ export function AdminNotificationsBell({ permissions, accountId }: { permissions
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={10} className="w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-sm border-slate-200 p-0 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+      <DropdownMenuContent align="end" sideOffset={10} className="w-[min(380px,calc(100vw-2rem))] overflow-hidden rounded-2xl p-0">
+        <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3">
           <div>
-            <p className="text-sm font-semibold text-slate-900">Thông báo</p>
-            <p className="mt-0.5 text-[11px] text-slate-500">{unread.length ? `${unread.length} mục chưa đọc` : "Đã cập nhật gần đây"}</p>
+            <p className="text-sm font-semibold text-[#1d1d1f]">Thông báo</p>
+            <p className="mt-0.5 text-[11px] text-[#6e6e73]">{unread.length ? `${unread.length} mục chưa đọc` : "Đã cập nhật gần đây"}</p>
           </div>
           <button
             type="button"
             disabled={!unread.length}
             onClick={markAllRead}
-            className="inline-flex items-center gap-1.5 rounded-xs px-2 py-1.5 text-[11px] font-medium text-[#243B53] transition-colors hover:bg-[#EAF0F6] disabled:pointer-events-none disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium text-[#1d1d1f] transition-colors hover:bg-black/[0.06] disabled:pointer-events-none disabled:opacity-40"
           >
             <CheckCheck className="size-3.5" /> Đánh dấu đã đọc
           </button>
         </div>
         <div className="max-h-[min(420px,65vh)] overflow-y-auto p-1.5">
           {loading && !items.length ? (
-            <div className="flex items-center justify-center gap-2 px-4 py-10 text-xs text-slate-500"><LoaderCircle className="size-4 animate-spin" />Đang tải thông báo…</div>
+            <div className="flex items-center justify-center gap-2 px-4 py-10 text-xs text-[#6e6e73]"><LoaderCircle className="size-4 animate-spin" />Đang tải thông báo…</div>
           ) : loadError && !items.length ? (
             <div className="px-4 py-8 text-center">
-              <p className="text-xs text-slate-600">Không tải được thông báo.</p>
-              <button type="button" onClick={() => void refresh()} className="mt-2 text-xs font-medium text-[#243B53] hover:underline">Thử lại</button>
+              <p className="text-xs text-[#6e6e73]">Không tải được thông báo.</p>
+              <button type="button" onClick={() => void refresh()} className="mt-2 text-xs font-medium text-[#1d1d1f] hover:underline">Thử lại</button>
             </div>
           ) : items.length ? items.map((item) => {
             const Icon = iconByKind[item.kind];
@@ -159,30 +159,30 @@ export function AdminNotificationsBell({ permissions, accountId }: { permissions
               <DropdownMenuItem
                 key={item.id}
                 onSelect={(event) => { event.preventDefault(); openNotification(item); }}
-                className="flex cursor-pointer items-start gap-3 rounded-xs px-2.5 py-3 focus:bg-slate-50"
+                className="flex cursor-pointer items-start gap-3 rounded-xl px-2.5 py-3 focus:bg-black/[0.05]"
               >
                 <span className={cn("mt-0.5 grid size-8 shrink-0 place-items-center rounded-full", toneByKind[item.kind])}>
                   <Icon className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-semibold text-slate-800">{item.title}</span>
-                    {isUnread && <span className="size-1.5 shrink-0 rounded-full bg-[#1B2E42]" />}
+                    <span className="truncate text-xs font-semibold text-[#1d1d1f]">{item.title}</span>
+                    {isUnread && <span className="size-1.5 shrink-0 rounded-full bg-[#1d1d1f]" />}
                   </span>
-                  <span className="mt-1 block text-xs leading-5 text-slate-600">{item.message}</span>
-                  <span className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-400"><Clock3 className="size-3" />{timeAgo(item.created_at)}</span>
+                  <span className="mt-1 block text-xs leading-5 text-[#6e6e73]">{item.message}</span>
+                  <span className="mt-1.5 flex items-center gap-1 text-[10px] text-[#8e8e93]"><Clock3 className="size-3" />{timeAgo(item.created_at)}</span>
                 </span>
               </DropdownMenuItem>
             );
           }) : (
             <div className="flex flex-col items-center px-5 py-9 text-center">
-              <span className="grid size-10 place-items-center rounded-full bg-slate-100 text-slate-400"><AlertTriangle className="size-4" /></span>
-              <p className="mt-3 text-xs font-medium text-slate-700">Chưa có thông báo mới</p>
-              <p className="mt-1 text-[11px] text-slate-500">Đơn hàng mới và cảnh báo tồn kho sẽ xuất hiện ở đây.</p>
+              <span className="grid size-10 place-items-center rounded-full bg-black/[0.05] text-[#6e6e73]"><AlertTriangle className="size-4" /></span>
+              <p className="mt-3 text-xs font-medium text-[#1d1d1f]">Chưa có thông báo mới</p>
+              <p className="mt-1 text-[11px] text-[#6e6e73]">Đơn hàng mới và cảnh báo tồn kho sẽ xuất hiện ở đây.</p>
             </div>
           )}
         </div>
-        <div className="border-t border-slate-100 px-4 py-2 text-[10px] text-slate-400">Tự động cập nhật mỗi phút</div>
+        <div className="border-t border-black/[0.06] px-4 py-2 text-[10px] text-[#8e8e93]">Tự động cập nhật mỗi phút</div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

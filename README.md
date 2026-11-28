@@ -1,6 +1,7 @@
 # ÉLANE — Phase 1 monorepo
 
 Storefront + Admin + API + Postgres theo `docs/superpowers/specs/2026-09-24-elane-phase1-design.md`.
+Tài liệu chi tiết: `docs/ELANE_BACKEND_SPEC.md` và `docs/README_DEPLOYMENT.md`.
 
 ## Cấu trúc
 
@@ -51,6 +52,8 @@ npm run dev:admin        # :8081
 ### Kiểm tra
 
 ```bash
+npm run test:api
+npm run typecheck:db && npm run typecheck:api
 npm run acceptance
 ```
 

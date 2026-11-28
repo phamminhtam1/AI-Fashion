@@ -169,7 +169,7 @@ export function HomeTrustFeatures({ freeShippingThreshold }: HomeTrustFeaturesPr
   };
 
   return (
-    <section className="w-full bg-background pt-10 pb-12 sm:pt-6 sm:pb-6 md:pt-6 md:pb-12">
+    <section className="w-full bg-background py-5 sm:pt-6 sm:pb-6 md:pt-6 md:pb-12">
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-8">
         {/* Carousel on mobile, Grid on desktop (chuẩn 1:1 Mishow) */}
         <div

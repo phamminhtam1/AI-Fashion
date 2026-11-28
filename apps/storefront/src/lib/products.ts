@@ -54,6 +54,7 @@ export type Product = {
   bestSeller?: boolean | undefined;
   rating: number;
   reviews: number;
+  soldCount?: number;
   material: string;
   description: string;
   specifications?: Array<{ label: string; value: string }>;
@@ -139,25 +140,12 @@ export function mapApiProduct(p: ApiProduct): Product {
     bestSeller: p.best_seller,
     rating: 4.8,
     reviews: 24,
+    ...(p.sold_count !== undefined ? { soldCount: p.sold_count } : {}),
     material: p.material ?? "",
     description: p.description,
     specifications: p.specifications ?? parseProductSpecifications(p.description),
     occasion: p.occasion ?? "",
   };
-}
-
-async function fetchAllPublishedProducts() {
-  const items: ApiProduct[] = [];
-  let page = 1;
-  let total = Infinity;
-  while (items.length < total) {
-    const res = await fetchProducts({ limit: "50", page: String(page) });
-    items.push(...res.items);
-    total = res.total;
-    if (!res.items.length) break;
-    page += 1;
-  }
-  return items;
 }
 
 export function rootCategoriesList() {
@@ -543,11 +531,11 @@ export function categoryBreadcrumb(slug: string): Array<{ slug: string; name: st
 
 export async function loadProduct(slug: string) {
   await ensureCatalog();
-  const hit = getProduct(slug);
-  if (hit) return hit;
   try {
     const p = mapApiProduct(await fetchProduct(slug));
-    cache.push(p);
+    const index = cache.findIndex((item) => item.id === p.id);
+    if (index < 0) cache.push(p);
+    else cache[index] = p;
     return p;
   } catch {
     return undefined;

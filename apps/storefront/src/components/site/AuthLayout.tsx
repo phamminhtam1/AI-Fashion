@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import heroImage from "@/assets/hero.jpg";
 
 type AuthLayoutProps = {
-  mode: "login" | "register";
+  mode: "login" | "register" | "forgot";
   title: string;
   description: string;
   children: ReactNode;
@@ -11,7 +11,9 @@ type AuthLayoutProps = {
 export function AuthLayout({ mode, title, description, children }: AuthLayoutProps) {
   const brandNote = mode === "register"
     ? "Thành viên mới nhận ưu đãi 10% cho đơn đầu tiên."
-    : "Thiết kế dành cho những khoảnh khắc của riêng bạn.";
+    : mode === "forgot"
+      ? "Khôi phục quyền truy cập an toàn cho tài khoản ÉLANE của bạn."
+      : "Thiết kế dành cho những khoảnh khắc của riêng bạn.";
 
   return (
     <section className="mx-auto max-w-[1320px] px-4 py-7 sm:px-6 sm:py-9 lg:px-8 lg:py-12">

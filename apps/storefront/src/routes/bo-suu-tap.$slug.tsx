@@ -36,7 +36,6 @@ export const Route = createFileRoute("/bo-suu-tap/$slug")({
 function CollectionDetail() {
   const { collection, related } = Route.useLoaderData();
   const trackedViewRef = useRef<string | null>(null);
-  const banner = collection.hero_image_url || collection.cover_image_url;
   const productGalleryImages = Array.from(
     new Set(
       (collection.items ?? []).flatMap((product) => [

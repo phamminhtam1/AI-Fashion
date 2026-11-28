@@ -5,56 +5,37 @@ import { AnimatedValue } from "@/components/ui/AnimatedValue";
 import {
   Archive,
   ArrowLeft,
-  ArrowUpDown,
-  Bold,
   Boxes,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Code,
   Copy,
   DollarSign,
   Download,
-  ExternalLink,
   Eye,
-  FileSpreadsheet,
-  Folder,
-  Globe,
   Heart,
   Image as ImageIcon,
   Instagram,
-  Italic,
   LayoutGrid,
-  Link2,
   List,
-  ListOrdered,
-  Maximize2,
   MoreHorizontal,
   Package,
   PackagePlus,
-  PenLine,
   Pencil,
   Percent,
-  Play,
   Plus,
   RefreshCw,
   Search,
   ShoppingBag,
-  ShoppingCart,
   SlidersHorizontal,
-  Sparkles,
   Star,
   Store,
   Tag,
   Trash2,
   TrendingUp,
   TrendingDown,
-  Underline,
   Upload,
   UploadCloud,
-  User,
-  Users,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -79,7 +60,6 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue,
 } from "@/components/ui/select";
 import {
   DropdownMenu,
@@ -89,1025 +69,54 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { adminApi, API_URL, type AdminProduct, type Overview, type ProductMeta } from "@/lib/api";
-import { buildCategoryTree, getCategoryPath, type ProductCategoryNode as CategoryNode } from "@/components/CategoryTreePicker";
+import { adminApi, type AdminProduct, type Overview, type ProductMeta } from "@/lib/api";
+import { buildCategoryTree, getCategoryPath } from "@/components/CategoryTreePicker";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
+import { CategoryTreeSelect } from "@/components/products/CategoryTreeSelect";
+import { VariantPriceInput } from "@/components/products/VariantPriceInput";
+import {
+  COLORWAY_PALETTE,
+  COLORWAY_PRESETS,
+  DEFAULT_ACTIVITIES,
+  DEFAULT_CHANNELS,
+  DEFAULT_COLORWAYS,
+  DEFAULT_IMAGES,
+  DEFAULT_KEY_FEATURES,
+  DEFAULT_VARIANTS,
+} from "@/components/products/constants";
+import {
+  emptyDetailData,
+  emptyForm,
+  type ChannelItem,
+  type ColorwayItem,
+  type FormState,
+  type ProductCategoryNode,
+  type ProductDetailData,
+  type ProductFilterCategory,
+  type ProductSpecification,
+  type ProductVariantItem,
+  type RecentActivityItem,
+  type StatusCounts,
+  type StockFilter,
+} from "@/components/products/types";
+import {
+  formatDateTime,
+  getNextColorName,
+  getSharedProductImages,
+  parseSpecsFromHtml,
+  productImageUrl,
+  slugify,
+} from "@/components/products/utils";
 
-type StockFilter = "" | "in" | "out" | "low";
-type StatusCounts = { all: number; published: number; draft: number; archived: number };
-type ProductFilterCategory = Pick<
-  ProductMeta["categories"][number],
-  "id" | "name" | "slug" | "parent_id" | "linked_child_ids"
-> & {
-  depth?: number;
-  child_count?: number;
-  is_leaf?: boolean;
+export { parseSpecsFromHtml };
+export type {
+  ChannelItem,
+  ColorwayItem,
+  ProductDetailData,
+  ProductSpecification,
+  ProductVariantItem,
+  RecentActivityItem,
 };
-type ProductCategoryNode = CategoryNode<ProductFilterCategory>;
-
-function CategoryTreeSelect({
-  value,
-  onChange,
-  categories,
-  placeholder = "Chọn danh mục",
-  className,
-}: {
-  value: string;
-  onChange: (id: string, path: string) => void;
-  categories: ProductFilterCategory[];
-  placeholder?: string;
-  className?: string;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => {
-    return new Set(categories.filter((c) => !c.is_leaf || (c.child_count ?? 0) > 0).map((c) => c.id));
-  });
-
-  useEffect(() => {
-    if (categories.length > 0) {
-      setExpandedIds(new Set(categories.filter((c) => !c.is_leaf || (c.child_count ?? 0) > 0).map((c) => c.id)));
-    }
-  }, [categories]);
-
-  const tree = useMemo(() => buildCategoryTree(categories), [categories]);
-
-  const selectedCategory = useMemo(() => {
-    return categories.find((c) => c.id === value || c.slug === value);
-  }, [value, categories]);
-
-  const selectedPath = useMemo(() => {
-    return getCategoryPath(value, categories);
-  }, [value, categories]);
-
-  const searchResults = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return null;
-    return categories.filter((c) => {
-      const path = getCategoryPath(c.id, categories).toLowerCase();
-      return path.includes(q) || c.name.toLowerCase().includes(q);
-    });
-  }, [search, categories]);
-
-  const toggleExpand = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const expandAll = () => {
-    setExpandedIds(new Set(categories.map((c) => c.id)));
-  };
-
-  const collapseAll = () => {
-    setExpandedIds(new Set());
-  };
-
-  const handleSelect = (category: ProductFilterCategory) => {
-    if (!category.is_leaf && (category.child_count ?? 0) > 0) {
-      setExpandedIds((prev) => {
-        const next = new Set(prev);
-        next.add(category.id);
-        return next;
-      });
-      return;
-    }
-    const path = getCategoryPath(category.id, categories);
-    onChange(category.id, path);
-    setOpen(false);
-    setSearch("");
-  };
-
-  const renderTreeNodes = (nodes: ProductCategoryNode[], depth = 0): ReactNode => {
-    return (
-      <ul className={cn("space-y-0.5", depth > 0 && "ml-3.5 border-l border-slate-200/90 pl-2 mt-0.5")}>
-        {nodes.map(({ category, children }) => {
-          const hasChildren = children.length > 0 || (!category.is_leaf && (category.child_count ?? 0) > 0);
-          const isExpanded = expandedIds.has(category.id);
-          const isSelected = value === category.id || value === category.slug;
-
-          return (
-            <li key={category.id}>
-              {hasChildren ? (
-                <div
-                  onClick={(e) => toggleExpand(category.id, e)}
-                  className="group flex items-center justify-between gap-1.5 rounded-xs px-2 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-100 cursor-pointer select-none transition-colors"
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <button
-                      type="button"
-                      aria-label={isExpanded ? "Thu gọn" : "Mở rộng"}
-                      className="flex size-4 shrink-0 items-center justify-center rounded-xs text-slate-400 group-hover:text-slate-600 transition-colors"
-                    >
-                      <ChevronRight
-                        className={cn("size-3.5 transition-transform duration-150", isExpanded && "rotate-90 text-slate-700")}
-                      />
-                    </button>
-                    <Folder className="size-3.5 shrink-0 text-amber-600" />
-                    <span className="truncate tracking-wide">{category.name}</span>
-                  </div>
-                  <span className="text-[11px] font-normal text-slate-400 shrink-0">
-                    {children.length} mục con
-                  </span>
-                </div>
-              ) : (
-                <div
-                  onClick={() => handleSelect(category)}
-                  className={cn(
-                    "flex items-center justify-between gap-2 rounded-xs px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer select-none",
-                    isSelected
-                      ? "bg-[#243B53] text-white shadow-2xs"
-                      : "text-slate-700 hover:bg-slate-100 hover:text-slate-900",
-                  )}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Tag className={cn("size-3 shrink-0", isSelected ? "text-white" : "text-slate-400")} />
-                    <span className="truncate">{category.name}</span>
-                  </div>
-                  {isSelected && <Check className="size-3.5 shrink-0 text-white" />}
-                </div>
-              )}
-
-              {hasChildren && isExpanded && children.length > 0 && (
-                renderTreeNodes(children, depth + 1)
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    );
-  };
-
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          className={cn(
-            "flex h-9 w-full items-center justify-between rounded-xs border border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-900 outline-none transition-colors hover:border-slate-300 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53] cursor-pointer text-left",
-            className,
-          )}
-        >
-          <span className="flex items-center gap-2 min-w-0 truncate">
-            {selectedCategory ? (
-              <>
-                <Tag className="size-3.5 shrink-0 text-slate-500" />
-                <span className="truncate">{selectedPath || selectedCategory.name}</span>
-              </>
-            ) : (
-              <span className="font-normal text-slate-400">{placeholder}</span>
-            )}
-          </span>
-          <ChevronDown className="size-3.5 text-slate-400 shrink-0 ml-1.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-[320px] sm:w-[360px] p-2.5 rounded-xs border border-slate-200 bg-white shadow-xl z-50"
-      >
-        <div className="relative mb-2">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm kiếm danh mục..."
-            className="h-8 rounded-xs pl-8 pr-7 text-xs font-semibold border-slate-200 focus:border-[#243B53]"
-            autoFocus
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
-
-        {!search && (
-          <div className="flex items-center justify-between px-1 pb-1.5 mb-1.5 border-b border-slate-100 text-[11px] text-slate-500 font-medium">
-            <span>Cây phân cấp danh mục</span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={expandAll}
-                className="hover:text-slate-900 transition-colors cursor-pointer"
-              >
-                Mở rộng
-              </button>
-              <span>•</span>
-              <button
-                type="button"
-                onClick={collapseAll}
-                className="hover:text-slate-900 transition-colors cursor-pointer"
-              >
-                Thu gọn
-              </button>
-            </div>
-          </div>
-        )}
-
-        {searchResults ? (
-          <div className="max-h-64 overflow-y-auto pr-1 space-y-0.5">
-            {searchResults.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-500">
-                Không tìm thấy danh mục phù hợp
-              </div>
-            ) : (
-              searchResults.map((cat) => {
-                const path = getCategoryPath(cat.id, categories);
-                const isSelected = value === cat.id || value === cat.slug;
-                const isLeaf = cat.is_leaf ?? true;
-                return (
-                  <div
-                    key={cat.id}
-                    onClick={() => isLeaf && handleSelect(cat)}
-                    className={cn(
-                      "flex items-center justify-between gap-2 rounded-xs px-2 py-1.5 text-xs transition-colors select-none",
-                      !isLeaf ? "opacity-60 cursor-not-allowed bg-slate-50 text-slate-500" : "cursor-pointer",
-                      isLeaf && isSelected && "bg-[#243B53] text-white font-semibold",
-                      isLeaf && !isSelected && "hover:bg-slate-100 text-slate-700",
-                    )}
-                  >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {isLeaf ? (
-                        <Tag className={cn("size-3 shrink-0", isSelected ? "text-white" : "text-slate-400")} />
-                      ) : (
-                        <Folder className="size-3.5 shrink-0 text-amber-600" />
-                      )}
-                      <span className="truncate">
-                        {path}
-                        {!isLeaf && " (Mục cha)"}
-                      </span>
-                    </div>
-                    {isLeaf && isSelected && <Check className="size-3.5 shrink-0 text-white" />}
-                  </div>
-                );
-              })
-            )}
-          </div>
-        ) : (
-          <div className="max-h-72 overflow-y-auto pr-1">
-            {tree.length > 0 ? (
-              renderTreeNodes(tree)
-            ) : (
-              <div className="py-6 text-center text-xs text-slate-500">
-                Chưa có danh mục nào
-              </div>
-            )}
-          </div>
-        )}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function productImageUrl(path?: string | null) {
-  if (!path) return null;
-  if (path.startsWith("http")) return path;
-  return `${API_URL}${path.startsWith("/") ? path : `/${path}`}`;
-}
-
-function getSharedProductImages(product: AdminProduct | null): string[] {
-  if (!product) return [];
-
-  const media = product.media ?? [];
-  const assignedImages = new Set([
-    ...media.filter((item) => item.colorway_id).map((item) => productImageUrl(item.url)),
-    ...(product.colorways ?? []).flatMap((colorway) =>
-      [colorway.thumbnail, ...(colorway.images ?? [])].map(productImageUrl),
-    ),
-  ]);
-  const gallery = media.length
-    ? media.filter((item) => !item.colorway_id).map((item) => item.url)
-    : (product.images ?? []);
-
-  return [...new Set(gallery.map(productImageUrl))].filter(
-    (url): url is string => Boolean(url) && !assignedImages.has(url),
-  );
-}
-
-function VariantPriceInput({
-  value,
-  label,
-  onChange,
-}: {
-  value: number;
-  label: string;
-  onChange: (price: number) => void;
-}) {
-  const [focused, setFocused] = useState(false);
-
-  return (
-    <div className="relative">
-      <Input
-        type="text"
-        inputMode="numeric"
-        value={focused ? (value === 0 ? "" : String(value)) : value.toLocaleString("vi-VN")}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onChange={(event) => {
-          const amount = event.currentTarget.value.trim().replace(/\s*(?:₫|đ|vn[đd])$/iu, "");
-          if (!/^(?:\d*|\d{1,3}(?:[. \u00a0\u202f]\d{3})+)$/.test(amount)) return;
-
-          const price = Number(amount.replace(/[. \u00a0\u202f]/g, ""));
-          if (Number.isSafeInteger(price)) onChange(price);
-        }}
-        aria-label={label}
-        className="rounded-md pr-7 text-right tabular-nums shadow-none"
-        placeholder="0"
-      />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-sm text-muted-foreground"
-      >
-        ₫
-      </span>
-    </div>
-  );
-}
-
-function formatDateTime(value?: string | null) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "—";
-  const dateStr = d.toLocaleDateString("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  });
-  const timeStr = d.toLocaleTimeString("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${dateStr}, ${timeStr}`;
-}
-
-type FormState = {
-  name: string;
-  slug: string;
-  description: string;
-  material: string;
-  primary_category_id: string;
-  collection_id: string;
-  occasion_id: string;
-  size_chart_id: string;
-  status: "draft" | "published" | "archived";
-  price_vnd: string;
-  compare_at_price_vnd: string;
-  cost_vnd: string;
-  sku: string;
-  brand: string;
-};
-
-const emptyForm: FormState = {
-  name: "",
-  slug: "",
-  description: "",
-  material: "",
-  primary_category_id: "",
-  collection_id: "",
-  occasion_id: "",
-  size_chart_id: "",
-  status: "draft",
-  price_vnd: "",
-  compare_at_price_vnd: "",
-  cost_vnd: "",
-  sku: "",
-  brand: "ÉLANE",
-};
-
-type DraftColorway = {
-  key: string;
-  files: { file: File; preview: string }[];
-  size_ids: string[];
-};
-
-function slugify(str: string) {
-  return str
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
-export type ProductSpecification = {
-  label: string;
-  value: string;
-};
-
-export function parseSpecsFromHtml(html?: string | null): ProductSpecification[] {
-  if (!html) return [];
-  const specs: ProductSpecification[] = [];
-  const trRegex = /<tr[^>]*>[\s\S]*?<td[^>]*>([\s\S]*?)<\/td>[\s\S]*?<td[^>]*>([\s\S]*?)<\/td>[\s\S]*?<\/tr>/gi;
-  let match;
-  while ((match = trRegex.exec(html)) !== null) {
-    const rawLabel = match[1].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
-    const rawValue = match[2].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
-    if (rawLabel && rawValue) {
-      specs.push({ label: rawLabel, value: rawValue });
-    }
-  }
-  return specs;
-}
-
-export type ColorwayItem = {
-  id: string;
-  name: string;
-  colorHex: string;
-  images: string[];
-};
-
-export type ProductVariantItem = {
-  id: string;
-  color: string;
-  colorHex: string;
-  size: string;
-  sku: string;
-  stock: number;
-  price: number;
-  status: "in_stock" | "low_stock" | "out_of_stock";
-  swatch?: string;
-  colorwayId?: string;
-};
-
-export type ChannelItem = {
-  name: string;
-  status: "published" | "draft" | "scheduled";
-  scheduledDate?: string;
-};
-
-export type RecentActivityItem = {
-  id: string;
-  title: string;
-  actor: string;
-  time: string;
-  type: "published" | "updated" | "variant" | "images" | "synced";
-};
-
-export type ProductDetailData = {
-  subtitle: string;
-  keyFeatures: string[];
-  brand: string;
-  season: string;
-  material: string;
-  tags: string[];
-  images: string[];
-  colorways: ColorwayItem[];
-  selectedColorwayId?: string;
-  variants: ProductVariantItem[];
-  channels: ChannelItem[];
-  pageTitle: string;
-  urlSlug: string;
-  metaDescription: string;
-  sku: string;
-  categoryPath: string;
-};
-
-const emptyDetailData: ProductDetailData = {
-  subtitle: "",
-  keyFeatures: [],
-  brand: "ÉLANE",
-  season: "Thu / Đông 2024",
-  material: "",
-  tags: [],
-  images: [],
-  colorways: [],
-  selectedColorwayId: undefined,
-  variants: [],
-  channels: [
-    { name: "Online Store", status: "draft" },
-    { name: "Instagram Shop", status: "draft" },
-    { name: "Marketplace", status: "draft" },
-  ],
-  pageTitle: "",
-  urlSlug: "",
-  metaDescription: "",
-  sku: "",
-  categoryPath: "",
-};
-
-const COLORWAY_PRESETS = [
-  { name: "Nâu vàng", hex: "#c19a6b", sku: "CAM" },
-  { name: "Đen", hex: "#111111", sku: "BLK" },
-  { name: "Xanh đậm", hex: "#1b2a4a", sku: "NVY" },
-  { name: "Be", hex: "#e8d8c8", sku: "BGE" },
-  { name: "Xám than", hex: "#4b5563", sku: "GRY" },
-  { name: "Đỏ rượu", hex: "#800020", sku: "BUR" },
-  { name: "Xanh ô liu", hex: "#556b2f", sku: "OLV" },
-  { name: "Trắng ngà", hex: "#f5f5f0", sku: "WHT" },
-];
-
-const SAMPLE_IMAGE_SETS: Record<string, string[]> = {
-  Camel: [
-    "https://images.unsplash.com/photo-1539533018447-63fcce2678e3?w=800&auto=format&fit=crop&q=80",
-    "https://images.unsplash.com/photo-1544441893-675973e31985?w=800&auto=format&fit=crop&q=80",
-    "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&auto=format&fit=crop&q=80",
-  ],
-  Black: [
-    "https://images.unsplash.com/photo-1548624313-039e222d730b?w=800&auto=format&fit=crop&q=80",
-    "https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=800&auto=format&fit=crop&q=80",
-  ],
-  Navy: [
-    "https://images.unsplash.com/photo-1544441893-675973e31985?w=800&auto=format&fit=crop&q=80",
-    "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=80",
-  ],
-  Beige: [
-    "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&auto=format&fit=crop&q=80",
-    "https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=800&auto=format&fit=crop&q=80",
-  ],
-  Default: [
-    "https://images.unsplash.com/photo-1539533018447-63fcce2678e3?w=800&auto=format&fit=crop&q=80",
-    "https://images.unsplash.com/photo-1548624313-039e222d730b?w=800&auto=format&fit=crop&q=80",
-  ],
-};
-
-const COLORWAY_PALETTE = [
-  "#243B53", // Navy / Chàm
-  "#D97706", // Hổ phách / Cam
-  "#059669", // Xanh ngọc / Lục
-  "#DC2626", // Đỏ đun
-  "#7C3AED", // Tím violet
-  "#0891B2", // Xanh cyan
-  "#475569", // Xám than
-  "#DB2777", // Hồng sen
-];
-
-function getNextColorName(colorways: ColorwayItem[]): string {
-  let maxNum = 0;
-  for (const cw of colorways) {
-    const match = cw.name.match(/Màu\s+(\d+)/i);
-    if (match) {
-      const n = parseInt(match[1], 10);
-      if (n > maxNum) maxNum = n;
-    }
-  }
-  return `Màu ${maxNum + 1}`;
-}
-
-const DEFAULT_COLORWAYS: ColorwayItem[] = [
-  {
-    id: "cw-1",
-    name: "Màu 1",
-    colorHex: "#243B53",
-    images: [
-      "https://images.unsplash.com/photo-1539533018447-63fcce2678e3?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1544441893-675973e31985?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&auto=format&fit=crop&q=80",
-    ],
-  },
-  {
-    id: "cw-2",
-    name: "Màu 2",
-    colorHex: "#D97706",
-    images: [
-      "https://images.unsplash.com/photo-1548624313-039e222d730b?w=800&auto=format&fit=crop&q=80",
-      "https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=800&auto=format&fit=crop&q=80",
-    ],
-  },
-];
-
-const DEFAULT_KEY_FEATURES = [
-  "Vải len pha cao cấp",
-  "Phom dáng vừa vặn",
-  "Lót toàn bộ, mang lại cảm giác thoải mái",
-  "Dáng dài vừa",
-];
-
-const DEFAULT_IMAGES = [
-  "https://images.unsplash.com/photo-1539533018447-63fcce2678e3?w=800&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1544441893-675973e31985?w=800&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=800&auto=format&fit=crop&q=80",
-];
-
-const DEFAULT_VARIANTS: ProductVariantItem[] = [
-  {
-    id: "var-1",
-    color: "Màu 1",
-    colorHex: "#243B53",
-    size: "S",
-    sku: "EL-COAT-M1-S",
-    stock: 42,
-    price: 349,
-    status: "in_stock",
-    swatch: DEFAULT_COLORWAYS[0].images[0],
-    colorwayId: "cw-1",
-  },
-  {
-    id: "var-2",
-    color: "Màu 1",
-    colorHex: "#243B53",
-    size: "M",
-    sku: "EL-COAT-M1-M",
-    stock: 38,
-    price: 349,
-    status: "in_stock",
-    swatch: DEFAULT_COLORWAYS[0].images[0],
-    colorwayId: "cw-1",
-  },
-  {
-    id: "var-3",
-    color: "Màu 2",
-    colorHex: "#D97706",
-    size: "S",
-    sku: "EL-COAT-M2-S",
-    stock: 28,
-    price: 349,
-    status: "in_stock",
-    swatch: DEFAULT_COLORWAYS[1].images[0],
-    colorwayId: "cw-2",
-  },
-  {
-    id: "var-4",
-    color: "Màu 2",
-    colorHex: "#D97706",
-    size: "M",
-    sku: "EL-COAT-M2-M",
-    stock: 22,
-    price: 349,
-    status: "low_stock",
-    swatch: DEFAULT_COLORWAYS[1].images[0],
-    colorwayId: "cw-2",
-  },
-];
-
-const DEFAULT_CHANNELS: ChannelItem[] = [
-  { name: "Online Store", status: "published" },
-  { name: "Instagram Shop", status: "draft" },
-  { name: "Marketplace", status: "scheduled", scheduledDate: "15/01/2025" },
-];
-
-const DEFAULT_ACTIVITIES: RecentActivityItem[] = [
-  {
-    id: "act-1",
-    title: "Đã đăng trên cửa hàng trực tuyến",
-    actor: "Rayan Anderson",
-    time: "2 giờ trước",
-    type: "published",
-  },
-  {
-    id: "act-2",
-    title: "Đã cập nhật mô tả",
-    actor: "Sarah Chen",
-    time: "5 giờ trước",
-    type: "updated",
-  },
-  {
-    id: "act-3",
-    title: "Đã thêm biến thể (Đen / M)",
-    actor: "Sarah Chen",
-    time: "1 ngày trước",
-    type: "variant",
-  },
-  {
-    id: "act-4",
-    title: "Đã cập nhật hình ảnh sản phẩm",
-    actor: "Rayan Anderson",
-    time: "2 ngày trước",
-    type: "images",
-  },
-  {
-    id: "act-5",
-    title: "Đã đồng bộ tồn kho",
-    actor: "Hệ thống",
-    time: "3 ngày trước",
-    type: "synced",
-  },
-];
-
-// Reference demonstration items matching the design mockup when backend catalog is empty
-const DEMO_PRODUCTS: AdminProduct[] = [
-  {
-    id: "demo-1",
-    name: "Áo khoác len cổ điển",
-    slug: "the-classic-wool-coat",
-    description: "Áo khoác len pha với phom dáng cổ điển",
-    material: "Áo khoác len pha với phom dáng cổ điển",
-    status: "published",
-    price_vnd: 349,
-    sale_compare_vnd: null,
-    cost_vnd: 120,
-    is_new: true,
-    best_seller: true,
-    occasion: "Công sở",
-    category: { slug: "outerwear", name: "Áo khoác" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1539533018447-63fcce2678e3?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-1",
-        sku: "EL-COAT-001",
-        price_vnd: 349,
-        available: 48,
-        on_hand: 48,
-        reserved: 0,
-        color: { code: "CAMEL", name: "Nâu vàng", hex: "#c19a6b" },
-        size: { code: "M", label: "M" },
-      },
-    ],
-    stock_total: 48,
-  },
-  {
-    id: "demo-2",
-    name: "Đầm lụa dáng lửng",
-    slug: "silk-midi-dress",
-    description: "Đầm lụa thanh lịch với thiết kế hở lưng",
-    material: "Đầm lụa thanh lịch với thiết kế hở lưng",
-    status: "published",
-    price_vnd: 289,
-    sale_compare_vnd: null,
-    cost_vnd: 95,
-    is_new: false,
-    best_seller: true,
-    occasion: "Dự tiệc",
-    category: { slug: "dresses", name: "Váy / Đầm" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-2",
-        sku: "EL-DRESS-002",
-        price_vnd: 289,
-        available: 12,
-        on_hand: 12,
-        reserved: 0,
-        color: { code: "BLACK", name: "Noir", hex: "#111111" },
-        size: { code: "S", label: "S" },
-      },
-    ],
-    stock_total: 12,
-  },
-  {
-    id: "demo-3",
-    name: "Áo len dệt gân",
-    slug: "ribbed-knit-sweater",
-    description: "Áo len cashmere mềm mại",
-    material: "Áo len cashmere mềm mại",
-    status: "published",
-    price_vnd: 149,
-    sale_compare_vnd: null,
-    cost_vnd: 45,
-    is_new: false,
-    best_seller: false,
-    occasion: "Dạo phố",
-    category: { slug: "knitwear", name: "Đồ len" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1576566588028-4147f3842f27?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-3",
-        sku: "EL-KNIT-003",
-        price_vnd: 149,
-        available: 76,
-        on_hand: 76,
-        reserved: 0,
-        color: { code: "CREAM", name: "Kem", hex: "#fdfbf7" },
-        size: { code: "M", label: "M" },
-      },
-    ],
-    stock_total: 76,
-  },
-  {
-    id: "demo-4",
-    name: "Túi xách da dáng lớn",
-    slug: "leather-tote-bag",
-    description: "Túi xách da Ý thủ công",
-    material: "Túi xách da Ý thủ công",
-    status: "published",
-    price_vnd: 320,
-    sale_compare_vnd: null,
-    cost_vnd: 110,
-    is_new: true,
-    best_seller: true,
-    occasion: "Công sở",
-    category: { slug: "bags", name: "Túi xách" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1548036328-c9fa89d128fa?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-4",
-        sku: "EL-BAG-004",
-        price_vnd: 320,
-        available: 34,
-        on_hand: 34,
-        reserved: 0,
-        color: { code: "BLACK", name: "Đen", hex: "#000000" },
-        size: { code: "ONE_SIZE", label: "Một cỡ" },
-      },
-    ],
-    stock_total: 34,
-  },
-  {
-    id: "demo-5",
-    name: "Giày thể thao trắng tối giản",
-    slug: "minimal-white-sneakers",
-    description: "Giày thể thao da cao cấp",
-    material: "Giày thể thao da cao cấp",
-    status: "published",
-    price_vnd: 180,
-    sale_compare_vnd: null,
-    cost_vnd: 60,
-    is_new: false,
-    best_seller: false,
-    occasion: "Thường ngày",
-    category: { slug: "footwear", name: "Giày dép" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1560769629-975ec94e6a86?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-5",
-        sku: "EL-SHOE-005",
-        price_vnd: 180,
-        available: 8,
-        on_hand: 8,
-        reserved: 0,
-        color: { code: "WHITE", name: "Trắng", hex: "#ffffff" },
-        size: { code: "38", label: "38" },
-      },
-    ],
-    stock_total: 8,
-  },
-  {
-    id: "demo-6",
-    name: "Kính mát đặc trưng",
-    slug: "signature-sunglasses",
-    description: "Chống tia UV, gọng acetate",
-    material: "Chống tia UV, gọng acetate",
-    status: "published",
-    price_vnd: 129,
-    sale_compare_vnd: null,
-    cost_vnd: 40,
-    is_new: false,
-    best_seller: false,
-    occasion: "Phụ kiện",
-    category: { slug: "accessories", name: "Phụ kiện" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-6",
-        sku: "EL-ACC-006",
-        price_vnd: 129,
-        available: 52,
-        on_hand: 52,
-        reserved: 0,
-        color: { code: "TORTOISE", name: "Đồi mồi", hex: "#3e2723" },
-        size: { code: "ONE_SIZE", label: "Một cỡ" },
-      },
-    ],
-    stock_total: 52,
-  },
-  {
-    id: "demo-7",
-    name: "Quần ống rộng thanh lịch",
-    slug: "tailored-wide-leg-pants",
-    description: "Quần cạp cao với phom dáng thanh lịch",
-    material: "Quần cạp cao với phom dáng thanh lịch",
-    status: "published",
-    price_vnd: 199,
-    sale_compare_vnd: null,
-    cost_vnd: 70,
-    is_new: false,
-    best_seller: false,
-    occasion: "Công sở",
-    category: { slug: "bottoms", name: "Quần / Chân váy" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-7",
-        sku: "EL-PANT-007",
-        price_vnd: 199,
-        available: 0,
-        on_hand: 0,
-        reserved: 0,
-        color: { code: "BEIGE", name: "Be", hex: "#d7ccc8" },
-        size: { code: "M", label: "M" },
-      },
-    ],
-    stock_total: 0,
-  },
-  {
-    id: "demo-8",
-    name: "Áo khoác công sở thanh lịch",
-    slug: "the-power-blazer",
-    description: "Áo khoác công sở đứng phom từ len cao cấp",
-    material: "Áo khoác công sở đứng phom từ len cao cấp",
-    status: "published",
-    price_vnd: 299,
-    sale_compare_vnd: null,
-    cost_vnd: 100,
-    is_new: true,
-    best_seller: true,
-    occasion: "Công sở",
-    category: { slug: "outerwear", name: "Áo khoác" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1548624313-039e222d730b?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-8",
-        sku: "EL-BLAZ-008",
-        price_vnd: 299,
-        available: 28,
-        on_hand: 28,
-        reserved: 0,
-        color: { code: "BLACK", name: "Đen", hex: "#000000" },
-        size: { code: "L", label: "L" },
-      },
-    ],
-    stock_total: 28,
-  },
-  {
-    id: "demo-9",
-    name: "Khuyên tai tròn mạ vàng",
-    slug: "gold-hoop-earrings",
-    description: "Khuyên tai tròn mạ vàng 18K",
-    material: "Khuyên tai tròn mạ vàng 18K",
-    status: "published",
-    price_vnd: 89,
-    sale_compare_vnd: null,
-    cost_vnd: 25,
-    is_new: false,
-    best_seller: false,
-    occasion: "Phụ kiện",
-    category: { slug: "accessories", name: "Phụ kiện" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1630019852942-f89202989a59?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-9",
-        sku: "EL-ACC-009",
-        price_vnd: 89,
-        available: 95,
-        on_hand: 95,
-        reserved: 0,
-        color: { code: "GOLD", name: "Vàng", hex: "#ffd700" },
-        size: { code: "ONE_SIZE", label: "Một cỡ" },
-      },
-    ],
-    stock_total: 95,
-  },
-  {
-    id: "demo-10",
-    name: "Đầm hai dây satin",
-    slug: "satin-slip-dress",
-    description: "Đầm satin mềm rủ với dây vai mảnh",
-    material: "Đầm satin mềm rủ với dây vai mảnh",
-    status: "published",
-    price_vnd: 259,
-    sale_compare_vnd: null,
-    cost_vnd: 85,
-    is_new: false,
-    best_seller: false,
-    occasion: "Dự tiệc",
-    category: { slug: "dresses", name: "Váy / Đầm" },
-    size_chart: null,
-    images: [
-      "https://images.unsplash.com/photo-1568252542512-9fe8fe9c87bb?w=300&auto=format&fit=crop&q=80",
-    ],
-    variants: [
-      {
-        id: "v-10",
-        sku: "EL-DRESS-010",
-        price_vnd: 259,
-        available: 15,
-        on_hand: 15,
-        reserved: 0,
-        color: { code: "BLACK", name: "Đen", hex: "#000000" },
-        size: { code: "S", label: "S" },
-      },
-    ],
-    stock_total: 15,
-  },
-];
 
 export function ProductsManager({
   permissions = [],
@@ -1174,13 +183,7 @@ export function ProductsManager({
   editingRef.current = editing;
   const viewRef = useRef(view);
   viewRef.current = view;
-  const [uploading, setUploading] = useState(false);
-  const [draftColorways, setDraftColorways] = useState<DraftColorway[]>([
-    { key: "d0", files: [], size_ids: [] },
-  ]);
-  const [activeDraftKey, setActiveDraftKey] = useState("d0");
   const [activeColorwayId, setActiveColorwayId] = useState<string | null>(null);
-  const [colorwaySizes, setColorwaySizes] = useState<Record<string, string[]>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [stockDetail, setStockDetail] = useState<AdminProduct | null>(null);
@@ -1207,7 +210,6 @@ export function ProductsManager({
     categoryPath: "Áo khoác > Áo khoác dài",
   });
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
-  const [mediaFit, setMediaFit] = useState<"contain" | "cover">("contain");
   const [salesTimeframe, setSalesTimeframe] = useState("30 ngày qua");
   const [editProductModalOpen, setEditProductModalOpen] = useState(false);
   const [editOverviewModalOpen, setEditOverviewModalOpen] = useState(false);
@@ -1234,27 +236,6 @@ export function ProductsManager({
     skuPrefix: "",
     pricePerSize: 0,
   });
-
-  const handleOpenAddVariant = () => {
-    const defaultPrefix = form.slug
-      ? `EL-${form.slug.slice(0, 4).toUpperCase()}`
-      : detailData.sku
-        ? detailData.sku
-        : "EL-PROD";
-    // Đồng bộ: kế thừa ảnh đã có trên trang nếu bộ màu chưa có ảnh
-    const initialImages =
-      detailData.images && detailData.images.length > 0 ? [...detailData.images] : [];
-    setNewColorwayForm({
-      name: "",
-      colorHex: "#111111",
-      images: initialImages,
-      newImageUrl: "",
-      selectedSizes: [],
-      skuPrefix: defaultPrefix,
-      pricePerSize: Number(form.price_vnd) || 0,
-    });
-    setAddVariantModalOpen(true);
-  };
 
   const metaRef = useRef<ProductMeta | null>(null);
 
@@ -1506,7 +487,7 @@ export function ProductsManager({
                       return next;
                     });
                   }}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-xs text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53]/40"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-xs text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/40"
                 >
                   <ChevronRight
                     className={cn(
@@ -1533,7 +514,7 @@ export function ProductsManager({
                   setCategoryPickerOpen(false);
                 }}
                 className={cn(
-                  "min-w-0 h-8 flex-1 truncate rounded-xs px-2 text-left text-sm transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53]/40",
+                  "min-w-0 h-8 flex-1 truncate rounded-xs px-2 text-left text-sm transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/40",
                   isSelected ? "bg-slate-100 font-medium text-slate-900" : "text-slate-700",
                 )}
               >
@@ -1644,8 +625,6 @@ export function ProductsManager({
     pendingFilesRef.current.clear();
     setEditing(null);
     setActiveColorwayId(null);
-    setColorwaySizes({});
-    setDraftColorways([{ key: "d0", files: [], size_ids: [] }]);
     const initialLeaf = filterCategories.find((c) => c.is_leaf) || filterCategories[0];
     const initialCatId = initialLeaf?.id ?? "";
     const initialPath = getCategoryPath(initialCatId, filterCategories);
@@ -1694,7 +673,6 @@ export function ProductsManager({
     pendingFilesRef.current.clear();
     setEditing(p);
     setActiveColorwayId(null);
-    setColorwaySizes({});
     const collName = p.collection_name
       ? `${p.collection_name}${p.collection?.category ? ` — ${p.collection.category}` : ""}`
       : "Không theo bộ sưu tập";
@@ -2246,6 +1224,7 @@ export function ProductsManager({
       description: form.description,
       material: form.material,
       status: "draft",
+      view_count: 0,
       price_vnd: price,
       sale_compare_vnd: form.compare_at_price_vnd ? Number(form.compare_at_price_vnd) : null,
       cost_vnd: form.cost_vnd ? Number(form.cost_vnd) : null,
@@ -2669,7 +1648,7 @@ export function ProductsManager({
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-xs border px-2.5 py-1 text-sm transition-colors cursor-pointer",
                     newColorwayForm.name === preset.name
-                      ? "border-[#243B53] bg-[#EAF0F6] text-[#243B53] font-semibold shadow-none"
+                      ? "border-[#1d1d1f] bg-[#f2f2f5] text-[#1d1d1f] font-semibold shadow-none"
                       : "border-slate-200 bg-white text-slate-700 font-semibold hover:bg-slate-100",
                   )}
                 >
@@ -2737,7 +1716,7 @@ export function ProductsManager({
                   key={idx}
                   className={cn(
                     "group relative aspect-3/4 rounded-xs overflow-hidden border bg-slate-100",
-                    idx === 0 ? "border-[#243B53] ring-2 ring-[#243B53]/30" : "border-slate-200",
+                    idx === 0 ? "border-[#1d1d1f] ring-2 ring-[#1d1d1f]/30" : "border-slate-200",
                   )}
                 >
                   <img
@@ -2781,7 +1760,7 @@ export function ProductsManager({
               ))}
 
               {/* Upload image button */}
-              <label className="flex aspect-3/4 flex-col items-center justify-center rounded-xs border border-dashed border-slate-300 bg-white p-2 text-center text-xs font-medium text-slate-500 hover:border-[#243B53] hover:bg-[#EAF0F6]/30 hover:text-[#243B53] transition-colors cursor-pointer">
+              <label className="flex aspect-3/4 flex-col items-center justify-center rounded-xs border border-dashed border-slate-300 bg-white p-2 text-center text-xs font-medium text-slate-500 hover:border-[#1d1d1f] hover:bg-[#f2f2f5]/30 hover:text-[#1d1d1f] transition-colors cursor-pointer">
                 <input
                   type="file"
                   multiple
@@ -2799,7 +1778,7 @@ export function ProductsManager({
                     }
                   }}
                 />
-                <Upload className="size-4 mb-1 text-slate-400 group-hover:text-[#243B53]" />
+                <Upload className="size-4 mb-1 text-slate-400 group-hover:text-[#1d1d1f]" />
                 <span className="leading-tight">Tải ảnh lên</span>
               </label>
             </div>
@@ -2870,7 +1849,7 @@ export function ProductsManager({
                     className={cn(
                       "h-8 min-w-10 rounded-xs px-2.5 text-sm font-semibold transition-colors cursor-pointer",
                       isSelected
-                        ? "bg-[#243B53] text-white shadow-xs"
+                        ? "bg-[#1d1d1f] text-white shadow-xs"
                         : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100",
                     )}
                   >
@@ -2911,7 +1890,7 @@ export function ProductsManager({
           </Button>
           <Button
             onClick={handleAddColorwayAndVariants}
-            className="bg-[#243B53] text-white hover:bg-[#1B2E42]"
+            className="bg-[#1d1d1f] text-white hover:bg-[#323236]"
           >
             Thêm bộ màu & biến thể
           </Button>
@@ -2973,15 +1952,18 @@ export function ProductsManager({
               </div>
               <div>
                 {currentStock === 0 ? (
-                  <span className="inline-flex items-center rounded-full bg-rose-50 px-2.5 py-0.5 text-sm font-semibold text-rose-700 border border-rose-200">
+                  <span className="liquid-badge liquid-badge-red">
+                    <span className="liquid-badge-dot" />
                     Hết hàng
                   </span>
-                ) : currentStock < 25 ? (
-                  <span className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-sm font-semibold text-amber-700 border border-amber-200">
+                ) : currentStock < 5 ? (
+                  <span className="liquid-badge liquid-badge-amber">
+                    <span className="liquid-badge-dot" />
                     Sắp hết
                   </span>
                 ) : (
-                  <span className="inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold text-emerald-700 border border-emerald-200">
+                  <span className="liquid-badge liquid-badge-green">
+                    <span className="liquid-badge-dot" />
                     Còn hàng
                   </span>
                 )}
@@ -3018,7 +2000,7 @@ export function ProductsManager({
                     className={cn(
                       "rounded-xs px-2.5 py-1 text-sm font-semibold transition cursor-pointer border",
                       Number(stockInQty) === num
-                        ? "bg-[#243B53] text-white border-[#243B53]"
+                        ? "bg-[#1d1d1f] text-white border-[#1d1d1f]"
                         : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50",
                     )}
                   >
@@ -3047,7 +2029,7 @@ export function ProductsManager({
               <div className="flex items-center gap-1.5">
                 <span className="text-slate-500 font-semibold line-through">{currentStock}</span>
                 <span className="text-slate-400 font-semibold">→</span>
-                <span className="text-lg font-semibold text-[#243B53] tabular-nums">
+                <span className="text-lg font-semibold text-[#1d1d1f] tabular-nums">
                   {afterStock}
                 </span>
                 <span className="text-slate-700 font-semibold">sản phẩm</span>
@@ -3066,7 +2048,7 @@ export function ProductsManager({
             <Button
               onClick={handleConfirmStockIn}
               disabled={addQty <= 0}
-              className="bg-[#243B53] text-white hover:bg-[#1B2E42] flex items-center gap-1.5 text-sm font-semibold cursor-pointer"
+              className="bg-[#1d1d1f] text-white hover:bg-[#323236] flex items-center gap-1.5 text-sm font-semibold cursor-pointer"
             >
               <PackagePlus className="size-4" />
               Xác nhận nhập kho
@@ -3097,11 +2079,6 @@ export function ProductsManager({
   if (view === "detail") {
     const totalStockUnits = detailData.variants.reduce((acc, v) => acc + (Number(v.stock) || 0), 0);
     const categoryDisplay = detailData.categoryPath || "Áo khoác > Áo khoác dài";
-
-    const copyUrlSlug = () => {
-      navigator.clipboard?.writeText(`https://${detailData.urlSlug}`);
-      toast.success("Đã sao chép liên kết sản phẩm!");
-    };
 
     return (
       <div className="products-manager-view products-manager-detail space-y-5 font-sans pb-12">
@@ -3154,7 +2131,7 @@ export function ProductsManager({
                 <DropdownMenuTrigger asChild>
                   <Button
                     disabled={saving}
-                    className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#1B2E42] transition-colors"
+                    className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#323236] transition-colors"
                   >
                     {saving ? "Đang cập nhật…" : "Cập nhật"}
                     <ChevronDown className="size-3.5 opacity-80" />
@@ -3227,7 +2204,7 @@ export function ProductsManager({
                         onClick={() => openEdit(editing)}
                         className="h-7.5 px-2.5 rounded-xs border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 gap-1 shadow-2xs"
                       >
-                        <Plus className="size-3.5 text-[#243B53]" />
+                        <Plus className="size-3.5 text-[#1d1d1f]" />
                         <span>Chỉnh sửa màu</span>
                       </Button>
                     )}
@@ -3284,7 +2261,7 @@ export function ProductsManager({
                             className={cn(
                               "relative aspect-3/4 w-full shrink-0 overflow-hidden rounded-xs border bg-slate-100 transition-colors focus:outline-hidden",
                               isActive
-                                ? "border-[#243B53] ring-2 ring-[#243B53]/30 shadow-xs"
+                                ? "border-[#1d1d1f] ring-2 ring-[#1d1d1f]/30 shadow-xs"
                                 : "border-slate-200/80 opacity-75 hover:opacity-100 hover:border-slate-300",
                             )}
                           >
@@ -3471,7 +2448,7 @@ export function ProductsManager({
             </div>
 
             {/* Card 3: Variants & inventory */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-slate-950 admin-section-title">
                   Biến thể và tồn kho ({detailData.variants.length})
@@ -3483,7 +2460,7 @@ export function ProductsManager({
                     onClick={() => openEdit(editing)}
                     className="h-7.5 rounded-xs border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 gap-1.5 shadow-2xs"
                   >
-                    <Plus className="size-3.5 text-[#243B53]" />
+                    <Plus className="size-3.5 text-[#1d1d1f]" />
                     Chỉnh sửa biến thể
                   </Button>
                 )}
@@ -3503,7 +2480,7 @@ export function ProductsManager({
                               selectedVariantIds.size === detailData.variants.length
                             }
                             onChange={toggleAllVariants}
-                            className="size-3.5 rounded-xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                            className="size-3.5 rounded-xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                           />
                         </th>
                         <th className="px-3 py-2.5 font-semibold text-slate-700">Màu sắc</th>
@@ -3532,7 +2509,7 @@ export function ProductsManager({
                                 size="sm"
                                 variant="outline"
                                 onClick={() => openEdit(editing)}
-                                className="mt-3 text-sm font-semibold gap-1 border-slate-200 text-[#243B53] hover:bg-[#EAF0F6]"
+                                className="mt-3 text-sm font-semibold gap-1 border-slate-200 text-[#1d1d1f] hover:bg-[#f2f2f5]"
                               >
                                 <Plus className="size-3.5" />
                                 <span>Chỉnh sửa biến thể</span>
@@ -3557,7 +2534,7 @@ export function ProductsManager({
                                   type="checkbox"
                                   checked={isChecked}
                                   onChange={() => toggleVariant(v.id)}
-                                  className="size-3.5 rounded-xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                                  className="size-3.5 rounded-xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                                 />
                               </td>
                               {/* Color Swatch + Name */}
@@ -3600,19 +2577,19 @@ export function ProductsManager({
                               </td>
                               {/* Status */}
                               <td className="px-3 py-2.5">
-                                {Number(v.stock) <= 0 || v.status === "out_of_stock" ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-rose-200/80 bg-rose-50 px-2 py-0.5 text-sm font-semibold text-rose-700">
-                                    <span className="size-1.5 rounded-full bg-rose-500" />
+                                {Number(v.stock) <= 0 ? (
+                                  <span className="liquid-badge liquid-badge-red">
+                                    <span className="liquid-badge-dot" />
                                     Hết hàng
                                   </span>
-                                ) : Number(v.stock) < 25 || v.status === "low_stock" ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-sm font-semibold text-amber-700">
-                                    <span className="size-1.5 rounded-full bg-amber-500" />
+                                ) : Number(v.stock) < 5 ? (
+                                  <span className="liquid-badge liquid-badge-amber">
+                                    <span className="liquid-badge-dot" />
                                     Sắp hết hàng
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-sm font-semibold text-emerald-700">
-                                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                                  <span className="liquid-badge liquid-badge-green">
+                                    <span className="liquid-badge-dot" />
                                     Còn hàng
                                   </span>
                                 )}
@@ -3637,7 +2614,7 @@ export function ProductsManager({
                                         onClick={() => handleOpenStockIn(v)}
                                         className="cursor-pointer text-sm text-slate-800 flex items-center gap-1.5 font-semibold"
                                       >
-                                        <PackagePlus className="size-3.5 text-[#243B53]" />
+                                        <PackagePlus className="size-3.5 text-[#1d1d1f]" />
                                         <span>Nhập kho</span>
                                       </DropdownMenuItem>
                                     )}
@@ -3667,7 +2644,7 @@ export function ProductsManager({
           {/* Right Column (4 cols, sticky trượt theo khi lướt) */}
           <div className="space-y-4 lg:col-span-4 lg:sticky lg:top-20 self-start">
             {/* Card 5: Product summary */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-slate-950 admin-section-title">Tóm tắt sản phẩm</h2>
                 {canWrite && (
@@ -3740,7 +2717,7 @@ export function ProductsManager({
             </div>
 
             {/* Card 6: Sales performance */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-slate-950 admin-section-title">Hiệu quả bán hàng</h2>
                 <DropdownMenu>
@@ -3771,7 +2748,7 @@ export function ProductsManager({
                 {/* Orders */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#EAF0F6] text-[#243B53]">
+                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#f2f2f5] text-[#1d1d1f]">
                       <ShoppingBag className="size-4" />
                     </div>
                     <span className="text-sm font-semibold text-slate-800">Đơn hàng</span>
@@ -3786,7 +2763,7 @@ export function ProductsManager({
                 {/* Revenue */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#EAF0F6] text-[#243B53]">
+                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#f2f2f5] text-[#1d1d1f]">
                       <DollarSign className="size-4" />
                     </div>
                     <span className="text-sm font-semibold text-slate-800">Doanh thu</span>
@@ -3803,7 +2780,7 @@ export function ProductsManager({
                 {/* Conversion rate */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#EAF0F6] text-[#243B53]">
+                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#f2f2f5] text-[#1d1d1f]">
                       <Percent className="size-4" />
                     </div>
                     <span className="text-sm font-semibold text-slate-800">Tỷ lệ chuyển đổi</span>
@@ -3822,7 +2799,7 @@ export function ProductsManager({
                 {/* Product views */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#EAF0F6] text-[#243B53]">
+                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#f2f2f5] text-[#1d1d1f]">
                       <Eye className="size-4" />
                     </div>
                     <span className="text-sm font-semibold text-slate-800">Lượt xem sản phẩm</span>
@@ -3837,7 +2814,7 @@ export function ProductsManager({
                 {/* Wishlist saves */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#EAF0F6] text-[#243B53]">
+                    <div className="flex size-8 items-center justify-center rounded-xs bg-[#f2f2f5] text-[#1d1d1f]">
                       <Heart className="size-4" />
                     </div>
                     <span className="text-sm font-semibold text-slate-800">
@@ -3854,7 +2831,7 @@ export function ProductsManager({
             </div>
 
             {/* Card 7: Channels & status */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-slate-950 admin-section-title">Kênh bán và trạng thái</h2>
                 <Button
@@ -3878,8 +2855,8 @@ export function ProductsManager({
                       Cửa hàng trực tuyến
                     </span>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold text-emerald-700">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                  <span className="liquid-badge liquid-badge-green">
+                    <span className="liquid-badge-dot" />
                     Đang bán
                   </span>
                 </div>
@@ -3892,8 +2869,8 @@ export function ProductsManager({
                     </div>
                     <span className="text-sm font-semibold text-slate-900">Cửa hàng Instagram</span>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
-                    <span className="size-1.5 rounded-full bg-slate-400" />
+                  <span className="liquid-badge liquid-badge-amber">
+                    <span className="liquid-badge-dot" />
                     Bản nháp
                   </span>
                 </div>
@@ -3911,8 +2888,8 @@ export function ProductsManager({
                       <p className="text-sm font-semibold text-slate-500">15/01/2025</p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/80 bg-amber-50 px-2.5 py-0.5 text-sm font-semibold text-amber-700">
-                    <span className="size-1.5 rounded-full bg-amber-500" />
+                  <span className="liquid-badge liquid-badge-indigo">
+                    <span className="liquid-badge-dot" />
                     Đã lên lịch
                   </span>
                 </div>
@@ -3934,25 +2911,10 @@ export function ProductsManager({
     const inStockUnits = detailData.variants
       .filter((v) => v.status === "in_stock" || (Number(v.stock) || 0) >= 25)
       .reduce((acc, v) => acc + (Number(v.stock) || 0), 0);
-    const lowStockUnits = detailData.variants
-      .filter(
-        (v) =>
-          v.status === "low_stock" || ((Number(v.stock) || 0) > 0 && (Number(v.stock) || 0) < 25),
-      )
-      .reduce((acc, v) => acc + (Number(v.stock) || 0), 0);
-    const outOfStockUnits = detailData.variants
-      .filter((v) => v.status === "out_of_stock" || (Number(v.stock) || 0) === 0)
-      .reduce((acc, v) => acc + (Number(v.stock) || 0), 0);
-    const categoryDisplay = detailData.categoryPath || "Áo khoác > Áo khoác dài";
 
     const isMediaDone = (detailData.images?.length || 0) > 0;
     const isDetailsDone = Boolean(form.name?.trim() && form.price_vnd?.trim());
     const isVariantsDone = (detailData.variants?.length || 0) > 0;
-    const isSeoDone = Boolean(
-      detailData.pageTitle?.trim() ||
-      detailData.metaDescription?.trim() ||
-      form.description?.trim(),
-    );
 
     const ALL_SIZE_OPTIONS = ["XS", "S", "M", "L", "XL", "XXL", "Một cỡ"];
 
@@ -4432,7 +3394,7 @@ export function ProductsManager({
                   <Button
                     onClick={() => save(form.status as any, false)}
                     disabled={saving}
-                    className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#1B2E42] transition-colors cursor-pointer"
+                    className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-semibold text-white shadow-xs hover:bg-[#323236] transition-colors cursor-pointer"
                   >
                     {saving ? "Đang tạo…" : "Tạo sản phẩm"}
                   </Button>
@@ -4441,7 +3403,7 @@ export function ProductsManager({
                     <Button
                       onClick={() => save(form.status as any, false)}
                       disabled={saving}
-                      className="h-9 rounded-r-none bg-[#243B53] px-3.5 text-sm font-semibold text-white hover:bg-[#1B2E42] transition-colors shadow-xs"
+                      className="h-9 rounded-r-none bg-[#1d1d1f] px-3.5 text-sm font-semibold text-white hover:bg-[#323236] transition-colors shadow-xs"
                     >
                       {saving ? "Đang cập nhật…" : "Cập nhật sản phẩm"}
                     </Button>
@@ -4449,7 +3411,7 @@ export function ProductsManager({
                       <DropdownMenuTrigger asChild>
                         <Button
                           disabled={saving}
-                          className="h-9 rounded-l-none border-l border-white/20 bg-[#243B53] px-2 text-white hover:bg-[#1B2E42] transition-colors shadow-xs"
+                          className="h-9 rounded-l-none border-l border-white/20 bg-[#1d1d1f] px-2 text-white hover:bg-[#323236] transition-colors shadow-xs"
                         >
                           <ChevronDown className="size-3.5" />
                         </Button>
@@ -4517,7 +3479,7 @@ export function ProductsManager({
                         onClick={handleAddColorDirectly}
                         className="h-8 px-3 rounded-xs border-slate-200 text-sm font-semibold text-slate-800 hover:bg-slate-50 gap-1.5 shadow-2xs cursor-pointer"
                       >
-                        <Plus className="size-4 text-[#243B53]" />
+                        <Plus className="size-4 text-[#1d1d1f]" />
                         <span>Thêm màu</span>
                       </Button>
                     )}
@@ -4538,7 +3500,7 @@ export function ProductsManager({
                             className={cn(
                               "inline-flex items-center gap-1.5 rounded-full pl-3 pr-2 py-1 text-sm font-semibold transition-all border",
                               isSelected
-                                ? "bg-[#243B53] text-white border-[#243B53] shadow-xs"
+                                ? "bg-[#1d1d1f] text-white border-[#1d1d1f] shadow-xs"
                                 : "bg-slate-50 text-slate-700 border-slate-200/80 hover:bg-slate-100 hover:text-slate-950",
                             )}
                           >
@@ -4549,7 +3511,7 @@ export function ProductsManager({
                             >
                               <span
                                 className="size-2.5 rounded-full border border-white/30 shrink-0"
-                                style={{ backgroundColor: cw.colorHex || "#243B53" }}
+                                style={{ backgroundColor: cw.colorHex || "#1d1d1f" }}
                               />
                               <span>{cw.name}</span>
                               <span
@@ -4590,7 +3552,7 @@ export function ProductsManager({
                         <button
                           type="button"
                           onClick={handleAddColorDirectly}
-                          className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-[#243B53] hover:text-[#243B53] hover:bg-[#EAF0F6]/30 transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-[#1d1d1f] hover:text-[#1d1d1f] hover:bg-[#f2f2f5]/30 transition-colors cursor-pointer"
                         >
                           <Plus className="size-3" />
                           <span>Thêm màu</span>
@@ -4607,16 +3569,16 @@ export function ProductsManager({
                       <div className="flex w-20 sm:w-24 shrink-0 flex-col gap-2.5 select-none">
                         <div
                           onClick={() => mediaFileInputRef.current?.click()}
-                          className="relative aspect-square w-full rounded-xs border-2 border-dashed border-[#243B53]/50 bg-[#EAF0F6]/20 flex flex-col items-center justify-center overflow-hidden cursor-pointer shadow-2xs hover:border-[#243B53] hover:bg-[#EAF0F6]/40 transition-colors"
+                          className="relative aspect-square w-full rounded-xs border-2 border-dashed border-[#1d1d1f]/50 bg-[#f2f2f5]/20 flex flex-col items-center justify-center overflow-hidden cursor-pointer shadow-2xs hover:border-[#1d1d1f] hover:bg-[#f2f2f5]/40 transition-colors"
                           title={`Tải ảnh lên cho ${activeColorway?.name || "màu này"}`}
                         >
-                          <ImageIcon className="size-6 text-[#243B53] stroke-1" />
+                          <ImageIcon className="size-6 text-[#1d1d1f] stroke-1" />
                         </div>
 
                         <button
                           type="button"
                           onClick={() => mediaFileInputRef.current?.click()}
-                          className="flex aspect-square w-full flex-col items-center justify-center rounded-xs border border-dashed border-slate-300 bg-white text-xs font-medium text-slate-600 hover:border-[#243B53] hover:bg-[#EAF0F6]/30 hover:text-[#243B53] transition-colors cursor-pointer"
+                          className="flex aspect-square w-full flex-col items-center justify-center rounded-xs border border-dashed border-slate-300 bg-white text-xs font-medium text-slate-600 hover:border-[#1d1d1f] hover:bg-[#f2f2f5]/30 hover:text-[#1d1d1f] transition-colors cursor-pointer"
                         >
                           <Plus className="size-4 mb-0.5 text-slate-500" />
                           <span>Thêm ảnh</span>
@@ -4632,7 +3594,7 @@ export function ProductsManager({
                         }}
                         className="min-w-0 flex-1 flex flex-col items-center justify-center rounded-xs border border-dashed border-slate-200/90 bg-slate-50/40 p-6 text-center h-full min-h-[460px]"
                       >
-                        <div className="mb-2.5 flex size-12 items-center justify-center rounded-full bg-[#EAF0F6] text-[#243B53]">
+                        <div className="mb-2.5 flex size-12 items-center justify-center rounded-full bg-[#f2f2f5] text-[#1d1d1f]">
                           <UploadCloud className="size-6 stroke-[1.5]" />
                         </div>
                         <p className="text-sm font-semibold text-slate-900">
@@ -4645,7 +3607,7 @@ export function ProductsManager({
                           <Button
                             type="button"
                             onClick={() => mediaFileInputRef.current?.click()}
-                            className="h-8.5 rounded-xs bg-[#243B53] px-4 text-sm font-semibold text-white hover:bg-[#1B2E42] transition-colors shadow-xs cursor-pointer"
+                            className="h-8.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-semibold text-white hover:bg-[#323236] transition-colors shadow-xs cursor-pointer"
                           >
                             <UploadCloud className="size-4 mr-1.5" />
                             Tải ảnh lên {activeColorway?.name || ""}
@@ -4669,7 +3631,7 @@ export function ProductsManager({
                                 className={cn(
                                   "relative aspect-square w-full shrink-0 overflow-hidden rounded-xs border bg-slate-100 transition-colors focus:outline-hidden",
                                   isActive
-                                    ? "border-[#243B53] ring-2 ring-[#243B53]/30 shadow-xs"
+                                    ? "border-[#1d1d1f] ring-2 ring-[#1d1d1f]/30 shadow-xs"
                                     : "border-slate-200/80 opacity-80 hover:opacity-100 hover:border-slate-300",
                                 )}
                               >
@@ -4702,7 +3664,7 @@ export function ProductsManager({
                         <button
                           type="button"
                           onClick={() => mediaFileInputRef.current?.click()}
-                          className="flex aspect-square w-full shrink-0 flex-col items-center justify-center rounded-xs border border-dashed border-slate-300 bg-white text-xs font-medium text-slate-500 hover:border-[#243B53] hover:bg-[#EAF0F6]/30 hover:text-[#243B53] transition-colors cursor-pointer"
+                          className="flex aspect-square w-full shrink-0 flex-col items-center justify-center rounded-xs border border-dashed border-slate-300 bg-white text-xs font-medium text-slate-500 hover:border-[#1d1d1f] hover:bg-[#f2f2f5]/30 hover:text-[#1d1d1f] transition-colors cursor-pointer"
                           title={`Thêm ảnh vào ${activeColorway?.name || "màu này"}`}
                         >
                           <Plus className="size-3.5 mb-0.5 text-slate-400" />
@@ -4776,7 +3738,7 @@ export function ProductsManager({
                         setDetailData((d) => ({ ...d, pageTitle: `${name} | ÉLANE` }));
                       }}
                       placeholder="VD: Áo khoác len cổ điển"
-                      className="mt-1 h-9 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                      className="mt-1 h-9 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
                     />
                   </div>
 
@@ -4791,7 +3753,7 @@ export function ProductsManager({
                         setDetailData((d) => ({ ...d, sku: val }));
                       }}
                       placeholder="VD: EL-COAT-001"
-                      className="mt-1 h-9 rounded-xs border-slate-200 tabular-nums text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                      className="mt-1 h-9 rounded-xs border-slate-200 tabular-nums text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
                     />
                   </div>
 
@@ -4822,7 +3784,7 @@ export function ProductsManager({
                             }))
                           }
                         >
-                          <SelectTrigger className="h-9 w-full rounded-xs border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]">
+                          <SelectTrigger className="h-9 w-full rounded-xs border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]">
                             <div className="flex items-center gap-2">
                               <span
                                 className={cn(
@@ -4880,7 +3842,7 @@ export function ProductsManager({
                           value={form.price_vnd}
                           onChange={(e) => setForm((f) => ({ ...f, price_vnd: e.target.value }))}
                           placeholder="0.00"
-                          className="h-9 pl-6 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                          className="h-9 pl-6 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
                         />
                       </div>
                     </div>
@@ -4896,7 +3858,7 @@ export function ProductsManager({
                             setForm((f) => ({ ...f, compare_at_price_vnd: e.target.value }))
                           }
                           placeholder="0.00"
-                          className="h-9 pl-6 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                          className="h-9 pl-6 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
                         />
                       </div>
                     </div>
@@ -4916,7 +3878,7 @@ export function ProductsManager({
                           value={form.cost_vnd}
                           onChange={(e) => setForm((f) => ({ ...f, cost_vnd: e.target.value }))}
                           placeholder="0.00"
-                          className="h-9 pl-6 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                          className="h-9 pl-6 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
                         />
                       </div>
                     </div>
@@ -4938,7 +3900,7 @@ export function ProductsManager({
                                 : "Không theo bộ sưu tập",
                             }));
                           }}
-                          className="h-9 w-full appearance-none rounded-xs border border-slate-200 bg-white px-2.5 pr-7 text-sm font-semibold text-slate-900 outline-none focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                          className="h-9 w-full appearance-none rounded-xs border border-slate-200 bg-white px-2.5 pr-7 text-sm font-semibold text-slate-900 outline-none focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
                         >
                           <option value="">Không theo bộ sưu tập / Không theo mùa</option>
                           {collectionsList.map((col) => (
@@ -4959,7 +3921,7 @@ export function ProductsManager({
                       value={form.material}
                       onChange={(e) => setForm((f) => ({ ...f, material: e.target.value }))}
                       placeholder="VD: 70% len, 30% polyester"
-                      className="mt-1 h-9 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                      className="mt-1 h-9 rounded-xs border-slate-200 text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
                     />
                   </div>
                 </div>
@@ -5023,7 +3985,7 @@ export function ProductsManager({
                             <Button
                               size="sm"
                               onClick={handleAddTag}
-                              className="h-8 bg-[#243B53] text-sm font-semibold text-white"
+                              className="h-8 bg-[#1d1d1f] text-sm font-semibold text-white"
                             >
                               Thêm
                             </Button>
@@ -5040,7 +4002,7 @@ export function ProductsManager({
                         type="checkbox"
                         checked={channelOnline}
                         onChange={(e) => setChannelOnline(e.target.checked)}
-                        className="size-3.5 rounded-xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                        className="size-3.5 rounded-xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                       />
                       <span>Cửa hàng trực tuyến</span>
                     </label>
@@ -5050,7 +4012,7 @@ export function ProductsManager({
                         type="checkbox"
                         checked={channelInstagram}
                         onChange={(e) => setChannelInstagram(e.target.checked)}
-                        className="size-3.5 rounded-xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                        className="size-3.5 rounded-xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                       />
                       <span>Cửa hàng Instagram</span>
                     </label>
@@ -5060,7 +4022,7 @@ export function ProductsManager({
                         type="checkbox"
                         checked={channelMarketplace}
                         onChange={(e) => setChannelMarketplace(e.target.checked)}
-                        className="size-3.5 rounded-xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                        className="size-3.5 rounded-xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                       />
                       <span>Sàn thương mại điện tử</span>
                     </label>
@@ -5070,7 +4032,7 @@ export function ProductsManager({
             </div>
 
             {/* Row 2: Card 3 - Biến thể theo Màu & Size (Left 8 cols, below Media & Details) */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-slate-950 admin-section-title">
@@ -5091,7 +4053,7 @@ export function ProductsManager({
                     title="Đồng bộ giá bán từ Thông tin sản phẩm cho toàn bộ biến thể"
                     className="h-8 px-2.5 rounded-xs border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 gap-1.5 shadow-2xs cursor-pointer"
                   >
-                    <RefreshCw className="size-3.5 text-[#243B53]" />
+                    <RefreshCw className="size-3.5 text-[#1d1d1f]" />
                     <span>Đồng bộ giá từ SP</span>
                   </Button>
 
@@ -5113,7 +4075,7 @@ export function ProductsManager({
                         const qty = input ? parseInt(input.value, 10) : 50;
                         handleBulkStockApply(qty);
                       }}
-                      className="h-7 px-2 rounded-xs text-xs font-semibold text-[#243B53] hover:bg-[#EAF0F6] cursor-pointer"
+                      className="h-7 px-2 rounded-xs text-xs font-semibold text-[#1d1d1f] hover:bg-[#f2f2f5] cursor-pointer"
                     >
                       Áp dụng tồn kho
                     </Button>
@@ -5137,7 +4099,7 @@ export function ProductsManager({
                         className={cn(
                           "h-7.5 min-w-10 rounded-xs px-2.5 text-xs font-bold transition-all cursor-pointer border",
                           isSelected
-                            ? "bg-[#243B53] text-white border-[#243B53] shadow-xs"
+                            ? "bg-[#1d1d1f] text-white border-[#1d1d1f] shadow-xs"
                             : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-100",
                         )}
                       >
@@ -5151,7 +4113,7 @@ export function ProductsManager({
                   <button
                     type="button"
                     onClick={handleSelectStandardSizes}
-                    className="font-semibold text-[#243B53] hover:underline cursor-pointer"
+                    className="font-semibold text-[#1d1d1f] hover:underline cursor-pointer"
                   >
                     Chọn S, M, L
                   </button>
@@ -5197,7 +4159,7 @@ export function ProductsManager({
                                 type="button"
                                 size="sm"
                                 onClick={handleSelectStandardSizes}
-                                className="h-8 rounded-xs bg-[#243B53] px-3.5 text-xs font-semibold text-white hover:bg-[#1B2E42] transition-colors shadow-xs cursor-pointer"
+                                className="h-8 rounded-xs bg-[#1d1d1f] px-3.5 text-xs font-semibold text-white hover:bg-[#323236] transition-colors shadow-xs cursor-pointer"
                               >
                                 Chọn kích cỡ S, M, L
                               </Button>
@@ -5229,7 +4191,7 @@ export function ProductsManager({
                                     ) : (
                                       <div
                                         className="h-full w-full flex items-center justify-center text-xs font-medium text-white"
-                                        style={{ backgroundColor: v.colorHex || "#243B53" }}
+                                        style={{ backgroundColor: v.colorHex || "#1d1d1f" }}
                                       >
                                         {v.color.replace(/\D+/g, "") || "1"}
                                       </div>
@@ -5289,7 +4251,7 @@ export function ProductsManager({
                                     type="button"
                                     onClick={() => handleOpenStockIn(v)}
                                     title="Nhập kho bổ sung"
-                                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-slate-100 hover:text-[#243B53] transition-colors cursor-pointer"
+                                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-slate-100 hover:text-[#1d1d1f] transition-colors cursor-pointer"
                                   >
                                     <PackagePlus className="size-4" />
                                   </button>
@@ -5363,7 +4325,7 @@ export function ProductsManager({
           {/* Right Column (4 cols, sticky lướt theo khi cuộn) */}
           <div className="space-y-4 lg:col-span-4 lg:sticky lg:top-20 self-start">
             {/* Card 1: Inventory summary */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <h2 className="text-slate-950 admin-section-title">Tổng quan tồn kho</h2>
 
               <div className="mt-3.5 space-y-2.5 text-sm">
@@ -5409,7 +4371,7 @@ export function ProductsManager({
             </div>
 
             {/* Card 2: Sales channels */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-slate-950 admin-section-title">Kênh bán hàng</h2>
                 <Button
@@ -5472,7 +4434,7 @@ export function ProductsManager({
             </div>
 
             {/* Card 3: Publishing checklist */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs">
+            <div className="rounded-2xl glass-surface p-4 sm:p-5">
               <h2 className="text-slate-950 admin-section-title">
                 Danh sách kiểm tra trước khi đăng
               </h2>
@@ -5586,7 +4548,7 @@ export function ProductsManager({
                         }))
                       }
                     >
-                      <SelectTrigger className="h-9 w-full rounded-xs border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-900 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]">
+                      <SelectTrigger className="h-9 w-full rounded-xs border-slate-200 bg-white px-2.5 text-sm font-semibold text-slate-900 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]">
                         <div className="flex items-center gap-2">
                           <span
                             className={cn(
@@ -5699,7 +4661,7 @@ export function ProductsManager({
                   setEditProductModalOpen(false);
                   save(form.status, false);
                 }}
-                className="h-9 rounded-xs bg-[#243B53] text-sm font-semibold text-white hover:bg-[#1B2E42]"
+                className="h-9 rounded-xs bg-[#1d1d1f] text-sm font-semibold text-white hover:bg-[#323236]"
               >
                 Lưu thay đổi
               </Button>
@@ -5731,7 +4693,7 @@ export function ProductsManager({
                 </label>
                 <textarea
                   rows={4}
-                  className="mt-1 w-full rounded-xs border border-slate-200 bg-white p-2.5 text-sm font-medium text-slate-900 outline-none focus:border-[#243B53]"
+                  className="mt-1 w-full rounded-xs border border-slate-200 bg-white p-2.5 text-sm font-medium text-slate-900 outline-none focus:border-[#1d1d1f]"
                   value={detailData.keyFeatures.join("\n")}
                   onChange={(e) =>
                     setDetailData((d) => ({
@@ -5746,7 +4708,7 @@ export function ProductsManager({
                 <label className="font-semibold text-slate-700">Mùa / BST</label>
                 <div className="relative mt-1">
                   <select
-                    className="h-9 w-full appearance-none rounded-xs border border-slate-200 bg-white px-2.5 pr-7 text-sm font-semibold text-slate-900 outline-none focus:border-[#243B53]"
+                    className="h-9 w-full appearance-none rounded-xs border border-slate-200 bg-white px-2.5 pr-7 text-sm font-semibold text-slate-900 outline-none focus:border-[#1d1d1f]"
                     value={form.collection_id}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -5798,7 +4760,7 @@ export function ProductsManager({
                   setEditOverviewModalOpen(false);
                   toast.success("Đã cập nhật tổng quan sản phẩm!");
                 }}
-                className="h-9 rounded-xs bg-[#243B53] text-sm font-semibold text-white hover:bg-[#1B2E42]"
+                className="h-9 rounded-xs bg-[#1d1d1f] text-sm font-semibold text-white hover:bg-[#323236]"
               >
                 Cập nhật
               </Button>
@@ -5869,7 +4831,7 @@ export function ProductsManager({
                   setEditSummaryModalOpen(false);
                   save(form.status, false);
                 }}
-                className="h-9 rounded-xs bg-[#243B53] text-sm font-semibold text-white hover:bg-[#1B2E42]"
+                className="h-9 rounded-xs bg-[#1d1d1f] text-sm font-semibold text-white hover:bg-[#323236]"
               >
                 Lưu
               </Button>
@@ -5903,20 +4865,22 @@ export function ProductsManager({
                     </p>
                   </div>
                 </div>
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-sm font-semibold text-emerald-700">
+                <span className="liquid-badge liquid-badge-green">
+                  <span className="liquid-badge-dot" />
                   Đang bán
                 </span>
               </div>
 
               <div className="flex items-center justify-between rounded-xs border border-slate-200 p-3.5">
                 <div className="flex items-center gap-3">
-                  <Instagram className="size-4.5 text-[#243B53]" />
+                  <Instagram className="size-4.5 text-[#1d1d1f]" />
                   <div>
                     <span className="font-semibold text-slate-900">Cửa hàng Instagram</span>
                     <p className="text-sm font-medium text-slate-500">Đồng bộ danh mục Instagram</p>
                   </div>
                 </div>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-semibold text-slate-700">
+                <span className="liquid-badge liquid-badge-amber">
+                  <span className="liquid-badge-dot" />
                   Bản nháp
                 </span>
               </div>
@@ -6036,7 +5000,7 @@ export function ProductsManager({
           {canWrite && (
             <Button
               onClick={openCreate}
-              className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-none hover:bg-[#1B2E42] transition-colors cursor-pointer"
+              className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-none hover:bg-[#323236] transition-colors cursor-pointer"
             >
               <Plus className="size-3.5" />
               <span>Thêm sản phẩm</span>
@@ -6056,29 +5020,33 @@ export function ProductsManager({
             id: "all",
             label: "Tất cả sản phẩm",
             count: statusCounts.all,
-            color: "bg-[#243B53]",
-            activeStyle: "border-[#243B53] bg-[#EAF0F6]",
+            dotColor: "bg-[#1d1d1f]",
+            activeDotColor: "bg-white",
+            barColor: "bg-[#1d1d1f]",
           },
           {
             id: "published",
             label: "Đang bán",
             count: statusCounts.published,
-            color: "bg-emerald-500",
-            activeStyle: "border-emerald-500 bg-emerald-50/50",
+            dotColor: "bg-emerald-500",
+            activeDotColor: "bg-emerald-400",
+            barColor: "bg-emerald-500",
           },
           {
             id: "draft",
             label: "Bản nháp",
             count: statusCounts.draft,
-            color: "bg-amber-500",
-            activeStyle: "border-amber-500 bg-amber-50/50",
+            dotColor: "bg-amber-500",
+            activeDotColor: "bg-amber-400",
+            barColor: "bg-amber-500",
           },
           {
             id: "archived",
             label: "Đã lưu trữ",
             count: statusCounts.archived,
-            color: "bg-slate-400",
-            activeStyle: "border-slate-400 bg-slate-50",
+            dotColor: "bg-zinc-400",
+            activeDotColor: "bg-white/60",
+            barColor: "bg-zinc-400",
           },
         ].map((tab) => {
           const active = statusFilter === tab.id;
@@ -6100,31 +5068,29 @@ export function ProductsManager({
                 setPage(1);
               }}
               className={cn(
-                "product-summary-card group relative flex min-h-[112px] flex-col justify-between overflow-hidden rounded-xs border bg-white p-4 text-left hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2",
+                "product-summary-card group relative flex min-h-[112px] flex-col justify-between overflow-hidden rounded-2xl p-4 text-left",
                 active
-                  ? tab.activeStyle
-                  : "border-slate-200 hover:border-slate-300 hover:bg-slate-50/60",
+                  ? "liquid-glass-tile-active text-white"
+                  : "liquid-glass-tile text-[#1d1d1f]",
               )}
             >
-              <span
-                className={cn(
-                  "absolute inset-x-0 top-0 h-[3px]",
-                  tab.color,
-                  active ? "opacity-100" : "opacity-45 group-hover:opacity-75",
-                )}
-                aria-hidden="true"
-              />
-              <span className="flex w-full items-center justify-between gap-3 pt-0.5">
-                <span
-                  className={cn(
-                    "text-[13px]",
-                    active ? "font-semibold text-slate-900" : "font-medium text-slate-600",
-                  )}
-                >
-                  {tab.label}
+              <span className="flex w-full items-center justify-between gap-3">
+                <span className="flex items-center gap-2">
+                  <span
+                    className={cn("size-2 rounded-full", active ? tab.activeDotColor : tab.dotColor)}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={cn(
+                      "text-[13px] font-medium",
+                      active ? "text-white/85" : "text-[#6e6e73]",
+                    )}
+                  >
+                    {tab.label}
+                  </span>
                 </span>
                 {tab.id !== "all" && (
-                  <span className="text-xs font-medium tabular-nums text-slate-500">
+                  <span className={cn("text-xs font-medium tabular-nums", active ? "text-white/75" : "text-[#6e6e73]")}>
                     <AnimatedValue value={`${percentage}%`} />
                   </span>
                 )}
@@ -6134,25 +5100,25 @@ export function ProductsManager({
                 <span
                   className={cn(
                     "text-[26px] font-semibold leading-none tabular-nums tracking-tight",
-                    active ? "text-slate-950" : "text-slate-800",
+                    active ? "text-white" : "text-[#1d1d1f]",
                   )}
                 >
                   <AnimatedValue value={tab.count.toLocaleString("vi-VN")} />
                 </span>
-                <span className="text-xs font-medium text-slate-500">sản phẩm</span>
+                <span className={cn("text-xs font-medium", active ? "text-white/70" : "text-[#6e6e73]")}>sản phẩm</span>
               </span>
 
               {tab.id === "all" ? (
-                <span className="text-xs text-slate-500">Toàn bộ danh mục</span>
+                <span className={cn("text-xs", active ? "text-white/70" : "text-[#6e6e73]")}>Toàn bộ danh mục</span>
               ) : (
                 <span
-                  className="block h-1 w-full overflow-hidden rounded-full bg-slate-100"
+                  className={cn("block h-1.5 w-full overflow-hidden rounded-full", active ? "bg-white/15" : "bg-black/[0.06]")}
                   aria-hidden="true"
                 >
                   <span
                     className={cn(
                       "block h-full rounded-full transition-[width] duration-300",
-                      tab.color,
+                      tab.barColor,
                     )}
                     style={{ width: `${percentage}%` }}
                   />
@@ -6165,24 +5131,22 @@ export function ProductsManager({
 
       {salesOverview && (
         <section aria-label="Phân tích sản phẩm" className="space-y-3">
-
-
           <div className="grid gap-3 xl:grid-cols-2">
-            <article className="overflow-hidden rounded-xs border border-slate-200 bg-white">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+            <article className="glass-surface overflow-hidden rounded-2xl">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] px-5 py-3.5">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Top sản phẩm</h3>
+                  <h3 className="text-sm font-semibold text-[#1d1d1f]">Top sản phẩm</h3>
                 </div>
                 <div className="flex items-center gap-3">
                   {[{ id: "sold", label: "Lượt bán" }, { id: "favorites", label: "Yêu thích" }, { id: "revenue_vnd", label: "Doanh thu" }].map((metric) => (
-                    <button key={metric.id} type="button" aria-pressed={salesMetric === metric.id} onClick={() => setSalesMetric(metric.id as typeof salesMetric)} className={cn("relative py-1.5 text-xs font-medium after:absolute after:inset-x-0 after:-bottom-[1px] after:h-0.5", salesMetric === metric.id ? "text-slate-900 after:bg-[#243B53]" : "text-slate-500 after:bg-transparent hover:text-slate-800")}>{metric.label}</button>
+                    <button key={metric.id} type="button" aria-pressed={salesMetric === metric.id} onClick={() => setSalesMetric(metric.id as typeof salesMetric)} className={cn("relative py-1.5 text-xs font-medium after:absolute after:inset-x-0 after:-bottom-[1px] after:h-0.5", salesMetric === metric.id ? "text-[#1d1d1f] after:bg-[#1d1d1f]" : "text-[#6e6e73] after:bg-transparent hover:text-[#1d1d1f]")}>{metric.label}</button>
                   ))}
                   <select
                     aria-label="Khoảng thời gian thống kê sản phẩm"
                     disabled={salesMetric === "favorites"}
                     value={salesPeriod}
                     onChange={(event) => setSalesPeriod(event.target.value as typeof salesPeriod)}
-                    className="h-7 rounded-xs border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-700 outline-none focus:border-[#243B53] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="h-7 rounded-lg border border-black/[0.08] bg-white/80 px-2 text-[11px] font-medium text-[#1d1d1f] outline-none focus:border-[#1d1d1f] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <option value="7">7 ngày</option>
                     <option value="30">30 ngày</option>
@@ -6193,35 +5157,35 @@ export function ProductsManager({
               </div>
               {performanceLeader ? (
                 <div className="p-4">
-                  <div className="mb-2 grid grid-cols-[minmax(0,1fr)_58px_62px] gap-2 text-[10px] font-medium text-slate-400 sm:grid-cols-[minmax(0,1fr)_72px_68px]">
+                  <div className="mb-2 grid grid-cols-[minmax(0,1fr)_58px_62px] gap-2 text-[10px] font-medium text-[#6e6e73] sm:grid-cols-[minmax(0,1fr)_72px_68px]">
                     <span>Sản phẩm</span>
                     <span className="text-right">{salesMetric === "sold" ? "Đã bán" : salesMetric === "favorites" ? "Yêu thích" : "Doanh thu"}</span>
                     <span className="text-right">Xu hướng</span>
                   </div>
-                  <div className="divide-y divide-slate-100">
+                  <div className="divide-y divide-black/[0.05]">
                     {performanceProducts.map((product, index) => (
                       <button key={product.id} type="button" onClick={() => navigate({ to: `/sanpham/chitiet/${product.id}` as unknown as "/" })} className="group grid w-full grid-cols-[minmax(0,1fr)_58px_62px] items-center gap-2 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_72px_68px]" title={`Mở chi tiết: ${product.name}`}>
                         <span className="flex min-w-0 items-center gap-2.5">
-                          <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-slate-400">{index + 1}</span>
-                          <span className="size-10 shrink-0 overflow-hidden bg-slate-100">
-                            {productImageUrl(product.image_url) ? <img src={productImageUrl(product.image_url)!} alt="" className="h-full w-full object-cover" loading="lazy" /> : <span className="flex h-full items-center justify-center text-slate-400"><Package className="size-4" /></span>}
+                          <span className="w-4 shrink-0 text-right text-[11px] tabular-nums text-[#86868b]">{index + 1}</span>
+                          <span className="size-10 shrink-0 overflow-hidden rounded-lg bg-black/[0.04]">
+                            {productImageUrl(product.image_url) ? <img src={productImageUrl(product.image_url)!} alt="" className="h-full w-full object-cover" loading="lazy" /> : <span className="flex h-full items-center justify-center text-[#86868b]"><Package className="size-4" /></span>}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-xs font-medium text-slate-800 group-hover:text-[#243B53]">{product.name}</span>
-                            <span className="mt-0.5 block truncate text-[11px] text-slate-500">{product.category}{product.sku ? ` · ${product.sku}` : ""}</span>
-                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-slate-100">
-                              <span className={cn("block h-full rounded-full transition-[width] duration-500", salesMetric === "favorites" ? "bg-rose-500" : salesMetric === "sold" ? "bg-emerald-500" : "bg-[#243B53]")} style={{ width: `${Math.max(product.value > 0 ? 2 : 0, (product.value / performanceMax) * 100)}%` }} />
+                            <span className="block truncate text-xs font-medium text-[#1d1d1f] group-hover:underline">{product.name}</span>
+                            <span className="mt-0.5 block truncate text-[11px] text-[#6e6e73]">{product.category}{product.sku ? ` · ${product.sku}` : ""}</span>
+                            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-black/[0.06]">
+                              <span className={cn("block h-full rounded-full transition-[width] duration-500", salesMetric === "favorites" ? "bg-rose-500" : salesMetric === "sold" ? "bg-emerald-500" : "bg-[#1d1d1f]")} style={{ width: `${Math.max(product.value > 0 ? 2 : 0, (product.value / performanceMax) * 100)}%` }} />
                             </span>
                           </span>
                         </span>
-                        <span className="text-right text-xs font-semibold tabular-nums text-slate-800">{salesMetric === "revenue_vnd" ? `${product.value.toLocaleString("vi-VN")}₫` : product.value.toLocaleString("vi-VN")}</span>
+                        <span className="text-right text-xs font-semibold tabular-nums text-[#1d1d1f]">{salesMetric === "revenue_vnd" ? `${product.value.toLocaleString("vi-VN")}₫` : product.value.toLocaleString("vi-VN")}</span>
                         {(() => {
                           const change = salesMetric === "sold"
                             ? getPeriodChange(product.sold, product.previous_sold)
                             : salesMetric === "revenue_vnd"
                               ? getPeriodChange(product.revenue_vnd, product.previous_revenue_vnd)
                               : null;
-                          if (change == null) return <span className="text-right text-[10px] text-slate-300">—</span>;
+                          if (change == null) return <span className="text-right text-[10px] text-[#86868b]">—</span>;
                           const positive = change >= 0;
                           return <span className={cn("inline-flex justify-end items-center gap-0.5 text-[10px] font-semibold tabular-nums", positive ? "text-emerald-600" : "text-orange-500")} title="So với kỳ liền trước">
                             {positive ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}{change > 0 ? "+" : ""}{change}%
@@ -6231,76 +5195,75 @@ export function ProductsManager({
                     ))}
                   </div>
                 </div>
-              ) : <div className="flex min-h-[210px] items-center justify-center px-4 text-sm text-slate-500">{salesMetric === "favorites" ? "Chưa có sản phẩm được yêu thích." : "Chưa có đơn giao thành công trong khoảng thời gian này."}</div>}
+              ) : <div className="flex min-h-[210px] items-center justify-center px-4 text-sm text-[#6e6e73]">{salesMetric === "favorites" ? "Chưa có sản phẩm được yêu thích." : "Chưa có đơn giao thành công trong khoảng thời gian này."}</div>}
             </article>
 
-            <article className="overflow-hidden rounded-xs border border-slate-200 bg-white">
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-                <h3 className="text-sm font-semibold text-slate-900">Hiệu suất danh mục</h3>
-                <span className="text-[11px] text-slate-500">Top 5 · {salesPeriod === "all" ? "Toàn thời gian" : `${salesPeriod} ngày gần nhất`}</span>
+            <article className="glass-surface overflow-hidden rounded-2xl">
+              <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-3.5">
+                <h3 className="text-sm font-semibold text-[#1d1d1f]">Hiệu suất danh mục</h3>
+                <span className="text-[11px] text-[#6e6e73]">Top 5 · {salesPeriod === "all" ? "Toàn thời gian" : `${salesPeriod} ngày gần nhất`}</span>
               </div>
-              <div className="grid gap-2.5 border-b border-slate-100 bg-gradient-to-br from-violet-50/70 via-white to-slate-50/70 p-3 sm:grid-cols-3 sm:p-4">
+              <div className="grid gap-2.5 border-b border-black/[0.06] bg-black/[0.015] p-3 sm:grid-cols-3 sm:p-4">
                 {([
                   { label: "Sản phẩm đã bán", value: salesOverview.period_items_sold ?? 0, change: getPeriodChange(salesOverview.period_items_sold ?? 0, salesOverview.previous_period_items_sold), Icon: ShoppingBag, tone: "emerald" as const },
-                  { label: "Doanh thu giao thành công", value: salesOverview.period_revenue_vnd ?? 0, money: true, change: getPeriodChange(salesOverview.period_revenue_vnd ?? 0, salesOverview.previous_period_revenue_vnd), Icon: DollarSign, tone: "violet" as const },
+                  { label: "Doanh thu giao thành công", value: salesOverview.period_revenue_vnd ?? 0, money: true, change: getPeriodChange(salesOverview.period_revenue_vnd ?? 0, salesOverview.previous_period_revenue_vnd), Icon: DollarSign, tone: "graphite" as const },
                   { label: "Lượt yêu thích hiện tại", value: salesOverview.wishlist_total ?? 0, Icon: Heart, tone: "rose" as const },
-                ]).map(({ label, value, money, change, Icon, tone }) => {
-                  const palette = tone === "emerald" ? "bg-emerald-50 text-emerald-700 ring-emerald-100" : tone === "violet" ? "bg-violet-50 text-violet-700 ring-violet-100" : "bg-rose-50 text-rose-700 ring-rose-100";
-                  return <div key={label} className="group relative min-w-0 overflow-hidden rounded-xl border border-slate-200/80 bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.035)] transition-all hover:-translate-y-0.5 hover:border-violet-200 hover:shadow-[0_8px_20px_rgba(124,58,237,0.08)] sm:p-3.5">
+                ]).map(({ label, value, money, change, Icon }) => {
+                  return <div key={label} className="liquid-glass-tile group relative min-w-0 overflow-hidden rounded-xl p-3 sm:p-3.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-[11px] font-medium text-slate-500">{label}</span>
-                      <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset", palette)}><Icon className="size-3.5" /></span>
+                      <span className="truncate text-[11px] font-medium text-[#6e6e73]">{label}</span>
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-black/[0.05] text-[#1d1d1f]"><Icon className="size-3.5" /></span>
                     </div>
                     <div className="mt-2 flex min-w-0 items-end justify-between gap-2">
-                      <strong className="truncate text-xl font-semibold leading-none tracking-tight text-slate-900 tabular-nums">{value.toLocaleString("vi-VN")}{money ? <span className="ml-0.5 text-sm">₫</span> : null}</strong>
+                      <strong className="truncate text-xl font-semibold leading-none tracking-tight text-[#1d1d1f] tabular-nums">{value.toLocaleString("vi-VN")}{money ? <span className="ml-0.5 text-sm">₫</span> : null}</strong>
                     </div>
-                    <p className="mt-1.5 text-[10px] text-slate-400">{change != null ? "so với kỳ trước" : "tổng lượt đang lưu"}</p>
+                    <p className="mt-1.5 text-[10px] text-[#6e6e73]">{change != null ? "so với kỳ trước" : "tổng lượt đang lưu"}</p>
                   </div>;
                 })}
               </div>
-              <div className="grid divide-y divide-slate-100 lg:grid-cols-2 lg:divide-x lg:divide-y-0">
+              <div className="grid divide-y divide-black/[0.06] lg:grid-cols-2 lg:divide-x lg:divide-y-0">
                 <div className="min-w-0 px-3 py-3 sm:px-4">
                   <div className="mb-1">
-                    <h4 className="text-xs font-semibold text-slate-800">Lượt bán theo danh mục</h4>
+                    <h4 className="text-xs font-semibold text-[#1d1d1f]">Lượt bán theo danh mục</h4>
                   </div>
                   {categoryPerformance.length ? (
                     <div className="h-[190px]">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={categoryPerformance} layout="vertical" margin={{ top: 4, right: 22, left: 2, bottom: 0 }}>
-                          <CartesianGrid horizontal={false} stroke="#f0eaff" />
+                          <CartesianGrid horizontal={false} stroke="rgba(29,29,31,0.06)" />
                           <XAxis type="number" hide domain={[0, categorySalesMax * 1.16]} />
-                          <YAxis type="category" dataKey="name" width={78} axisLine={false} tickLine={false} tick={{ fill: "#475467", fontSize: 10 }} />
+                          <YAxis type="category" dataKey="name" width={78} axisLine={false} tickLine={false} tick={{ fill: "#6e6e73", fontSize: 10 }} />
                           <Tooltip content={({ active, payload }) => {
                             const item = payload?.[0]?.payload;
                             if (!active || !item) return null;
-                            return <div className="rounded-xs border border-slate-200 bg-white px-3 py-2 text-xs shadow-md"><p className="font-medium text-slate-900">{item.name}</p><p className="mt-1 text-slate-600">{Number(item.sold).toLocaleString("vi-VN")} sản phẩm đã bán</p><p className="text-slate-600">{Number(item.favorites).toLocaleString("vi-VN")} lượt yêu thích</p></div>;
+                            return <div className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs shadow-lg"><p className="font-medium text-[#1d1d1f]">{item.name}</p><p className="mt-1 text-[#6e6e73]">{Number(item.sold).toLocaleString("vi-VN")} sản phẩm đã bán</p><p className="text-[#6e6e73]">{Number(item.favorites).toLocaleString("vi-VN")} lượt yêu thích</p></div>;
                           }} />
-                          <Bar dataKey="sold" fill="#8B5CF6" radius={[0, 4, 4, 0]} maxBarSize={17}>
-                            <LabelList dataKey="sold" position="right" formatter={(value: number) => value.toLocaleString("vi-VN")} style={{ fill: "#475467", fontSize: 10 }} />
+                          <Bar dataKey="sold" fill="#1d1d1f" radius={[0, 6, 6, 0]} maxBarSize={17}>
+                            <LabelList dataKey="sold" position="right" formatter={(value: number) => value.toLocaleString("vi-VN")} style={{ fill: "#6e6e73", fontSize: 10 }} />
                           </Bar>
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
-                  ) : <div className="flex h-[190px] items-center justify-center text-xs text-slate-500">Chưa có đơn giao thành công.</div>}
+                  ) : <div className="flex h-[190px] items-center justify-center text-xs text-[#6e6e73]">Chưa có đơn giao thành công.</div>}
                 </div>
                 <div className="min-w-0 px-3 py-3 sm:px-4">
                   <div className="mb-1">
-                    <h4 className="text-xs font-semibold text-slate-800">Xu hướng lượt bán</h4>
-                    <p className="text-[10px] text-slate-500">{salesPeriod === "all" ? "Tổng hợp theo tháng" : "Theo ngày"}</p>
+                    <h4 className="text-xs font-semibold text-[#1d1d1f]">Xu hướng lượt bán</h4>
+                    <p className="text-[10px] text-[#6e6e73]">{salesPeriod === "all" ? "Tổng hợp theo tháng" : "Theo ngày"}</p>
                   </div>
                   {itemsSoldTrend.length ? (
                     <div className="h-[190px]">
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart data={itemsSoldTrend} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
-                          <CartesianGrid vertical={false} stroke="#f0eaff" />
-                          <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={20} tick={{ fill: "#667085", fontSize: 9 }} />
-                          <YAxis axisLine={false} tickLine={false} width={32} allowDecimals={false} tick={{ fill: "#667085", fontSize: 9 }} />
-                          <Tooltip formatter={(value: number) => [`${value.toLocaleString("vi-VN")} sản phẩm`, "Đã bán"]} />
-                          <Line type="monotone" dataKey="sold" stroke="#7C3AED" strokeWidth={2} dot={itemsSoldTrend.length <= 31 ? { r: 2.5, fill: "white", stroke: "#7C3AED", strokeWidth: 1.5 } : false} activeDot={{ r: 4, fill: "#7C3AED", stroke: "white", strokeWidth: 2 }} />
+                          <CartesianGrid vertical={false} stroke="rgba(29,29,31,0.06)" />
+                          <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={20} tick={{ fill: "#6e6e73", fontSize: 9 }} />
+                          <YAxis axisLine={false} tickLine={false} width={32} allowDecimals={false} tick={{ fill: "#6e6e73", fontSize: 9 }} />
+                          <Tooltip contentStyle={{ backgroundColor: "#ffffff", borderRadius: "12px", border: "1px solid rgba(29,29,31,0.08)", boxShadow: "0 12px 32px -12px rgba(15,23,42,0.16)" }} formatter={(value: number) => [`${value.toLocaleString("vi-VN")} sản phẩm`, "Đã bán"]} />
+                          <Line type="monotone" dataKey="sold" stroke="#1d1d1f" strokeWidth={2} dot={itemsSoldTrend.length <= 31 ? { r: 2.5, fill: "white", stroke: "#1d1d1f", strokeWidth: 1.5 } : false} activeDot={{ r: 4, fill: "#1d1d1f", stroke: "white", strokeWidth: 2 }} />
                         </LineChart>
                       </ResponsiveContainer>
                     </div>
-                  ) : <div className="flex h-[190px] items-center justify-center text-xs text-slate-500">Chưa có dữ liệu lượt bán.</div>}
+                  ) : <div className="flex h-[190px] items-center justify-center text-xs text-[#6e6e73]">Chưa có dữ liệu lượt bán.</div>}
                 </div>
               </div>
             </article>
@@ -6318,7 +5281,7 @@ export function ProductsManager({
               value={queryInput}
               onChange={(e) => setQueryInput(e.target.value)}
               placeholder="Tìm tên sản phẩm hoặc SKU"
-              className="h-9 rounded-xs border-slate-200 bg-white pl-9 pr-8 text-sm text-slate-800 shadow-none placeholder:text-slate-400 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+              className="h-9 rounded-xs border-slate-200 bg-white pl-9 pr-8 text-sm text-slate-800 shadow-none placeholder:text-slate-400 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
             />
             {queryInput ? (
               <button
@@ -6339,7 +5302,7 @@ export function ProductsManager({
                 size="sm"
                 className={cn(
                   "h-9 gap-1.5 rounded-xs border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50",
-                  categoryId && "border-[#243B53] text-[#243B53] bg-[#EAF0F6]",
+                  categoryId && "border-[#1d1d1f] text-[#1d1d1f] bg-[#f2f2f5]",
                 )}
               >
                 <span>{activeCategoryLabel}</span>
@@ -6394,13 +5357,13 @@ export function ProductsManager({
                 size="sm"
                 className={cn(
                   "h-9 gap-1.5 rounded-xs border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50",
-                  moreFilterCount > 0 && "border-[#243B53] text-[#243B53] bg-[#EAF0F6]",
+                  moreFilterCount > 0 && "border-[#1d1d1f] text-[#1d1d1f] bg-[#f2f2f5]",
                 )}
               >
                 <SlidersHorizontal className="size-3.5 text-slate-500" />
                 <span>Bộ lọc khác</span>
                 {moreFilterCount > 0 && (
-                  <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-[#243B53] text-xs font-semibold text-white">
+                  <span className="ml-0.5 flex size-4 items-center justify-center rounded-full bg-[#1d1d1f] text-xs font-semibold text-white">
                     {moreFilterCount}
                   </span>
                 )}
@@ -6531,7 +5494,7 @@ export function ProductsManager({
                     type="button"
                     disabled={priceRangeInvalid}
                     onClick={applyAdvancedFilters}
-                    className="h-9 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white hover:bg-[#1B2E42] disabled:opacity-50"
+                    className="h-9 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white hover:bg-[#323236] disabled:opacity-50"
                   >
                     Áp dụng bộ lọc
                   </Button>
@@ -6631,7 +5594,7 @@ export function ProductsManager({
                 variant="outline"
                 disabled={bulkBusy}
                 onClick={bulkPublish}
-                className="h-8 rounded-xs bg-white border-slate-200 text-sm text-[#243B53] hover:bg-[#EAF0F6]"
+                className="h-8 rounded-xs bg-white border-slate-200 text-sm text-[#1d1d1f] hover:bg-[#f2f2f5]"
               >
                 Đăng bán
               </Button>
@@ -6711,7 +5674,7 @@ export function ProductsManager({
                           if (el) el.indeterminate = someFilteredSelected && !allFilteredSelected;
                         }}
                         onChange={toggleAllFiltered}
-                        className="size-4 rounded-xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                        className="size-4 rounded-xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                       />
                     </th>
                     <th className="px-3 py-2.5 font-medium">Sản phẩm</th>
@@ -6764,7 +5727,7 @@ export function ProductsManager({
                           }}
                           className={cn(
                             "h-[62px] cursor-pointer transition-colors hover:bg-slate-50",
-                            isChecked && "bg-[#EAF0F6]",
+                            isChecked && "bg-[#f2f2f5]",
                           )}
                         >
                           {/* Checkbox */}
@@ -6774,7 +5737,7 @@ export function ProductsManager({
                               aria-label={`Chọn ${p.name}`}
                               checked={isChecked}
                               onChange={() => toggleOne(p.id)}
-                              className="size-4 rounded-xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                              className="size-4 rounded-xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                             />
                           </td>
 
@@ -6799,7 +5762,7 @@ export function ProductsManager({
                                 <button
                                   type="button"
                                   onClick={() => openDetail(p)}
-                                  className="block w-full truncate text-left text-sm font-semibold text-slate-900 transition-colors hover:text-[#243B53]"
+                                  className="block w-full truncate text-left text-sm font-semibold text-slate-900 transition-colors hover:text-[#1d1d1f]"
                                   title={p.name}
                                 >
                                   {p.name}
@@ -6850,18 +5813,18 @@ export function ProductsManager({
                           {/* Publication status */}
                           <td className="px-3 py-3">
                             {p.status === "published" ? (
-                              <span className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">
-                                <span className="size-1.5 rounded-full bg-emerald-500" />
+                              <span className="liquid-badge liquid-badge-green">
+                                <span className="liquid-badge-dot" />
                                 Đang bán
                               </span>
                             ) : p.status === "draft" ? (
-                              <span className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
-                                <span className="size-1.5 rounded-full bg-slate-400" />
+                              <span className="liquid-badge liquid-badge-amber">
+                                <span className="liquid-badge-dot" />
                                 Bản nháp
                               </span>
                             ) : (
-                              <span className="inline-flex whitespace-nowrap items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
-                                <span className="size-1.5 rounded-full bg-slate-400" />
+                              <span className="liquid-badge liquid-badge-neutral">
+                                <span className="liquid-badge-dot" />
                                 Đã lưu trữ
                               </span>
                             )}
@@ -6908,9 +5871,9 @@ export function ProductsManager({
                                 {canWrite && (
                                   <DropdownMenuItem
                                     onClick={() => openEdit(p)}
-                                    className="cursor-pointer text-sm font-medium text-[#243B53]"
+                                    className="cursor-pointer text-sm font-medium text-[#1d1d1f]"
                                   >
-                                    <Pencil className="size-3.5 mr-2 text-[#243B53]" />
+                                    <Pencil className="size-3.5 mr-2 text-[#1d1d1f]" />
                                     Chỉnh sửa
                                   </DropdownMenuItem>
                                 )}
@@ -7083,7 +6046,7 @@ export function ProductsManager({
                     </div>
                     <h3
                       onClick={() => openDetail(p)}
-                      className="mt-1.5 cursor-pointer text-slate-950 hover:text-[#243B53] line-clamp-1 admin-subsection-title"
+                      className="mt-1.5 cursor-pointer text-slate-950 hover:text-[#1d1d1f] line-clamp-1 admin-subsection-title"
                     >
                       {p.name}
                     </h3>

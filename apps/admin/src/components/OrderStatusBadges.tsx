@@ -1,4 +1,3 @@
-import { cn } from "@/lib/utils";
 import { adminLabel } from "@/lib/admin-language";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -27,31 +26,31 @@ export function PaymentStatusBadge({
 
   if (o === "cancelled" || s === "failed" || s === "cancelled" || s === "error") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-rose-200/70 bg-rose-50/60 px-2 py-0.5 text-xs font-medium text-rose-700">
-        <span className="size-1.5 rounded-full bg-rose-500 shrink-0" />
+      <span className="liquid-badge liquid-badge-red">
+        <span className="liquid-badge-dot" />
         Đã hủy
       </span>
     );
   }
   if (s === "paid" || s === "completed") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-emerald-200/70 bg-emerald-50/60 px-2 py-0.5 text-xs font-medium text-emerald-800">
-        <span className="size-1.5 rounded-full bg-emerald-600 shrink-0" />
+      <span className="liquid-badge liquid-badge-green">
+        <span className="liquid-badge-dot" />
         Đã thanh toán
       </span>
     );
   }
   if (s === "pending" || s === "awaiting" || s === "unpaid") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-amber-200/70 bg-amber-50/60 px-2 py-0.5 text-xs font-medium text-amber-800">
-        <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />
+      <span className="liquid-badge liquid-badge-amber">
+        <span className="liquid-badge-dot" />
         {isCod ? "Chờ thu COD" : "Chờ thanh toán"}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
-      <span className="size-1.5 rounded-full bg-slate-400 shrink-0" />
+    <span className="liquid-badge liquid-badge-neutral">
+      <span className="liquid-badge-dot" />
       {s === "refunded" ? "Đã hoàn tiền" : adminLabel(status)}
     </span>
   );
@@ -81,8 +80,8 @@ export function OrderStatusBadge({
 
   if (isCancelled) {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-600">
-        <span className="size-1.5 rounded-full bg-slate-400 shrink-0" />
+      <span className="liquid-badge liquid-badge-red">
+        <span className="liquid-badge-dot" />
         Đã hủy
       </span>
     );
@@ -90,8 +89,8 @@ export function OrderStatusBadge({
 
   if (isCompleted) {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-emerald-200/70 bg-emerald-50/60 px-2 py-0.5 text-xs font-medium text-emerald-800">
-        <span className="size-1.5 rounded-full bg-emerald-600 shrink-0" />
+      <span className="liquid-badge liquid-badge-green">
+        <span className="liquid-badge-dot" />
         Hoàn thành
       </span>
     );
@@ -99,25 +98,34 @@ export function OrderStatusBadge({
 
   if (isPending) {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-[#C4D3E1]/80 bg-[#EAF0F6]/70 px-2 py-0.5 text-xs font-medium text-[#243B53]">
-        <span className="size-1.5 rounded-full bg-[#243B53] shrink-0" />
+      <span className="liquid-badge liquid-badge-indigo">
+        <span className="liquid-badge-dot" />
         Chờ xác nhận
+      </span>
+    );
+  }
+
+  if (s === "confirmed") {
+    return (
+      <span className="liquid-badge liquid-badge-blue">
+        <span className="liquid-badge-dot" />
+        Đã duyệt
       </span>
     );
   }
 
   if (s === "shipping" || f === "shipping") {
     return (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-sky-200/70 bg-sky-50/60 px-2 py-0.5 text-xs font-medium text-sky-800">
-        <span className="size-1.5 rounded-full bg-sky-500 shrink-0" />
+      <span className="liquid-badge liquid-badge-blue">
+        <span className="liquid-badge-dot" />
         Đang giao
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
-      <span className="size-1.5 rounded-full bg-slate-400 shrink-0" />
+    <span className="liquid-badge liquid-badge-neutral">
+      <span className="liquid-badge-dot" />
       {STATUS_LABEL[s] ?? s}
     </span>
   );

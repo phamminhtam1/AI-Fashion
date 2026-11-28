@@ -23,7 +23,7 @@ export const TrustMarquee = memo(function TrustMarquee({
     <section
       role="region"
       aria-label="Cam kết dịch vụ"
-      className="relative w-full overflow-hidden border-b border-border bg-background py-3.5 text-[13px] tracking-wide select-none md:py-4"
+      className="relative w-full overflow-hidden border-b border-border bg-background py-1.5 text-[13px] tracking-wide select-none md:py-4"
     >
       <div
         className="mishow-marquee-track flex items-center"

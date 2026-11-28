@@ -4,11 +4,9 @@ import {
   AlertCircle,
   ArrowLeft,
   Boxes,
-  Calendar,
   Check,
   CheckCircle2,
   ChevronDown,
-  Clock,
   Copy,
   CreditCard,
   ExternalLink,
@@ -21,13 +19,10 @@ import {
   Plus,
   Printer,
   RefreshCcw,
-  ShieldCheck,
   ShoppingCart,
-  Sparkles,
   Trash2,
   Truck,
   User,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -101,6 +96,7 @@ export type FullOrderDetail = {
   paymentExpiry?: string | undefined;
   paidAt?: string | null | undefined;
   fulfillmentStatus: "processing" | "shipping" | "delivered" | "unfulfilled" | "cancelled" | string;
+  fulfilledAt?: string | null | undefined;
   fulfillmentLocation: string;
   shippingMethod: string;
   shippingEstimate: string;
@@ -146,18 +142,18 @@ export type FullOrderDetail = {
 // ─── Design tokens ───────────────────────────────────────────────────────────
 
 const CARD =
-  "rounded-xs border border-slate-200 bg-white";
-const BRAND_LINK = "text-[#243B53] hover:underline cursor-pointer";
-const BRAND_BTN = "bg-[#243B53] hover:bg-[#1B2E42] text-white";
+  "glass-surface rounded-2xl";
+const BRAND_LINK = "text-[#1d1d1f] hover:underline cursor-pointer";
+const BRAND_BTN = "bg-[#1d1d1f] hover:bg-[#323236] text-white";
 
 const TIMELINE_ICON = {
-  placed: { Icon: ShoppingCart, color: "text-[#1B2E42]", bg: "bg-[#DCE6F0]" },
+  placed: { Icon: ShoppingCart, color: "text-[#323236]", bg: "bg-[#f2f2f5]" },
   payment: { Icon: CreditCard, color: "text-emerald-600", bg: "bg-emerald-100" },
-  picking: { Icon: Package, color: "text-[#1B2E42]", bg: "bg-[#DCE6F0]" },
-  packed: { Icon: Package, color: "text-[#1B2E42]", bg: "bg-[#DCE6F0]" },
+  picking: { Icon: Package, color: "text-[#323236]", bg: "bg-[#f2f2f5]" },
+  packed: { Icon: Package, color: "text-[#323236]", bg: "bg-[#f2f2f5]" },
   shipped: { Icon: Truck, color: "text-blue-600", bg: "bg-blue-100" },
   cancelled: { Icon: AlertCircle, color: "text-rose-600", bg: "bg-rose-100" },
-  refunded: { Icon: RefreshCcw, color: "text-[#1B2E42]", bg: "bg-[#DCE6F0]" },
+  refunded: { Icon: RefreshCcw, color: "text-[#323236]", bg: "bg-[#f2f2f5]" },
   custom: { Icon: Check, color: "text-slate-600", bg: "bg-slate-100" },
 } as const;
 
@@ -221,7 +217,7 @@ export function buildOrderTimeline(params: {
       time: placedAt || "—",
       completed: true,
       actor: `Khách hàng (${custName})`,
-      statusBadge: { label: "Đã hoàn thành", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      statusBadge: { label: "Đã hoàn thành", className: "liquid-badge-green" },
     },
   ];
 
@@ -235,7 +231,7 @@ export function buildOrderTimeline(params: {
       time: paidAt || updatedAt || placedAt || "—",
       completed: true,
       actor: "Quản trị viên",
-      statusBadge: { label: "Đã hoàn tiền", className: "bg-[#EAF0F6] text-[#243B53] border-[#C4D3E1]" },
+      statusBadge: { label: "Đã hoàn tiền", className: "liquid-badge-indigo" },
     });
   } else if (isPaid) {
     const sepayId = sepayTransaction?.id ? ` (Mã GD SePay: #${sepayTransaction.id})` : "";
@@ -248,7 +244,7 @@ export function buildOrderTimeline(params: {
       time: paidAt || placedAt || "—",
       completed: true,
       actor: sepayTransaction ? "Cổng VietQR (Tự động)" : "Hệ thống / Kế toán",
-      statusBadge: { label: "Đã thanh toán", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      statusBadge: { label: "Đã thanh toán", className: "liquid-badge-green" },
     });
   } else if (isCod) {
     events.push({
@@ -263,8 +259,8 @@ export function buildOrderTimeline(params: {
       isCurrent: !isDelivered && !isCancelled,
       actor: "Shipper / Giao vận",
       statusBadge: isDelivered
-        ? { label: "Đã thu tiền", className: "bg-emerald-50 text-emerald-700 border-emerald-200" }
-        : { label: "Chờ phát hàng", className: "bg-amber-50 text-amber-700 border-amber-200" },
+        ? { label: "Đã thu tiền", className: "liquid-badge-green" }
+        : { label: "Chờ phát hàng", className: "liquid-badge-amber" },
     });
   } else {
     events.push({
@@ -276,7 +272,7 @@ export function buildOrderTimeline(params: {
       completed: false,
       isCurrent: !isCancelled,
       actor: "Hệ thống ÉLANE Pay",
-      statusBadge: { label: "Chờ thanh toán", className: "bg-amber-50 text-amber-700 border-amber-200" },
+      statusBadge: { label: "Chờ thanh toán", className: "liquid-badge-amber" },
     });
   }
 
@@ -292,7 +288,7 @@ export function buildOrderTimeline(params: {
       time: fulfilledAt || placedAt || "—",
       completed: true,
       actor: "Thủ kho trung tâm",
-      statusBadge: { label: "Đã xuất kho", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      statusBadge: { label: "Đã xuất kho", className: "liquid-badge-green" },
     });
   } else if (isShipping) {
     events.push({
@@ -305,7 +301,7 @@ export function buildOrderTimeline(params: {
       time: fulfilledAt || placedAt || "—",
       completed: true,
       actor: "Thủ kho trung tâm",
-      statusBadge: { label: "Đã xuất kho", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      statusBadge: { label: "Đã xuất kho", className: "liquid-badge-green" },
     });
   } else {
     events.push({
@@ -319,7 +315,7 @@ export function buildOrderTimeline(params: {
       completed: false,
       isCurrent: (isPaid || isCod) && !isCancelled,
       actor: "Thủ kho trung tâm",
-      statusBadge: { label: "Chờ lấy hàng", className: "bg-slate-100 text-slate-500 border-slate-200" },
+      statusBadge: { label: "Chờ lấy hàng", className: "liquid-badge-indigo" },
     });
   }
 
@@ -333,7 +329,7 @@ export function buildOrderTimeline(params: {
       time: fulfilledAt || placedAt || "—",
       completed: true,
       actor: "Đội đóng gói ÉLANE",
-      statusBadge: { label: "Đã đóng gói", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      statusBadge: { label: "Đã đóng gói", className: "liquid-badge-green" },
     });
   } else if (isShipping) {
     events.push({
@@ -344,7 +340,7 @@ export function buildOrderTimeline(params: {
       time: fulfilledAt || placedAt || "—",
       completed: true,
       actor: "Đội đóng gói ÉLANE",
-      statusBadge: { label: "Đã đóng gói", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      statusBadge: { label: "Đã đóng gói", className: "liquid-badge-green" },
     });
   } else {
     events.push({
@@ -355,7 +351,7 @@ export function buildOrderTimeline(params: {
       time: "—",
       completed: false,
       actor: "Đội đóng gói ÉLANE",
-      statusBadge: { label: "Chờ đóng gói", className: "bg-slate-100 text-slate-500 border-slate-200" },
+      statusBadge: { label: "Chờ đóng gói", className: "liquid-badge-neutral" },
     });
   }
 
@@ -369,7 +365,7 @@ export function buildOrderTimeline(params: {
       time: fulfilledAt || placedAt || "—",
       completed: true,
       actor: "Đơn vị vận chuyển",
-      statusBadge: { label: "Giao thành công", className: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      statusBadge: { label: "Giao thành công", className: "liquid-badge-green" },
     });
   } else if (isShipping) {
     events.push({
@@ -381,7 +377,7 @@ export function buildOrderTimeline(params: {
       completed: false,
       isCurrent: true,
       actor: "Đơn vị vận chuyển",
-      statusBadge: { label: "Đang giao hàng", className: "bg-blue-50 text-blue-700 border-blue-200" },
+      statusBadge: { label: "Đang giao hàng", className: "liquid-badge-blue" },
     });
   } else {
     events.push({
@@ -392,7 +388,7 @@ export function buildOrderTimeline(params: {
       time: "—",
       completed: false,
       actor: "Đơn vị vận chuyển",
-      statusBadge: { label: "Chờ lấy hàng", className: "bg-slate-100 text-slate-500 border-slate-200" },
+      statusBadge: { label: "Chờ lấy hàng", className: "liquid-badge-indigo" },
     });
   }
 
@@ -406,7 +402,7 @@ export function buildOrderTimeline(params: {
       time: updatedAt || placedAt || "—",
       completed: true,
       actor: "Quản trị viên",
-      statusBadge: { label: "Đã hủy", className: "bg-rose-50 text-rose-700 border-rose-200" },
+      statusBadge: { label: "Đã hủy", className: "liquid-badge-red" },
     });
   }
 
@@ -473,7 +469,7 @@ function formatPaymentStatus(status: string | null | undefined, method?: string 
     return { label: "Đã thanh toán", badgeClass: "bg-emerald-100 text-emerald-600" };
   }
   if (s === "refunded") {
-    return { label: "Đã hoàn tiền", badgeClass: "bg-[#DCE6F0] text-[#243B53]" };
+    return { label: "Đã hoàn tiền", badgeClass: "bg-[#f2f2f5] text-[#1d1d1f]" };
   }
   if (s === "failed" || s === "cancelled") {
     return { label: "Đã hủy (Hết hạn)", badgeClass: "bg-rose-100 text-rose-600" };
@@ -708,9 +704,6 @@ export function OrderDetailView({
         const isDelivered =
           (res.fulfillment_status as string) === "fulfilled" ||
           (res.fulfillment_status as string) === "delivered";
-        const isShipping =
-          (res.fulfillment_status as string) === "shipping" ||
-          (res.fulfillment_status as string) === "partial";
 
         const finalItems = mappedItems;
         const totalCount = finalItems.reduce((acc, it) => acc + it.qty, 0);
@@ -752,6 +745,7 @@ export function OrderDetailView({
           paymentMethod: methodDisplay,
           paidAt: paidDateStr,
           fulfillmentStatus: (res.fulfillment_status as string) || "unfulfilled",
+          fulfilledAt: res.fulfilled_at ? formatVnDateTime(res.fulfilled_at) : null,
           inventoryDocId: res.inventory_doc_id,
           inventoryDocCode: res.inventory_doc_code,
           items: finalItems,
@@ -908,6 +902,7 @@ export function OrderDetailView({
   const isCod = order.paymentMethod?.toLowerCase().includes("cod") ?? false;
   const isCancelled = order.status === "cancelled";
   const isDelivered = (order.fulfillmentStatus || "").toLowerCase() === "delivered";
+  const canRecordRefund = canUpdateOrder && isDelivered && order.paymentStatus === "paid" && order.status !== "cancelled";
   const isShipping =
     (order.fulfillmentStatus || "").toLowerCase() === "shipping" ||
     (order.fulfillmentStatus || "").toLowerCase() === "fulfilled" ||
@@ -1034,7 +1029,6 @@ export function OrderDetailView({
         });
       }
       setOrder((prev) => {
-        const isDeliv = nextStatus === "delivered";
         const nextTimeline = buildOrderTimeline({
           orderNumber: prev.orderNumber,
           custName: prev.customer.name,
@@ -1072,16 +1066,19 @@ export function OrderDetailView({
     }
   };
 
-  const handleProcessRefund = () => {
+  const handleProcessRefund = async () => {
+    const targetId = order.id || orderId;
+    if (!targetId || isRefunding) return;
     setIsRefunding(true);
-    setTimeout(() => {
+    try {
+      await adminApi.recordOrderRefund(targetId);
       const nowStr = formatVnDateTime(new Date());
       setOrder((prev) => {
         const nextTimeline = buildOrderTimeline({
           orderNumber: prev.orderNumber,
           custName: prev.customer.name,
           placedAt: prev.placedAt,
-          paidAt: nowStr,
+          paidAt: prev.paidAt,
           paymentMethod: prev.paymentMethod,
           paymentStatus: "refunded",
           fulfillmentStatus: prev.fulfillmentStatus,
@@ -1100,10 +1097,14 @@ export function OrderDetailView({
           timeline: nextTimeline,
         };
       });
-      setIsRefunding(false);
       setIsRefundModalOpen(false);
-      toast.success("Đã xử lý hoàn tiền cho đơn hàng!");
-    }, 600);
+      toast.success("Đã ghi nhận hoàn tiền và cập nhật điểm thưởng");
+      onUpdated?.();
+    } catch (error) {
+      toast.error(adminErrorMessage(error));
+    } finally {
+      setIsRefunding(false);
+    }
   };
 
   const handleAddCustomActivity = () => {
@@ -1119,7 +1120,7 @@ export function OrderDetailView({
       time: formatVnDateTime(new Date()),
       completed: true,
       actor: "Quản trị viên",
-      statusBadge: { label: "Nội bộ", className: "bg-[#EAF0F6] text-[#243B53] border-[#C4D3E1]" },
+      statusBadge: { label: "Nội bộ", className: "bg-[#f2f2f5] text-[#1d1d1f] border-[#c7ccd4]" },
     };
     setOrder((prev) => ({
       ...prev,
@@ -1192,9 +1193,9 @@ export function OrderDetailView({
 
   if (isLoading) {
     return (
-      <div className="orders-detail-view flex min-h-[480px] items-center justify-center rounded-xs border border-slate-200 bg-white p-12">
+      <div className="orders-detail-view glass-surface flex min-h-[480px] items-center justify-center rounded-2xl p-12">
         <div className="flex flex-col items-center gap-2 text-sm text-slate-500">
-          <Loader2 className="size-6 animate-spin text-[#243B53]" />
+          <Loader2 className="size-6 animate-spin text-[#1d1d1f]" />
           <p>Đang tải chi tiết đơn hàng #{orderNumber || orderId}...</p>
         </div>
       </div>
@@ -1203,7 +1204,6 @@ export function OrderDetailView({
 
   const paymentInfo = formatPaymentStatus(order.paymentStatus, order.paymentMethod);
   const fulfillmentInfo = formatFulfillmentStatus(order.fulfillmentStatus);
-  const packed = Math.min(order.packedCount, totalQty);
   const overallProgress = isCancelled
     ? { Icon: AlertCircle, title: "Đơn hàng đã hủy", detail: "Đơn hàng đã dừng xử lý.", tone: "rose" }
     : isDelivered
@@ -1258,7 +1258,7 @@ export function OrderDetailView({
             <span>In hóa đơn</span>
           </Button>
 
-          {canUpdateOrder && <Button
+          {canRecordRefund && <Button
             variant="outline"
             onClick={() => setIsRefundModalOpen(true)}
             className="h-9 gap-1.5 rounded-xs border-slate-200 bg-white px-4 text-sm font-medium text-slate-700 shadow-2xs hover:bg-slate-50"
@@ -1270,7 +1270,7 @@ export function OrderDetailView({
             <Button
               onClick={handleMarkPaid}
               disabled={isMarkingPaid}
-              className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-none hover:bg-[#1B2E42] cursor-pointer"
+              className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-none hover:bg-[#323236] cursor-pointer"
             >
               {isMarkingPaid ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -1287,7 +1287,7 @@ export function OrderDetailView({
               <DropdownMenuTrigger asChild>
                 <Button
                   disabled={isFulfilling}
-                  className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-none hover:bg-[#1B2E42] transition-colors cursor-pointer"
+                  className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-none hover:bg-[#323236] transition-colors cursor-pointer"
                 >
                   {isFulfilling ? (
                     <Loader2 className="size-4 animate-spin" />
@@ -1353,7 +1353,7 @@ export function OrderDetailView({
               className={cn(
                 "h-9 gap-1.5 rounded-xs px-4 text-sm font-medium shadow-xs transition-colors cursor-pointer",
                 isDelivered
-                  ? "bg-[#243B53] text-white hover:bg-[#1B2E42]"
+                  ? "bg-[#1d1d1f] text-white hover:bg-[#323236]"
                   : BRAND_BTN,
               )}
             >
@@ -1373,7 +1373,7 @@ export function OrderDetailView({
       {/* ── 2. Order progress ── */}
       <section className={cn(CARD, "orders-modern-progress grid grid-cols-1 overflow-hidden lg:grid-cols-[minmax(15rem,0.82fr)_minmax(0,1.55fr)]")} aria-label="Tiến trình đơn hàng">
         <div className="orders-progress-summary flex flex-col justify-center border-b border-slate-200 bg-[#f8f7fc] px-5 py-5 lg:border-b-0 lg:border-r lg:px-6">
-          <span className={cn("mb-3 flex size-11 items-center justify-center rounded-full text-white", overallProgress.tone === "emerald" ? "bg-emerald-600" : overallProgress.tone === "rose" ? "bg-rose-600" : overallProgress.tone === "amber" ? "bg-amber-600" : overallProgress.tone === "blue" ? "bg-blue-600" : overallProgress.tone === "purple" ? "bg-[#1B2E42]" : "bg-[#243B53]")}>
+          <span className={cn("mb-3 flex size-11 items-center justify-center rounded-full text-white", overallProgress.tone === "emerald" ? "bg-emerald-600" : overallProgress.tone === "rose" ? "bg-rose-600" : overallProgress.tone === "amber" ? "bg-amber-600" : overallProgress.tone === "blue" ? "bg-blue-600" : overallProgress.tone === "purple" ? "bg-[#323236]" : "bg-[#1d1d1f]")}>
             <overallProgress.Icon className="size-5" strokeWidth={2} aria-hidden="true" />
           </span>
           <p className="text-xs font-medium text-slate-500">Trạng thái đơn hàng</p>
@@ -1626,7 +1626,7 @@ export function OrderDetailView({
                         aria-hidden="true"
                         className={cn(
                           "absolute left-1/2 w-0.5 -translate-x-1/2 transition-colors duration-300",
-                          isCompleted ? "bg-gradient-to-b from-[#243B53] via-[#6F8BA6] to-[#243B53]/60" : "bg-slate-200",
+                          isCompleted ? "bg-gradient-to-b from-[#1d1d1f] via-[#6F8BA6] to-[#1d1d1f]/60" : "bg-slate-200",
                         )}
                         style={{ top: isFirst ? "50%" : 0, bottom: isLast ? "50%" : 0 }}
                       />
@@ -1637,7 +1637,7 @@ export function OrderDetailView({
                         </div>
                       ) : isCompleted ? (
                         <span
-                          className="relative z-10 size-3 rounded-full border-2 border-[#243B53] bg-[#243B53] ring-4 ring-[#C4D3E1]/80 shadow-[0_0_8px_rgba(36,59,83,0.4)] transition-all duration-300 group-hover:scale-135 group-hover:ring-[#AFC2D4] group-hover:shadow-[0_0_12px_rgba(36,59,83,0.6)]"
+                          className="relative z-10 size-3 rounded-full border-2 border-[#1d1d1f] bg-[#1d1d1f] ring-4 ring-[#c7ccd4]/80 shadow-[0_0_8px_rgba(29, 29, 31,0.4)] transition-all duration-300 group-hover:scale-135 group-hover:ring-[#c7ccd4] group-hover:shadow-[0_0_12px_rgba(29, 29, 31,0.6)]"
                         />
                       ) : (
                         <span className="relative z-10 size-2.5 rounded-full border-2 border-slate-300 bg-white transition-transform duration-200 group-hover:scale-125 group-hover:border-slate-400" />
@@ -1650,7 +1650,7 @@ export function OrderDetailView({
                         className={cn(
                           "relative flex size-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300 group-hover:scale-115 group-hover:shadow-md",
                           isCompleted
-                            ? cn(cfg.bg, cfg.color, "shadow-2xs ring-1 ring-black/5 group-hover:ring-2 group-hover:ring-[#AFC2D4]/80")
+                            ? cn(cfg.bg, cfg.color, "shadow-2xs ring-1 ring-black/5 group-hover:ring-2 group-hover:ring-[#c7ccd4]/80")
                             : isCurrent
                               ? "bg-amber-100 text-amber-600 ring-2 ring-amber-300 shadow-[0_0_14px_rgba(245,158,11,0.3)] animate-pulse"
                               : "bg-slate-100 text-slate-400 group-hover:bg-slate-200/80",
@@ -1676,10 +1676,11 @@ export function OrderDetailView({
                             {step.statusBadge && (
                               <span
                                 className={cn(
-                                  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-none shadow-2xs transition-transform duration-200 group-hover:scale-105",
+                                  "liquid-badge transition-transform duration-200 group-hover:scale-105",
                                   step.statusBadge.className,
                                 )}
                               >
+                                <span className="liquid-badge-dot" />
                                 {step.statusBadge.label}
                               </span>
                             )}
@@ -1727,7 +1728,7 @@ export function OrderDetailView({
                   if (e.key === "Enter") handleAddNote();
                 }}
                 placeholder="Thêm ghi chú nội bộ cho đơn hàng này..."
-                className="h-10 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#243B53] focus:outline-none focus:ring-1 focus:ring-[#243B53]"
+                className="h-10 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1d1d1f] focus:outline-none focus:ring-1 focus:ring-[#1d1d1f]"
               />
               <Button
                 type="button"
@@ -1841,7 +1842,7 @@ export function OrderDetailView({
             </div>
 
             <div className="mt-3 flex items-center gap-4">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#DCE6F0] text-sm font-semibold text-[#243B53]">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#f2f2f5] text-sm font-semibold text-[#1d1d1f]">
                 {order.customer.avatarInitials}
               </div>
               <div className="min-w-0 text-sm leading-[20px] text-slate-600">
@@ -1971,7 +1972,7 @@ export function OrderDetailView({
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-40 rounded-lg text-sm">
-                    <DropdownMenuItem onClick={() => setIsRefundModalOpen(true)}>
+                    <DropdownMenuItem disabled={!canRecordRefund} onClick={() => setIsRefundModalOpen(true)}>
                       Hoàn tiền đơn này
                     </DropdownMenuItem>
                   </DropdownMenuContent>
@@ -2128,7 +2129,7 @@ export function OrderDetailView({
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-2 py-2 text-sm text-slate-600">
-            <p>Bạn có chắc chắn muốn xử lý hoàn tiền cho đơn hàng này không?</p>
+            <p>Chỉ xác nhận sau khi đã hoàn toàn bộ số tiền cho khách. Thao tác này ghi nhận trạng thái đơn và cập nhật điểm thưởng.</p>
             <div className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3">
               <div className="flex justify-between">
                 <span>Khách hàng:</span>
@@ -2163,7 +2164,7 @@ export function OrderDetailView({
               className="h-9 rounded-lg bg-rose-600 text-sm text-white hover:bg-rose-700"
             >
               {isRefunding ? <Loader2 className="mr-1.5 size-3.5 animate-spin" /> : null}
-              Xác nhận hoàn tiền
+              Ghi nhận đã hoàn tiền
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2175,7 +2176,7 @@ export function OrderDetailView({
           <DialogHeader>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 items-center justify-center rounded-lg bg-[#DCE6F0] text-[#243B53]">
+                <div className="flex size-9 items-center justify-center rounded-lg bg-[#f2f2f5] text-[#1d1d1f]">
                   <History className="size-5" />
                 </div>
                 <div>
@@ -2198,7 +2199,7 @@ export function OrderDetailView({
               className={cn(
                 "rounded-md px-3 py-1 font-medium transition-colors",
                 activityFilter === "all"
-                  ? "bg-[#243B53] text-white"
+                  ? "bg-[#1d1d1f] text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200",
               )}
             >
@@ -2210,7 +2211,7 @@ export function OrderDetailView({
               className={cn(
                 "rounded-md px-3 py-1 font-medium transition-colors",
                 activityFilter === "payment"
-                  ? "bg-[#243B53] text-white"
+                  ? "bg-[#1d1d1f] text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200",
               )}
             >
@@ -2222,7 +2223,7 @@ export function OrderDetailView({
               className={cn(
                 "rounded-md px-3 py-1 font-medium transition-colors",
                 activityFilter === "warehouse"
-                  ? "bg-[#243B53] text-white"
+                  ? "bg-[#1d1d1f] text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200",
               )}
             >
@@ -2240,7 +2241,7 @@ export function OrderDetailView({
               className={cn(
                 "rounded-md px-3 py-1 font-medium transition-colors",
                 activityFilter === "other"
-                  ? "bg-[#243B53] text-white"
+                  ? "bg-[#1d1d1f] text-white"
                   : "bg-slate-100 text-slate-600 hover:bg-slate-200",
               )}
             >
@@ -2295,10 +2296,11 @@ export function OrderDetailView({
                           {step.statusBadge && (
                             <span
                               className={cn(
-                                "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-none shadow-2xs transition-transform duration-200 group-hover:scale-105",
+                                "liquid-badge transition-transform duration-200 group-hover:scale-105",
                                 step.statusBadge.className,
                               )}
                             >
+                              <span className="liquid-badge-dot" />
                               {step.statusBadge.label}
                             </span>
                           )}
@@ -2325,14 +2327,14 @@ export function OrderDetailView({
           {/* Add custom event log */}
           <div className="border-t border-slate-200 pt-3 space-y-2">
             <p className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-              <Plus className="size-3.5 text-[#243B53]" />
+              <Plus className="size-3.5 text-[#1d1d1f]" />
               <span>Ghi nhận sự kiện hoạt động mới</span>
             </p>
             <div className="flex flex-col sm:flex-row gap-2">
               <select
                 value={newActivityType}
                 onChange={(e) => setNewActivityType(e.target.value)}
-                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-700 focus:border-[#243B53] focus:outline-none"
+                className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-700 focus:border-[#1d1d1f] focus:outline-none"
               >
                 <option value="Liên hệ khách hàng">Liên hệ khách hàng</option>
                 <option value="Vận chuyển / Shipper">Vận chuyển / Shipper</option>

@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { MobileQuickBuy } from "./MobileQuickBuy";
 import { Heart } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatVND, type Product } from "@/lib/products";
@@ -35,11 +36,15 @@ function getInvertedTitleLines(
 
 export function ProductCard({
   product: p,
+  homeMobile = false,
+  showFavoriteBadge = false,
   imageRevealOnScroll = false,
   hideInfo = false,
   listingLayout = "grid",
 }: {
   product: Product;
+  homeMobile?: boolean;
+  showFavoriteBadge?: boolean;
   imageRevealOnScroll?: boolean;
   hideInfo?: boolean;
   listingLayout?: "grid" | "dense" | "list";
@@ -100,6 +105,7 @@ export function ProductCard({
             : hideInfo
               ? "aspect-[3/4] sm:aspect-[2/3]"
               : "aspect-[5/8]",
+          homeMobile && "max-sm:aspect-[2/3]",
         )}
       >
         <Link
@@ -149,6 +155,11 @@ export function ProductCard({
               Bán chạy
             </span>
           )}
+          {showFavoriteBadge && (
+            <span className="bg-rose-100 px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.16em] text-rose-800">
+              Yêu thích
+            </span>
+          )}
         </div>
 
         {/* Wishlist Button: Top Right */}
@@ -162,9 +173,10 @@ export function ProductCard({
           aria-label={liked ? "Bỏ yêu thích" : "Yêu thích"}
           className={cn(
             "absolute z-10 grid cursor-pointer place-items-center rounded-full transition-all duration-200",
+            homeMobile && "before:absolute before:-inset-2",
             hideInfo
               ? "right-2 top-2 h-6 w-6 text-foreground/75 hover:text-foreground hover:scale-110"
-              : "right-2.5 top-2.5 h-7 w-7 sm:h-8 sm:w-8 bg-background/90 text-foreground/75 shadow-xs backdrop-blur-sm hover:bg-background hover:text-foreground md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
+              : "right-2.5 top-2.5 h-7 w-7 sm:h-8 sm:w-8 bg-background/90 text-foreground/75 shadow-xs backdrop-blur-sm hover:bg-background hover:text-foreground tablet-touch:opacity-100! md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100",
           )}
         >
           <Heart
@@ -173,8 +185,10 @@ export function ProductCard({
           />
         </button>
 
+        {homeMobile && <MobileQuickBuy product={p} initialColor={activeCw?.id} />}
+
         {!hideInfo && !isList && (
-          <div className="absolute inset-x-0 bottom-0 hidden translate-y-2 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 md:block md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100">
+          <div className={cn(homeMobile && "tablet-touch:hidden!", "absolute inset-x-0 bottom-0 hidden translate-y-2 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 md:block md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100")}>
             <div className="flex flex-wrap items-center justify-center gap-1.5 bg-background/95 px-3 py-3 backdrop-blur-sm">
               {p.sizes.map((s) => {
                 const v =

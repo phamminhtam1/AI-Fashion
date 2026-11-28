@@ -65,7 +65,7 @@ export function CollectionSplitBanner({ collection }: CollectionSplitBannerProps
 
           <div className="mt-2.5 sm:mt-4 md:mt-6 lg:mt-9">
             <span className="inline-block border-b border-black pb-0.5 text-[9px] min-[380px]:text-[10px] sm:text-xs md:text-sm font-medium tracking-[0.16em] uppercase text-black font-sans">
-              SEE MORE
+              Xem bộ sưu tập
             </span>
           </div>
         </div>

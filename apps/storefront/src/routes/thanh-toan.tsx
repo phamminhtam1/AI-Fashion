@@ -3,21 +3,21 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
+  ShieldCheck,
+  MapPin,
+  HeartHandshake,
+  Gift,
+  Clock,
   CheckCircle2,
   ChevronDown,
-  Clock,
   Copy,
   Download,
-  Gift,
-  HeartHandshake,
-  Info,
   Landmark,
   Loader2,
-  MapPin,
+  Lock,
   Package,
-  ShieldCheck,
-  Sparkles,
-  Tag,
+  RotateCcw,
+  ShoppingBag,
   Truck,
   Wallet,
 } from "lucide-react";
@@ -29,6 +29,7 @@ import {
   storeApi,
   type BankInfo,
   type StoreOrderDetail,
+  type StoreRewards,
 } from "@/lib/api";
 import { toast } from "sonner";
 import { VIETNAM_PROVINCES, getDistrictsByProvince } from "@/lib/vietnam-address";
@@ -56,7 +57,9 @@ export const Route = createFileRoute("/thanh-toan")({
   component: Checkout,
 });
 
-const input = "w-full border border-border bg-background px-4 py-3 text-[15px] outline-none focus:border-foreground transition-colors";
+/* ================================================================== */
+/* Types & constants                                                   */
+/* ================================================================== */
 
 type AwaitingBank = {
   orderId: string;
@@ -65,7 +68,14 @@ type AwaitingBank = {
   createdAt?: number;
 };
 
+type Success = {
+  orderId?: string;
+  orderNumber: string;
+  paymentMethod: "cod" | "bank";
+};
+
 const ORDER_EXPIRE_SECONDS = 15 * 60;
+const AWAITING_KEY = "elane_awaiting_bank_order";
 
 function formatCountdown(seconds: number): string {
   if (seconds <= 0) return "00:00";
@@ -74,119 +84,297 @@ function formatCountdown(seconds: number): string {
   return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
 }
 
-type Success = {
-  orderId?: string;
-  orderNumber: string;
-  paymentMethod: "cod" | "bank";
-};
+/* ================================================================== */
+/* Design primitives                                                   */
+/* ================================================================== */
 
-function PaymentOrderSummary({
-  order,
-  total,
-  orderNumber,
-  failed = false,
+const eyebrow = "text-[11px] font-medium uppercase tracking-[0.2em] text-muted-foreground";
+const fieldBase =
+  "w-full border border-border bg-background px-4 text-[15px] outline-none transition-colors focus:border-foreground";
+const floatLabel =
+  "pointer-events-none absolute left-4 top-[17px] origin-left text-[15px] text-muted-foreground transition-all duration-150 " +
+  "peer-focus:top-2 peer-focus:text-[11px] peer-[:not(:placeholder-shown)]:top-2 peer-[:not(:placeholder-shown)]:text-[11px]";
+const primaryBtn =
+  "flex h-14 w-full items-center justify-center gap-3 bg-foreground px-6 text-[12px] font-medium uppercase tracking-[0.22em] text-background transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50";
+const ghostBtn =
+  "flex h-14 w-full items-center justify-center gap-3 border border-foreground px-6 text-[12px] font-medium uppercase tracking-[0.22em] transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+
+function FloatField({
+  label,
+  name,
+  required,
+  type = "text",
+  defaultValue,
+  autoComplete,
+  inputMode,
 }: {
-  order: StoreOrderDetail | null;
-  total?: number;
-  orderNumber: string;
-  failed?: boolean;
+  label: string;
+  name: string;
+  required?: boolean;
+  type?: string;
+  defaultValue?: string;
+  autoComplete?: string;
+  inputMode?: "text" | "tel" | "email" | "numeric";
 }) {
+  const id = `f-${name}`;
   return (
-    <aside className="border-t border-border pt-8 lg:border-t-0 lg:border-l lg:border-border lg:pl-10 lg:pt-0" aria-label="Tóm tắt đơn hàng">
-      <div className="flex items-baseline justify-between mb-6 pb-3 border-b border-border">
-        <h2 className="text-xl sm:text-2xl font-serif">Đơn hàng của bạn</h2>
-        <span className="text-xs uppercase tracking-wider font-mono text-muted-foreground">#{orderNumber}</span>
-      </div>
-      {order ? (
-        <ul className="divide-y divide-border/60">
-          {order.items.map((item) => (
-            <li key={item.id} className="flex gap-4 py-4 first:pt-0">
-              {item.image_url ? (
-                <img
-                  className="h-28 w-21 object-cover bg-secondary shrink-0 border border-border/80"
-                  src={item.image_url}
-                  alt={item.product_name}
-                />
-              ) : (
-                <div
-                  className="h-28 w-21 bg-secondary flex items-center justify-center text-muted-foreground shrink-0 border border-border/80"
-                  aria-hidden="true"
-                >
-                  <Package className="w-6 h-6" />
-                </div>
-              )}
-              <div className="flex-1 min-w-0 flex flex-col justify-between">
-                <div>
-                  <h3 className="text-sm sm:text-[15px] font-medium leading-snug line-clamp-2">{item.product_name}</h3>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {[item.color_label, item.size_label ? `Size ${item.size_label}` : null, `Số lượng ${item.qty}`]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                </div>
-                <div className="text-sm font-medium mt-2 font-mono">{formatVND(item.line_total_vnd)}</div>
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="py-8 text-center text-sm text-muted-foreground" role="status">
-          {failed ? "Chưa tải được chi tiết. Bạn có thể xem lại đơn hàng trong tài khoản." : "Đang tải đơn hàng…"}
-        </p>
-      )}
-      <dl className="mt-6 pt-4 border-t border-border space-y-2.5 text-sm">
-        {order && (
-          <>
-            <div className="flex justify-between text-muted-foreground">
-              <dt>Tạm tính</dt>
-              <dd className="text-foreground font-medium font-mono">{formatVND(order.subtotal_vnd)}</dd>
-            </div>
-            {order.discount_vnd > 0 && (
-              <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
-                <dt>Giảm giá{order.discount_code ? ` (${order.discount_code})` : ""}</dt>
-                <dd className="font-mono">−{formatVND(order.discount_vnd)}</dd>
-              </div>
-            )}
-            <div className="flex justify-between text-muted-foreground">
-              <dt>Vận chuyển</dt>
-              <dd className="text-foreground font-medium font-mono">
-                {order.shipping_vnd === 0 ? "Miễn phí" : formatVND(order.shipping_vnd)}
-              </dd>
-            </div>
-          </>
-        )}
-        {(total !== undefined || order) && (
-          <div className="flex items-baseline justify-between pt-3 border-t border-border text-base font-medium">
-            <dt className="font-serif text-xl">Tổng cộng</dt>
-            <dd className="text-lg text-xl font-mono font-semibold text-foreground">
-              {formatVND(total ?? order!.grand_total_vnd)}
-            </dd>
-          </div>
-        )}
-      </dl>
-      {order?.recipient && (
-        <div className="mt-6 p-4 bg-[#fbfbf8] dark:bg-muted/30 border border-border text-sm space-y-1 leading-relaxed">
-          <p className="uppercase tracking-widest text-muted-foreground font-semibold">Giao đến: </p>
-          <p className="font-medium text-foreground">
-            {order.recipient.full_name || order.recipient.recipient_name} · {order.recipient.phone}
-          </p>
-          <p className="text-muted-foreground">
-            {order.shipping_address?.full_address ||
-              [order.shipping_address?.address_line, order.shipping_address?.district, order.shipping_address?.city]
-                .filter(Boolean)
-                .join(", ")}
-          </p>
-        </div>
-      )}
-    </aside>
+    <div className="relative">
+      <input
+        id={id}
+        name={name}
+        type={type}
+        required={required}
+        defaultValue={defaultValue}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        placeholder=" "
+        className={`peer h-14 pb-1 pt-5 ${fieldBase}`}
+      />
+      <label htmlFor={id} className={floatLabel}>
+        {label}
+        {required ? " *" : ""}
+      </label>
+    </div>
   );
 }
+
+function FloatTextarea({ label, name }: { label: string; name: string }) {
+  const id = `f-${name}`;
+  return (
+    <div className="relative">
+      <textarea id={id} name={name} rows={2} placeholder=" " className={`peer resize-none pb-3 pt-7 ${fieldBase}`} />
+      <label htmlFor={id} className={floatLabel}>
+        {label}
+      </label>
+    </div>
+  );
+}
+
+function SelectField({
+  label,
+  name,
+  value,
+  onChange,
+  disabled,
+  children,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  const id = `f-${name}`;
+  return (
+    <div className="relative">
+      <label htmlFor={id} className="pointer-events-none absolute left-4 top-2 z-10 text-[11px] text-muted-foreground">
+        {label} *
+      </label>
+      <select
+        id={id}
+        name={name}
+        required
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className={`h-14 appearance-none pb-1 pt-5 pr-10 ${fieldBase} disabled:cursor-not-allowed disabled:bg-secondary/40 disabled:text-muted-foreground`}
+      >
+        {children}
+      </select>
+      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    </div>
+  );
+}
+
+function Section({ no, title, children }: { no: string; title: string; children: React.ReactNode }) {
+  return (
+    <section className="border-t border-border pt-8">
+      <p className={eyebrow}>{no}</p>
+      <h2 className="mb-6 mt-2 font-serif text-[26px] leading-tight tracking-tight">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Crumbs({ current }: { current: 1 | 2 }) {
+  const items = ["Giỏ hàng", "Thanh toán", "Hoàn tất"];
+  return (
+    <nav aria-label="Các bước đặt hàng" className="flex w-full items-center gap-2 sm:w-auto sm:gap-4">
+      {items.map((label, i) => {
+        const isDone = i < current || (i === 2 && current === 2);
+        const isCurrent = i === current && !(i === 2 && current === 2);
+
+        const content = (
+          <span className="inline-flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <span
+              className={`grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold tabular-nums transition-all duration-300 sm:size-10 sm:text-sm ${
+                isCurrent
+                  ? "checkout-step-active bg-[#111111] text-white shadow-sm ring-2 ring-[#111111]/15 ring-offset-2"
+                  : isDone
+                    ? "bg-[#111111] text-white shadow-xs"
+                    : "border border-[#d4d4d4] bg-white text-[#767676]"
+              }`}
+            >
+              {isDone ? (
+                <Check aria-hidden="true" className="checkout-check-pop size-3.5 sm:size-[18px]" strokeWidth={2.2} />
+              ) : (
+                String(i + 1).padStart(2, "0")
+              )}
+            </span>
+            <span
+              aria-current={isCurrent ? "step" : undefined}
+              className={`whitespace-nowrap text-xs tracking-tight transition-colors duration-200 sm:text-[15px] ${
+                isCurrent
+                  ? "font-semibold text-[#111111]"
+                  : isDone
+                    ? "font-medium text-[#111111] group-hover:opacity-70"
+                    : "font-normal text-[#767676]"
+              }`}
+            >
+              {label}
+            </span>
+          </span>
+        );
+
+        return (
+          <span key={label} className={i < items.length - 1 ? "flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:gap-4" : "flex shrink-0 items-center"}>
+            {i === 0 && isDone ? (
+              <Link to="/gio-hang" className="group shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-4">
+                {content}
+              </Link>
+            ) : (
+              content
+            )}
+
+            {i < items.length - 1 && (
+              <span
+                aria-hidden="true"
+                className="relative h-[2px] min-w-4 flex-1 overflow-hidden rounded-full bg-[#e5e5e5] sm:w-20 sm:flex-none"
+              >
+                {i < current ? (
+                  <>
+                    <span className="checkout-line-fill absolute inset-0 rounded-full bg-[#111111]" />
+                    <span className="checkout-line-shimmer absolute inset-y-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/75 to-transparent" />
+                  </>
+                ) : i === current ? (
+                  <>
+                    <span className="absolute inset-y-0 left-0 w-3/5 rounded-full bg-gradient-to-r from-[#111111]/55 to-transparent" />
+                    <span className="checkout-line-shimmer absolute inset-y-0 left-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-[#111111]/60 to-transparent" />
+                  </>
+                ) : null}
+              </span>
+            )}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Lines of an already-placed order (QR screen + success screen). */
+function OrderLines({ order }: { order: StoreOrderDetail }) {
+  return (
+    <ul className="divide-y divide-border/70">
+      {order.items.map((item) => (
+        <li key={item.id} className="flex gap-4 py-5 first:pt-0">
+          <div className="relative shrink-0">
+            {item.image_url ? (
+              <img src={item.image_url} alt={item.product_name} className="h-24 w-[72px] bg-secondary object-cover" />
+            ) : (
+              <div className="grid h-24 w-[72px] place-items-center bg-secondary text-muted-foreground" aria-hidden="true">
+                <Package className="size-5" strokeWidth={1.3} />
+              </div>
+            )}
+            <span className="absolute -right-2 -top-2 grid size-5 place-items-center rounded-full bg-foreground text-[11px] text-background">
+              {item.qty}
+            </span>
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col justify-between">
+            <div>
+              <h3 className="line-clamp-2 text-sm font-medium leading-snug">{item.product_name}</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {[item.color_label, item.size_label ? `Size ${item.size_label}` : null].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+            <p className="text-sm tabular-nums">{formatVND(item.line_total_vnd)}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OrderTotals({ order, total }: { order: StoreOrderDetail | null; total?: number }) {
+  const grand = total ?? order?.grand_total_vnd;
+  return (
+    <dl className="space-y-3 border-t border-border pt-5 text-sm">
+      {order && (
+        <>
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Tạm tính</dt>
+            <dd className="tabular-nums">{formatVND(order.subtotal_vnd)}</dd>
+          </div>
+          {order.discount_vnd > 0 && (
+            <div className="flex justify-between gap-4 text-emerald-700 dark:text-emerald-400">
+              <dt>Giảm giá{order.discount_code ? ` · ${order.discount_code}` : ""}</dt>
+              <dd className="tabular-nums">−{formatVND(order.discount_vnd)}</dd>
+            </div>
+          )}
+          <div className="flex justify-between gap-4">
+            <dt className="text-muted-foreground">Vận chuyển</dt>
+            <dd className="tabular-nums">{order.shipping_vnd === 0 ? "Miễn phí" : formatVND(order.shipping_vnd)}</dd>
+          </div>
+        </>
+      )}
+      {grand !== undefined && (
+        <div className="flex items-baseline justify-between gap-4 border-t border-border pt-4">
+          <dt className="text-sm">Tổng cộng</dt>
+          <dd className="font-serif text-3xl tabular-nums tracking-tight">{formatVND(grand)}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+function AddressBlock({ order }: { order: StoreOrderDetail }) {
+  if (!order.recipient) return null;
+  const addr =
+    order.shipping_address?.full_address ||
+    [order.shipping_address?.address_line, order.shipping_address?.district, order.shipping_address?.city]
+      .filter(Boolean)
+      .join(", ");
+  return (
+    <div className="border-t border-border pt-5 text-sm leading-relaxed">
+      <p className={eyebrow}>Giao đến</p>
+      <p className="mt-3 font-medium">
+        {order.recipient.full_name || order.recipient.recipient_name}
+        {order.recipient.phone && <span className="font-normal text-muted-foreground"> · {order.recipient.phone}</span>}
+      </p>
+      <p className="mt-1 text-muted-foreground">{addr || "Địa chỉ chưa có sẵn."}</p>
+    </div>
+  );
+}
+
+function CenterNote({ children, loading }: { children: React.ReactNode; loading?: boolean }) {
+  return (
+    <div className="grid min-h-[60vh] place-items-center px-4 text-center">
+      <div className="space-y-4">
+        {loading && <Loader2 className="mx-auto size-6 animate-spin text-muted-foreground" aria-hidden="true" />}
+        <div className="text-sm text-muted-foreground">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/* ================================================================== */
+/* Success                                                             */
+/* ================================================================== */
 
 function SuccessScreen({ done }: { done: Success }) {
   const { storeSettings } = useStore();
   const { refreshOrders } = useStore();
   const [order, setOrder] = useState<StoreOrderDetail | null>(null);
-  const [orderLoadFailed, setOrderLoadFailed] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -197,19 +385,14 @@ function SuccessScreen({ done }: { done: Success }) {
   }, [refreshOrders]);
 
   useEffect(() => {
-    if (!done.orderId) {
-      setOrderLoadFailed(true);
-      return;
-    }
+    if (!done.orderId) return;
     let active = true;
     void storeApi
       .order(done.orderId)
       .then((data) => {
         if (active) setOrder(data);
       })
-      .catch(() => {
-        if (active) setOrderLoadFailed(true);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -372,7 +555,7 @@ function SuccessScreen({ done }: { done: Success }) {
           </div>
 
           {/* Receipt and primary actions */}
-          <aside aria-labelledby="receipt-heading" className="overflow-hidden rounded-3xl border border-[#e5e5e5] bg-white shadow-[0_8px_32px_-20px_rgba(0,0,0,0.08)] lg:sticky lg:top-8">
+          <aside aria-labelledby="receipt-heading" className="overflow-hidden rounded-3xl border border-[#e5e5e5] bg-white shadow-[0_8px_32px_-20px_rgba(0,0,0,0.08)] lg:sticky lg:top-[calc(var(--header-height,80px)+1.5rem)]">
             <div className="bg-[#f2f2f2] px-5 py-6 sm:px-7">
               <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#666666]">Order confirmation</p>
               <h2 id="receipt-heading" className="font-serif text-2xl text-[#171717]">Một lựa chọn thật đẹp.</h2>
@@ -464,6 +647,10 @@ function SuccessScreen({ done }: { done: Success }) {
   );
 }
 
+/* ================================================================== */
+/* Awaiting bank transfer (VietQR)                                     */
+/* ================================================================== */
+
 function AwaitingBankScreen({
   awaiting,
   bankInfo,
@@ -481,7 +668,6 @@ function AwaitingBankScreen({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [orderDetail, setOrderDetail] = useState<StoreOrderDetail | null>(null);
   const [qrFailed, setQrFailed] = useState(false);
-  const [orderLoadFailed, setOrderLoadFailed] = useState(false);
   const [timeLeft, setTimeLeft] = useState<number>(() => {
     if (awaiting.createdAt) {
       const elapsed = Math.floor((Date.now() - awaiting.createdAt) / 1000);
@@ -494,12 +680,9 @@ function AwaitingBankScreen({
   onPaidRef.current = onPaid;
   onCancelledRef.current = onCancelled;
 
-  // Tick countdown timer
   useEffect(() => {
     if (timeLeft <= 0) return;
-    const id = window.setInterval(() => {
-      setTimeLeft((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
+    const id = window.setInterval(() => setTimeLeft((p) => (p > 0 ? p - 1 : 0)), 1000);
     return () => window.clearInterval(id);
   }, [timeLeft]);
 
@@ -508,38 +691,32 @@ function AwaitingBankScreen({
       () => {
         setCopiedKey(key);
         toast.success(`Đã sao chép ${label}`);
-        setTimeout(() => setCopiedKey((curr) => (curr === key ? null : curr)), 2000);
+        setTimeout(() => setCopiedKey((c) => (c === key ? null : c)), 2000);
       },
       () => toast.error("Không thể sao chép"),
     );
   };
 
-  // Fetch full order detail for right column
   useEffect(() => {
     let active = true;
     storeApi
       .order(awaiting.orderId)
       .then((data) => {
-        if (active) {
-          setOrderDetail(data);
-          if (data.placed_at) {
-            const placed = new Date(data.placed_at).getTime();
-            if (!Number.isNaN(placed)) {
-              const elapsed = Math.floor((Date.now() - placed) / 1000);
-              setTimeLeft(Math.max(0, ORDER_EXPIRE_SECONDS - elapsed));
-            }
+        if (!active) return;
+        setOrderDetail(data);
+        if (data.placed_at) {
+          const placed = new Date(data.placed_at).getTime();
+          if (!Number.isNaN(placed)) {
+            setTimeLeft(Math.max(0, ORDER_EXPIRE_SECONDS - Math.floor((Date.now() - placed) / 1000)));
           }
         }
       })
-      .catch(() => {
-        if (active) setOrderLoadFailed(true);
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
   }, [awaiting.orderId]);
 
-  // SePay / VietQR Image URL
   const bankCode = bankInfo.bank_code || bankInfo.bank_name || "MSB";
   const holder = bankInfo.account_name
     .normalize("NFD")
@@ -557,7 +734,6 @@ function AwaitingBankScreen({
   });
   const qr = `https://vietqr.app/img/?${q.toString()}`;
 
-  // High-Frequency Realtime Polling via dedicated public endpoint
   useEffect(() => {
     let stopped = false;
     const checkNow = async () => {
@@ -569,14 +745,14 @@ function AwaitingBankScreen({
           stopped = true;
           toast.success("Thanh toán thành công! Hệ thống đang xử lý đơn hàng.");
           void refreshOrders();
-          sessionStorage.removeItem("elane_awaiting_bank_order");
+          sessionStorage.removeItem(AWAITING_KEY);
           onPaidRef.current();
           return;
         }
         if (st.status === "cancelled" || st.payment_status === "failed") {
           stopped = true;
           toast.message("Đơn hàng đã bị hủy");
-          sessionStorage.removeItem("elane_awaiting_bank_order");
+          sessionStorage.removeItem(AWAITING_KEY);
           onCancelledRef.current();
         }
       } catch {
@@ -585,11 +761,8 @@ function AwaitingBankScreen({
     };
     void checkNow();
     const id = window.setInterval(() => void checkNow(), 1500);
-
     const handleFocus = () => {
-      if (document.visibilityState === "visible") {
-        void checkNow();
-      }
+      if (document.visibilityState === "visible") void checkNow();
     };
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleFocus);
@@ -609,12 +782,10 @@ function AwaitingBankScreen({
       if (st.is_paid) {
         toast.success("Thanh toán thành công! Đơn hàng đã được xác nhận.");
         void refreshOrders();
-        sessionStorage.removeItem("elane_awaiting_bank_order");
+        sessionStorage.removeItem(AWAITING_KEY);
         onPaidRef.current();
       } else {
-        toast.info(
-          "Hệ thống đang chờ ngân hàng đối soát. Quý khách vui lòng đợi từ 3 - 5 giây hoặc kiểm tra lại nội dung chuyển khoản.",
-        );
+        toast.info("Hệ thống đang chờ ngân hàng đối soát. Vui lòng đợi 3 - 5 giây hoặc kiểm tra lại nội dung chuyển khoản.");
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Chưa kiểm tra được trạng thái");
@@ -629,7 +800,7 @@ function AwaitingBankScreen({
     setCancelling(true);
     try {
       await storeApi.cancelOrder(awaiting.orderId);
-      sessionStorage.removeItem("elane_awaiting_bank_order");
+      sessionStorage.removeItem(AWAITING_KEY);
       toast.success("Đã hủy đơn hàng");
       onCancelled();
     } catch (err) {
@@ -639,184 +810,147 @@ function AwaitingBankScreen({
     }
   }
 
-  const copyButton = (key: string, label: string, value: string) => (
-    <button
-      type="button"
-      className="p-1.5 text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 rounded transition-colors cursor-pointer"
-      onClick={() => handleCopy(key, label, value)}
-      aria-label={copiedKey === key ? `Đã sao chép ${label}` : `Sao chép ${label}`}
-      title={`Sao chép ${label}`}
-    >
-      {copiedKey === key ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-    </button>
+  const row = (label: string, value: string, copyKey?: string, copyLabel?: string, copyValue?: string) => (
+    <div className="flex items-center justify-between gap-4 py-3.5">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="flex items-center gap-2 text-right font-medium tabular-nums">
+        {value}
+        {copyKey && (
+          <button
+            type="button"
+            onClick={() => handleCopy(copyKey, copyLabel!, copyValue ?? value)}
+            aria-label={copiedKey === copyKey ? `Đã sao chép ${copyLabel}` : `Sao chép ${copyLabel}`}
+            className="grid size-8 place-items-center text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {copiedKey === copyKey ? <Check className="size-4" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+          </button>
+        )}
+      </dd>
+    </div>
   );
 
-  return (
-    <main className="mx-auto max-w-[1280px] px-4 sm:px-8 py-10 sm:py-10">
-      <div className="grid gap-10 lg:grid-cols-[1fr_400px] xl:grid-cols-[1fr_440px] items-start">
-        <section aria-labelledby="payment-heading">
-          <div className="flex items-baseline justify-between mb-6 pb-3 border-b border-border">
-            <h2 id="payment-heading" className="text-xl sm:text-2xl font-serif">
-              Thanh toán qua VietQR
-            </h2>
-            <span className="text-xs uppercase tracking-wider text-muted-foreground">Chuyển khoản ngân hàng</span>
-          </div>
+  const expired = timeLeft <= 0;
+  const pct = Math.max(0, Math.min(100, (timeLeft / ORDER_EXPIRE_SECONDS) * 100));
 
-          <div className="bg-[#f6f6f2] dark:bg-muted/30 border border-border/80 p-6 sm:p-8 text-center">
-            <div
-              className={`inline-flex items-center justify-center gap-2 px-3.5 py-1.5 text-xs border mb-5 shadow-xs transition-colors ${timeLeft === 0
-                ? "border-red-300 bg-red-50 text-red-700 dark:bg-red-950 dark:border-red-800 dark:text-red-300"
-                : timeLeft <= 180
-                  ? "border-amber-300 bg-amber-50 text-amber-800 dark:bg-amber-950 dark:border-amber-800 dark:text-amber-300"
-                  : "border-border bg-background text-muted-foreground"
-                }`}
-              role="timer"
-              aria-live="polite"
-            >
-              <Clock className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                {timeLeft === 0 ? (
-                  <strong className="font-semibold">Đã hết thời gian thanh toán</strong>
-                ) : (
-                  <>
-                    Thời gian thanh toán còn lại:{" "}
-                    <strong className="font-semibold font-mono">{formatCountdown(timeLeft)}</strong>
-                  </>
-                )}
+  return (
+    <div className="grid lg:grid-cols-[1.1fr_1fr]">
+      <main className="px-4 py-10 sm:px-8 lg:py-16">
+        <div className="mx-auto w-full max-w-[460px] lg:ml-auto lg:mr-14">
+          <p className={eyebrow}>Bước cuối cùng</p>
+          <h1 className="mt-3 font-serif text-4xl leading-tight tracking-tight">Quét mã để thanh toán</h1>
+          <p aria-label="Số tiền thanh toán" className="mt-3 font-serif text-3xl tabular-nums">
+            {formatVND(awaiting.grandTotalVnd)}
+          </p>
+
+          <div className="mt-8 border border-border p-5">
+            {qrFailed ? (
+              <p role="alert" className="py-10 text-center text-sm text-muted-foreground">
+                Chưa tải được mã QR. Vui lòng dùng thông tin chuyển khoản bên dưới.
+              </p>
+            ) : (
+              <img
+                src={qr}
+                alt={`Mã thanh toán VietQR cho đơn ${awaiting.orderNumber}`}
+                width={320}
+                height={320}
+                loading="eager"
+                onError={() => setQrFailed(true)}
+                className={`mx-auto aspect-square w-full max-w-[320px] bg-white object-contain transition-opacity ${expired ? "opacity-30" : ""}`}
+              />
+            )}
+            <div className="mt-5 flex items-center justify-between gap-3 text-xs">
+              <span role="status" className="flex items-center gap-2 text-muted-foreground">
+                {!expired && <span className="size-1.5 animate-pulse rounded-full bg-foreground motion-reduce:animate-none" aria-hidden="true" />}
+                {expired ? "Đã hết thời gian thanh toán" : "Đang chờ thanh toán"}
+              </span>
+              <span role="timer" className={`tabular-nums ${timeLeft > 0 && timeLeft <= 180 ? "text-destructive" : ""}`}>
+                {formatCountdown(timeLeft)}
               </span>
             </div>
-
-            <p className="text-xs uppercase tracking-widest text-muted-foreground font-medium">Số tiền thanh toán</p>
-            <div className="text-3xl sm:text-4xl font-mono tracking-tight my-2 text-foreground font-normal">
-              {formatVND(awaiting.grandTotalVnd)}
+            <div className="mt-3 h-px bg-border" aria-hidden="true">
+              <div className="h-px bg-foreground transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} />
             </div>
-
-            <div className="relative mx-auto w-[248px] h-[248px] bg-white p-2.5 shadow-sm border border-border/80 flex items-center justify-center overflow-hidden my-4">
-              {qrFailed ? (
-                <p className="p-4 text-xs text-muted-foreground text-center" role="alert">
-                  Chưa tải được mã QR. Vui lòng dùng thông tin chuyển khoản bên dưới.
-                </p>
-              ) : (
-                <>
-                  <div className="absolute top-1.5 left-1.5 w-3.5 h-3.5 border-t-2 border-l-2 border-amber-600 rounded-tl pointer-events-none z-10" aria-hidden="true" />
-                  <div className="absolute top-1.5 right-1.5 w-3.5 h-3.5 border-t-2 border-r-2 border-amber-600 rounded-tr pointer-events-none z-10" aria-hidden="true" />
-                  <div className="absolute bottom-1.5 left-1.5 w-3.5 h-3.5 border-b-2 border-l-2 border-amber-600 rounded-bl pointer-events-none z-10" aria-hidden="true" />
-                  <div className="absolute bottom-1.5 right-1.5 w-3.5 h-3.5 border-b-2 border-r-2 border-amber-600 rounded-br pointer-events-none z-10" aria-hidden="true" />
-                  <div className="absolute inset-x-2 h-0.5 bg-gradient-to-r from-transparent via-amber-500 to-transparent shadow-[0_0_12px_rgba(245,158,11,0.95),0_0_4px_rgba(245,158,11,1)] animate-qr-scan pointer-events-none z-10" aria-hidden="true" />
-                  <img
-                    src={qr}
-                    alt={`Mã thanh toán VietQR cho đơn ${awaiting.orderNumber}`}
-                    loading="eager"
-                    className="w-full h-full object-contain select-none"
-                    onError={() => setQrFailed(true)}
-                  />
-                </>
-              )}
-            </div>
-
-            <p className="text-xs sm:text-[13px] text-muted-foreground mt-3 max-w-xs mx-auto leading-relaxed">
-              Mở ứng dụng ngân hàng, quét mã và xác nhận chuyển khoản.
-            </p>
-
             {!qrFailed && (
-              <div className="mt-3">
-                <a
-                  className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors"
-                  href={qr}
-                  download={`VietQR-${awaiting.orderNumber}.png`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Lưu / mở mã QR
-                </a>
-              </div>
+              <a
+                href={qr}
+                download={`VietQR-${awaiting.orderNumber}.png`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-4 inline-flex min-h-10 items-center gap-2 text-xs underline underline-offset-4 hover:text-muted-foreground"
+              >
+                <Download className="size-3.5" aria-hidden="true" /> Lưu / mở mã QR
+              </a>
             )}
           </div>
 
-          <p className="flex items-center justify-center gap-2.5 my-5 text-xs sm:text-[13px] text-muted-foreground" role="status">
-            <span className="relative flex h-2 w-2 shrink-0" aria-hidden="true">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600" />
-            </span>
-            Đang chờ thanh toán · Tự động cập nhật
-          </p>
+          <ol className="mt-8 space-y-3 text-sm text-muted-foreground">
+            {["Mở ứng dụng ngân hàng và chọn quét mã QR", "Kiểm tra số tiền và nội dung chuyển khoản", "Xác nhận — đơn hàng sẽ tự động cập nhật"].map((t, i) => (
+              <li key={t} className="flex gap-3">
+                <span className="font-serif text-foreground">0{i + 1}</span>
+                {t}
+              </li>
+            ))}
+          </ol>
 
-          <button
-            className="w-full min-h-[48px] bg-foreground text-background flex items-center justify-center gap-2 text-xs uppercase tracking-widest font-semibold hover:bg-foreground/90 transition-colors cursor-pointer disabled:opacity-50"
-            type="button"
-            onClick={() => void handleManualCheck()}
-            disabled={checkingManual}
-          >
-            {checkingManual ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
+          <button type="button" onClick={() => void handleManualCheck()} disabled={checkingManual} className={`${primaryBtn} mt-8`}>
+            {checkingManual && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
             {checkingManual ? "Đang kiểm tra…" : "Tôi đã chuyển khoản"}
           </button>
 
-          <details className="group mt-6 border-y border-border" key={qrFailed ? "fallback" : "normal"} open={qrFailed ? true : undefined}>
-            <summary className="flex items-center justify-between py-4 cursor-pointer text-xs uppercase tracking-wider font-semibold select-none list-none text-foreground hover:text-muted-foreground transition-colors">
-              <span>Chuyển khoản thủ công</span>
-              <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" />
+          <details className="group mt-6 border-y border-border" key={qrFailed ? "fb" : "nm"} open={qrFailed ? true : undefined}>
+            <summary className="flex cursor-pointer list-none items-center justify-between py-4 text-[12px] font-medium uppercase tracking-[0.18em]">
+              Chuyển khoản thủ công
+              <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
-            <dl className="pb-4 space-y-2.5 text-sm divide-y divide-border/40">
-              <div className="flex items-center justify-between pt-2.5">
-                <dt className="text-xs uppercase text-muted-foreground">Ngân hàng</dt>
-                <dd className="font-medium text-foreground">{bankInfo.bank_name || bankCode}</dd>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <dt className="text-xs uppercase text-muted-foreground">Chủ tài khoản</dt>
-                <dd className="font-medium text-foreground">{bankInfo.account_name}</dd>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <dt className="text-xs uppercase text-muted-foreground">Số tài khoản</dt>
-                <dd className="flex items-center gap-2 font-mono font-medium text-foreground">
-                  <span>{bankInfo.account_number}</span>
-                  {copyButton("acc", "số tài khoản", bankInfo.account_number)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <dt className="text-xs uppercase text-muted-foreground">Số tiền</dt>
-                <dd className="flex items-center gap-2 font-mono font-medium text-foreground">
-                  <span>{formatVND(awaiting.grandTotalVnd)}</span>
-                  {copyButton("amount", "số tiền", String(awaiting.grandTotalVnd))}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between pt-2.5">
-                <dt className="text-xs uppercase text-muted-foreground">Nội dung</dt>
-                <dd className="flex items-center gap-2 font-mono font-semibold text-foreground tracking-wider">
-                  <span>{awaiting.orderNumber}</span>
-                  {copyButton("des", "nội dung chuyển khoản", awaiting.orderNumber)}
-                </dd>
-              </div>
+            <dl className="divide-y divide-border/60 pb-2 text-sm">
+              {row("Ngân hàng", bankInfo.bank_name || bankCode)}
+              {row("Chủ tài khoản", bankInfo.account_name)}
+              {row("Số tài khoản", bankInfo.account_number, "acc", "số tài khoản")}
+              {row("Số tiền", formatVND(awaiting.grandTotalVnd), "amount", "số tiền", String(awaiting.grandTotalVnd))}
+              {row("Nội dung", awaiting.orderNumber, "des", "nội dung chuyển khoản")}
             </dl>
-            <p className="text-xs text-muted-foreground italic pb-3">Chuyển đúng số tiền và nội dung để đơn hàng được xác nhận.</p>
+            <p className="pb-4 text-xs text-muted-foreground">Chuyển đúng số tiền và nội dung để đơn hàng được xác nhận.</p>
           </details>
 
-          <div className="mt-6 flex justify-center">
-            <button
-              className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-4 transition-colors cursor-pointer disabled:opacity-50"
-              type="button"
-              disabled={cancelling}
-              onClick={() => void cancel()}
-            >
-              {cancelling ? "Đang hủy…" : "Hủy đơn hàng"}
-            </button>
-          </div>
+          <button
+            type="button"
+            disabled={cancelling}
+            onClick={() => void cancel()}
+            className="mt-6 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
+          >
+            {cancelling ? "Đang hủy…" : "Hủy đơn hàng"}
+          </button>
+        </div>
+      </main>
 
-          <span className="sr-only" role="status">
-            {copiedKey ? "Đã sao chép thông tin chuyển khoản" : ""}
-          </span>
-        </section>
-
-        <PaymentOrderSummary
-          order={orderDetail}
-          total={awaiting.grandTotalVnd}
-          orderNumber={awaiting.orderNumber}
-          failed={orderLoadFailed}
-        />
-      </div>
-    </main>
+      <aside aria-label="Đơn hàng" className="border-t border-border bg-secondary/40 px-4 py-10 sm:px-8 lg:border-l lg:border-t-0 lg:py-16">
+        <div className="mx-auto w-full max-w-[460px] lg:mx-0 lg:ml-14">
+          <p className={eyebrow}>#{awaiting.orderNumber}</p>
+          <h2 className="mb-7 mt-2 font-serif text-2xl">Đơn hàng của bạn</h2>
+          {orderDetail ? (
+            <>
+              <OrderLines order={orderDetail} />
+              <div className="mt-6">
+                <OrderTotals order={orderDetail} total={awaiting.grandTotalVnd} />
+              </div>
+              <div className="mt-6">
+                <AddressBlock order={orderDetail} />
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground" role="status">
+              Đang tải đơn hàng…
+            </p>
+          )}
+        </div>
+      </aside>
+    </div>
   );
 }
+
+/* ================================================================== */
+/* Checkout                                                            */
+/* ================================================================== */
 
 function Checkout() {
   const { cart, placeOrder, user, sessionReady, refreshOrders, setCartOpen, buyNowItem, storeSettings, storeSettingsReady, refreshStoreSettings } = useStore();
@@ -835,8 +969,7 @@ function Checkout() {
   const checkoutItems = isBuyNowMode && buyNowItem ? [buyNowItem] : cart;
   const currentSubtotal = checkoutItems.reduce((acc, it) => {
     const p = products.find((x) => x.id === it.productId);
-    const pr = getCartItemUnitPrice(it, p);
-    return acc + pr * it.qty;
+    return acc + getCartItemUnitPrice(it, p) * it.qty;
   }, 0);
 
   const [awaiting, setAwaiting] = useState<AwaitingBank | null>(null);
@@ -844,23 +977,10 @@ function Checkout() {
   const [pay, setPay] = useState<"cod" | "bank">("cod");
   const paymentOptions = [
     ...(storeSettings.payments.codEnabled
-      ? [
-        {
-          value: "cod" as const,
-          label: "Thanh toán khi nhận hàng",
-          description: "Thanh toán bằng tiền mặt khi nhận hàng tại địa chỉ của bạn.",
-        },
-      ]
+      ? [{ value: "cod" as const, label: "Thanh toán khi nhận hàng (COD)", description: "Thanh toán bằng tiền mặt khi nhận hàng tại địa chỉ của bạn.", Icon: Wallet }]
       : []),
     ...(storeSettings.payments.bankEnabled
-      ? [
-        {
-          value: "bank" as const,
-          label: "Chuyển khoản ngân hàng",
-          description:
-            "Chuyển khoản qua tài khoản ngân hàng của ÉLANE. Xác nhận đơn hàng nhanh chóng.",
-        },
-      ]
+      ? [{ value: "bank" as const, label: "Chuyển khoản ngân hàng (VietQR)", description: "Quét mã VietQR bằng ứng dụng ngân hàng ở bước tiếp theo. Đơn hàng được xác nhận tự động.", Icon: Landmark }]
       : []),
   ];
   const [bankInfo, setBankInfo] = useState<BankInfo | null>(null);
@@ -870,29 +990,46 @@ function Checkout() {
   const [applied, setApplied] = useState<{ code: string; discount_vnd: number } | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponBusy, setCouponBusy] = useState(false);
+  const [rewardAccount, setRewardAccount] = useState<{ userId: string; data: StoreRewards } | null>(null);
+  const [usePoints, setUsePoints] = useState(false);
+  const [requestedPoints, setRequestedPoints] = useState<number | null>(null);
+  const userId = user?.id;
+  useEffect(() => {
+    setUsePoints(false);
+    setRequestedPoints(null);
+    if (!userId) return;
+    let active = true;
+    void storeApi
+      .rewards()
+      .then((data) => {
+        if (active) setRewardAccount({ userId, data });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [userId]);
   const [selectedCity, setSelectedCity] = useState<string>("");
   const [selectedDistrict, setSelectedDistrict] = useState<string>("");
   useEffect(() => {
-    const selectedPaymentEnabled = pay === "cod"
-      ? storeSettings.payments.codEnabled
-      : storeSettings.payments.bankEnabled;
-    if (!selectedPaymentEnabled) {
+    const enabled = pay === "cod" ? storeSettings.payments.codEnabled : storeSettings.payments.bankEnabled;
+    if (!enabled) {
       if (storeSettings.payments.codEnabled) setPay("cod");
       else if (storeSettings.payments.bankEnabled) setPay("bank");
     }
   }, [pay, storeSettings.payments.bankEnabled, storeSettings.payments.codEnabled]);
 
-  const shipping = currentSubtotal >= storeSettings.shipping.freeShippingFromVnd
-    ? 0
-    : storeSettings.shipping.feeVnd;
-  const discount = applied?.discount_vnd ?? 0;
+  const freeFrom = storeSettings.shipping.freeShippingFromVnd;
+  const shipping = currentSubtotal >= freeFrom ? 0 : storeSettings.shipping.feeVnd;
+  const rewards = rewardAccount && rewardAccount.userId === userId ? rewardAccount.data : null;
+  const redeemable = rewards
+    ? Math.max(0, Math.min(rewards.balance, Math.floor((currentSubtotal * rewards.rules.max_discount_percent) / (100 * rewards.rules.redeem_value_vnd))))
+    : 0;
+  const pointsToUse = usePoints && !applied ? Math.min(redeemable, requestedPoints ?? redeemable) : 0;
+  const rewardDiscount = pointsToUse * (rewards?.rules.redeem_value_vnd ?? 0);
+  const discount = applied?.discount_vnd ?? rewardDiscount;
   const grand = Math.max(0, currentSubtotal + shipping - discount);
   const availableDistricts = selectedCity ? getDistrictsByProvince(selectedCity) : [];
-
-  const handleCityChange = (c: string) => {
-    setSelectedCity(c);
-    setSelectedDistrict("");
-  };
 
   async function applyCoupon() {
     setCouponError(null);
@@ -904,6 +1041,7 @@ function Checkout() {
     setCouponBusy(true);
     try {
       const res = await storeApi.previewCoupon({ code, subtotal_vnd: currentSubtotal });
+      setUsePoints(false);
       setApplied({ code: res.code, discount_vnd: res.discount_vnd });
       setCouponInput(res.code);
     } catch (err) {
@@ -914,7 +1052,7 @@ function Checkout() {
     }
   }
 
-  // Restore awaiting order on reload if user had placed bank transfer order
+  // Restore awaiting / finished order on reload
   useEffect(() => {
     if (search.orderId) {
       setLoadingOrder(true);
@@ -923,33 +1061,24 @@ function Checkout() {
           if (st.is_paid) {
             setSuccess({ orderId: st.id, orderNumber: st.order_number, paymentMethod: (st.payment_method as "bank" | "cod") || "bank" });
           } else if (st.payment_method === "bank" && st.status === "pending") {
-            setAwaiting({
-              orderId: st.id,
-              orderNumber: st.order_number,
-              grandTotalVnd: st.grand_total_vnd,
-              createdAt: Date.now(),
-            });
+            setAwaiting({ orderId: st.id, orderNumber: st.order_number, grandTotalVnd: st.grand_total_vnd, createdAt: Date.now() });
           } else if (st.status === "cancelled" || st.payment_status === "failed") {
             toast.error("Đơn hàng này đã bị hủy hoặc hết hạn thanh toán");
             try {
-              sessionStorage.removeItem("elane_awaiting_bank_order");
+              sessionStorage.removeItem(AWAITING_KEY);
             } catch { }
             void nav({ to: "/", search: {}, replace: true });
           } else if (st.payment_method === "cod") {
             setSuccess({ orderId: st.id, orderNumber: st.order_number, paymentMethod: "cod" });
           }
         })
-        .catch(() => {
-          toast.error("Không tìm thấy thông tin đơn hàng");
-        })
-        .finally(() => {
-          setLoadingOrder(false);
-        });
+        .catch(() => toast.error("Không tìm thấy thông tin đơn hàng"))
+        .finally(() => setLoadingOrder(false));
       return;
     }
 
     try {
-      const saved = sessionStorage.getItem("elane_awaiting_bank_order");
+      const saved = sessionStorage.getItem(AWAITING_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as AwaitingBank;
         if (parsed?.orderId) {
@@ -958,23 +1087,21 @@ function Checkout() {
           checkPaymentStatus(parsed.orderId)
             .then((st) => {
               if (st.is_paid) {
-                sessionStorage.removeItem("elane_awaiting_bank_order");
+                sessionStorage.removeItem(AWAITING_KEY);
                 setSuccess({ orderId: st.id, orderNumber: st.order_number, paymentMethod: "bank" });
                 void nav({ to: "/thanh-toan", search: { orderId: st.id }, replace: true });
               } else if (st.status !== "cancelled" && st.payment_status !== "failed") {
                 setAwaiting(parsed);
                 void nav({ to: "/thanh-toan", search: { orderId: parsed.orderId }, replace: true });
               } else {
-                sessionStorage.removeItem("elane_awaiting_bank_order");
+                sessionStorage.removeItem(AWAITING_KEY);
               }
             })
             .catch(() => {
               setAwaiting(parsed);
               void nav({ to: "/thanh-toan", search: { orderId: parsed.orderId }, replace: true });
             })
-            .finally(() => {
-              setLoadingOrder(false);
-            });
+            .finally(() => setLoadingOrder(false));
         }
       }
     } catch {
@@ -987,7 +1114,7 @@ function Checkout() {
     if (!user) {
       void nav({
         to: "/dang-nhap",
-        search: { next: search.orderId ? `/thanh-toan?orderId=${search.orderId}` : (isBuyNowMode ? "/thanh-toan?buyNow=true" : "/thanh-toan") },
+        search: { next: search.orderId ? `/thanh-toan?orderId=${search.orderId}` : isBuyNowMode ? "/thanh-toan?buyNow=true" : "/thanh-toan" },
       });
     }
   }, [sessionReady, user, nav, isBuyNowMode, search.orderId]);
@@ -1010,18 +1137,63 @@ function Checkout() {
     };
   }, [pay, awaiting]);
 
-  if (loadingOrder) {
-    return (
-      <div className="py-32 text-center space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">Đang tải thông tin đơn hàng…</p>
-      </div>
-    );
-  }
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (pay === "bank" && !bankInfo) {
+      toast.error("Chưa cấu hình tài khoản ngân hàng");
+      return;
+    }
+    const f = new FormData(e.currentTarget);
+    const cityVal = selectedCity || String(f.get("city") || "");
+    const districtVal = selectedDistrict || String(f.get("district") || "");
+    const addressVal = String(f.get("address") || "").trim();
+    if (!cityVal) return void toast.error("Vui lòng chọn Tỉnh / Thành phố");
+    if (!districtVal) return void toast.error("Vui lòng chọn Quận / Huyện");
+    if (!addressVal) return void toast.error("Vui lòng nhập địa chỉ cụ thể");
 
-  if (success) {
-    return <SuccessScreen done={success} />;
-  }
+    void (async () => {
+      setSubmitting(true);
+      try {
+        const noteVal = String(f.get("note") || "").trim();
+        const result = await placeOrder({
+          fullName: String(f.get("name")),
+          phone: String(f.get("phone")),
+          email: String(f.get("email")),
+          address: addressVal,
+          city: cityVal,
+          district: districtVal,
+          paymentMethod: pay,
+          total: grand,
+          ...(noteVal ? { note: noteVal } : {}),
+          ...(applied?.code ? { couponCode: applied.code } : {}),
+          ...(pointsToUse ? { rewardsPoints: pointsToUse } : {}),
+          isBuyNow: isBuyNowMode,
+        });
+        if (result.paymentMethod === "bank") {
+          const aw: AwaitingBank = { orderId: result.id, orderNumber: result.orderNumber, grandTotalVnd: result.grandTotalVnd, createdAt: Date.now() };
+          try {
+            sessionStorage.setItem(AWAITING_KEY, JSON.stringify(aw));
+          } catch { }
+          setAwaiting(aw);
+        } else {
+          try {
+            sessionStorage.removeItem(AWAITING_KEY);
+          } catch { }
+          setSuccess({ orderId: result.id, orderNumber: result.orderNumber, paymentMethod: "cod" });
+        }
+        void nav({ to: "/thanh-toan", search: { orderId: result.id }, replace: true });
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Đặt hàng thất bại");
+      } finally {
+        setSubmitting(false);
+      }
+    })();
+  };
+
+  /* ---------- early states ---------- */
+
+  if (loadingOrder) return <CenterNote loading>Đang tải thông tin đơn hàng…</CenterNote>;
+  if (success) return <SuccessScreen done={success} />;
 
   if (awaiting && bankInfo) {
     return (
@@ -1030,7 +1202,7 @@ function Checkout() {
         bankInfo={bankInfo}
         onPaid={() => {
           try {
-            sessionStorage.removeItem("elane_awaiting_bank_order");
+            sessionStorage.removeItem(AWAITING_KEY);
           } catch { }
           void refreshOrders();
           setSuccess({ orderId: awaiting.orderId, orderNumber: awaiting.orderNumber, paymentMethod: "bank" });
@@ -1039,7 +1211,7 @@ function Checkout() {
         }}
         onCancelled={() => {
           try {
-            sessionStorage.removeItem("elane_awaiting_bank_order");
+            sessionStorage.removeItem(AWAITING_KEY);
           } catch { }
           setAwaiting(null);
           void nav({ to: "/", search: {}, replace: true });
@@ -1047,472 +1219,380 @@ function Checkout() {
       />
     );
   }
+  if (awaiting && !bankInfo) return <CenterNote loading>Đang tải thông tin chuyển khoản VietQR…</CenterNote>;
+  if (!sessionReady || !user) return <CenterNote>Đang chuyển tới đăng nhập…</CenterNote>;
 
-  if (awaiting && !bankInfo) {
+  if (checkoutItems.length === 0) {
     return (
-      <div className="py-32 text-center space-y-3">
-        <Loader2 className="h-8 w-8 animate-spin mx-auto text-muted-foreground" />
-        <p className="text-sm text-muted-foreground">Đang tải thông tin chuyển khoản VietQR…</p>
-      </div>
-    );
-  }
-
-  if (!sessionReady || !user) {
-    return (
-      <div className="py-32 text-center text-muted-foreground">
-        Đang chuyển tới đăng nhập…
-      </div>
-    );
-  }
-
-  if (checkoutItems.length === 0)
-    return (
-      <div className="py-32 text-center space-y-4">
-        <h1 className="text-3xl font-serif">
+      <CenterNote>
+        <h1 className="font-serif text-3xl text-foreground">
           {isBuyNowMode ? "Không có sản phẩm nào cần thanh toán" : "Giỏ hàng của bạn đang trống"}
         </h1>
-        <p className="text-xs text-muted-foreground">Hãy chọn các thiết kế thanh lịch từ bộ sưu tập của chúng tôi.</p>
-        <Link
-          to="/"
-          className="inline-block border border-foreground px-8 py-3 text-xs uppercase tracking-widest hover:bg-foreground hover:text-background transition-colors"
-        >
+        <p className="mt-3">Hãy chọn các thiết kế từ bộ sưu tập của chúng tôi.</p>
+        <Link to="/" className={`${ghostBtn} mx-auto mt-8 max-w-xs`}>
           Khám phá bộ sưu tập
         </Link>
-      </div>
+      </CenterNote>
     );
+  }
+
+  /* ---------- order summary (rendered twice: mobile accordion + desktop column) ---------- */
+
+  const renderSummary = (sfx: string) => (
+    <>
+      <ul className="divide-y divide-border/70">
+        {checkoutItems.map((it, i) => {
+          const p = products.find((x) => x.id === it.productId);
+          const img = getCartItemImage(it, p);
+          const name = p?.name ?? it.productName ?? "Sản phẩm";
+          const price = getCartItemUnitPrice(it, p) * it.qty;
+          const slug = p?.slug ?? it.productSlug;
+          const thumb = img ? (
+            <img src={img} alt={name} className="h-24 w-[72px] bg-secondary object-cover" />
+          ) : (
+            <div className="h-24 w-[72px] bg-secondary" />
+          );
+          return (
+            <li key={i} className="flex gap-4 py-5 first:pt-0">
+              <div className="relative shrink-0">
+                {slug ? (
+                  <Link to="/san-pham/$slug" params={{ slug }} aria-label={name}>
+                    {thumb}
+                  </Link>
+                ) : (
+                  thumb
+                )}
+                <span className="absolute -right-2 -top-2 grid size-5 place-items-center rounded-full bg-foreground text-[11px] text-background">
+                  {it.qty}
+                </span>
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col justify-between">
+                <div>
+                  <p className="line-clamp-2 text-sm font-medium leading-snug">{name}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {it.colorName ? `${it.colorName} · ` : ""}Size {it.size}
+                  </p>
+                </div>
+                <p className="text-sm tabular-nums">{formatVND(price)}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {/* Coupon */}
+      <div className="mt-6 border-t border-border pt-6">
+        <label htmlFor={`coupon-${sfx}`} className="sr-only">
+          Mã giảm giá
+        </label>
+        <div className="flex gap-2">
+          <input
+            id={`coupon-${sfx}`}
+            value={couponInput}
+            onChange={(e) => setCouponInput(e.target.value)}
+            disabled={!!applied}
+            placeholder="Mã giảm giá"
+            className={`h-12 min-w-0 flex-1 uppercase placeholder:normal-case disabled:bg-secondary/60 ${fieldBase}`}
+          />
+          {applied ? (
+            <button
+              type="button"
+              onClick={() => {
+                setApplied(null);
+                setCouponError(null);
+              }}
+              className="h-12 shrink-0 border border-border px-5 text-xs font-medium uppercase tracking-[0.14em] hover:border-foreground"
+            >
+              Gỡ
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={couponBusy || !couponInput.trim()}
+              onClick={() => void applyCoupon()}
+              className="h-12 shrink-0 border border-foreground px-5 text-xs font-medium uppercase tracking-[0.14em] transition-colors hover:bg-foreground hover:text-background disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-foreground"
+            >
+              {couponBusy ? <Loader2 className="size-4 animate-spin" aria-label="Đang kiểm tra mã" /> : "Áp dụng"}
+            </button>
+          )}
+        </div>
+        {couponError && (
+          <p role="alert" className="mt-2 text-xs text-destructive">
+            {couponError}
+          </p>
+        )}
+      </div>
+
+      {/* Reward points */}
+      {rewards && redeemable > 0 && (
+        <div className="mt-5 text-sm">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              className="mt-1 size-4 accent-foreground"
+              disabled={!!applied || couponBusy || submitting}
+              checked={usePoints && !applied}
+              onChange={(e) => setUsePoints(e.target.checked)}
+            />
+            <span>
+              <span className="block font-medium">Dùng điểm thưởng ÉLANE</span>
+              <span className="mt-0.5 block text-xs text-muted-foreground">
+                {applied
+                  ? "Gỡ mã giảm giá để dùng điểm."
+                  : `Số dư ${rewards.balance.toLocaleString("vi-VN")} điểm · tối đa ${rewards.rules.max_discount_percent}% tiền hàng`}
+              </span>
+            </span>
+          </label>
+          {usePoints && !applied && (
+            <label className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 pl-7 text-xs">
+              Số điểm dùng
+              <input
+                type="number"
+                min={0}
+                max={redeemable}
+                step={1}
+                disabled={submitting}
+                value={pointsToUse || ""}
+                onChange={(e) => setRequestedPoints(Math.max(0, Math.min(redeemable, Math.floor(Number(e.target.value) || 0))))}
+                className="h-9 w-24 border border-border bg-background px-2 tabular-nums outline-none focus:border-foreground"
+              />
+              <span className="text-muted-foreground">Tối đa {redeemable.toLocaleString("vi-VN")}</span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {/* Totals */}
+      <dl className="mt-6 space-y-3 border-t border-border pt-6 text-sm">
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Tạm tính</dt>
+          <dd className="tabular-nums">{formatVND(currentSubtotal)}</dd>
+        </div>
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Vận chuyển</dt>
+          <dd className="tabular-nums">{shipping ? formatVND(shipping) : "Miễn phí"}</dd>
+        </div>
+        {applied && (
+          <div className="flex justify-between gap-4 text-emerald-700 dark:text-emerald-400">
+            <dt>Giảm giá · {applied.code}</dt>
+            <dd className="tabular-nums">−{formatVND(applied.discount_vnd)}</dd>
+          </div>
+        )}
+        {rewardDiscount > 0 && (
+          <div className="flex justify-between gap-4 text-emerald-700 dark:text-emerald-400">
+            <dt>Điểm ÉLANE</dt>
+            <dd className="tabular-nums">−{formatVND(rewardDiscount)}</dd>
+          </div>
+        )}
+        <div className="flex items-baseline justify-between gap-4 border-t border-border pt-5">
+          <dt className="text-sm">Tổng cộng</dt>
+          <dd className="font-serif text-3xl tabular-nums tracking-tight">{formatVND(grand)}</dd>
+        </div>
+      </dl>
+
+      {freeFrom > 0 && (
+        <div className="mt-6 text-xs text-muted-foreground">
+          <p className="flex items-center gap-2">
+            <Truck className="size-4 shrink-0" aria-hidden="true" strokeWidth={1.5} />
+            {currentSubtotal >= freeFrom
+              ? "Đơn hàng của bạn được miễn phí vận chuyển."
+              : `Mua thêm ${formatVND(freeFrom - currentSubtotal)} để được miễn phí vận chuyển.`}
+          </p>
+          <div className="mt-2.5 h-px bg-border" aria-hidden="true">
+            <div className="h-px bg-foreground transition-[width]" style={{ width: `${Math.min(100, (currentSubtotal / freeFrom) * 100)}%` }} />
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  const submitDisabled = submitting || !storeSettingsReady || paymentOptions.length === 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1720px] px-4 py-8 sm:px-6 lg:px-8 lg:py-12 2xl:px-12">
-      <h1 className="text-4xl">Thanh toán</h1>
-      <form
-        className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12 xl:gap-14"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (pay === "bank" && !bankInfo) {
-            toast.error("Chưa cấu hình tài khoản ngân hàng");
-            return;
-          }
-          const f = new FormData(e.currentTarget);
-          const cityVal = selectedCity || String(f.get("city") || "");
-          const districtVal = selectedDistrict || String(f.get("district") || "");
-          const addressVal = String(f.get("address") || "").trim();
+    <form id="checkout-form" onSubmit={handleSubmit} className="pb-28 lg:grid lg:grid-cols-[1.1fr_1fr] lg:pb-0">
+      {/* Mobile: collapsible summary */}
+      <details className="group border-b border-border bg-secondary/40 lg:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-4 text-sm sm:px-8">
+          <span className="flex items-center gap-2">
+            Xem đơn hàng ({checkoutItems.length})
+            <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </span>
+          <span className="font-serif text-xl tabular-nums">{formatVND(grand)}</span>
+        </summary>
+        <div className="px-4 pb-8 pt-2 sm:px-8">{renderSummary("m")}</div>
+      </details>
 
-          if (!cityVal) {
-            toast.error("Vui lòng chọn Tỉnh / Thành phố");
-            return;
-          }
-          if (!districtVal) {
-            toast.error("Vui lòng chọn Quận / Huyện");
-            return;
-          }
-          if (!addressVal) {
-            toast.error("Vui lòng nhập địa chỉ cụ thể");
-            return;
-          }
+      {/* Left: form */}
+      <div className="px-4 py-6 sm:px-8 sm:py-8 lg:py-14">
+        <div className="mx-auto w-full max-w-[600px] lg:ml-auto lg:mr-14">
+          <Crumbs current={1} />
+          <h1 className="mb-7 mt-5 font-serif text-3xl tracking-tight sm:mb-10 sm:mt-8 sm:text-5xl">Thanh toán</h1>
 
-          void (async () => {
-            setSubmitting(true);
-            try {
-              const noteVal = String(f.get("note") || "").trim();
-              const result = await placeOrder({
-                fullName: String(f.get("name")),
-                phone: String(f.get("phone")),
-                email: String(f.get("email")),
-                address: addressVal,
-                city: cityVal,
-                district: districtVal,
-                paymentMethod: pay,
-                total: grand,
-                ...(noteVal ? { note: noteVal } : {}),
-                ...(applied?.code ? { couponCode: applied.code } : {}),
-                isBuyNow: isBuyNowMode,
-              });
-              if (result.paymentMethod === "bank") {
-                const aw: AwaitingBank = {
-                  orderId: result.id,
-                  orderNumber: result.orderNumber,
-                  grandTotalVnd: result.grandTotalVnd,
-                  createdAt: Date.now(),
-                };
-                try {
-                  sessionStorage.setItem("elane_awaiting_bank_order", JSON.stringify(aw));
-                } catch { }
-                setAwaiting(aw);
-                void nav({ to: "/thanh-toan", search: { orderId: result.id }, replace: true });
-              } else {
-                try {
-                  sessionStorage.removeItem("elane_awaiting_bank_order");
-                } catch { }
-                setSuccess({ orderId: result.id, orderNumber: result.orderNumber, paymentMethod: "cod" });
-                void nav({ to: "/thanh-toan", search: { orderId: result.id }, replace: true });
-              }
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : "Đặt hàng thất bại");
-            } finally {
-              setSubmitting(false);
-            }
-          })();
-        }}
-      >
-        <div className="space-y-10">
-          <fieldset className="space-y-4">
-            <legend className="mb-4 text-sm uppercase tracking-widest font-semibold">Thông tin giao hàng</legend>
-            <div className="grid gap-3 md:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-[13.5px] uppercase tracking-wider text-muted-foreground">
-                  Họ và tên <span className="text-destructive">*</span>
-                </label>
-                <input required name="name" defaultValue={user.name} placeholder="Họ và tên" className={input} aria-label="Họ và tên" />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[13.5px] uppercase tracking-wider text-muted-foreground">
-                  Số điện thoại <span className="text-destructive">*</span>
-                </label>
-                <input
-                  required
-                  name="phone"
-                  type="tel"
-                  defaultValue={user.phone}
-                  placeholder="Số điện thoại"
-                  className={input}
-                  aria-label="Số điện thoại"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="mb-1.5 block text-[13.5px] uppercase tracking-wider text-muted-foreground">
-                Email nhận thông báo <span className="text-destructive">*</span>
-              </label>
-              <input required name="email" type="email" defaultValue={user.email} placeholder="Email" className={input} aria-label="Email" />
-            </div>
-
-            {/* Chuẩn Tỉnh thành & Quận huyện Việt Nam */}
-            <div className="grid gap-3 md:grid-cols-2">
-              <div>
-                <label className="mb-1.5 block text-[13.5px] uppercase tracking-wider text-muted-foreground">
-                  Tỉnh / Thành phố <span className="text-destructive">*</span>
-                </label>
-                <select
-                  required
-                  name="city"
-                  value={selectedCity}
-                  onChange={(e) => handleCityChange(e.target.value)}
-                  className={input}
-                  aria-label="Tỉnh / Thành phố"
-                >
-                  <option value="">-- Chọn Tỉnh / Thành phố --</option>
-                  {VIETNAM_PROVINCES.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1.5 block text-[13.5px] uppercase tracking-wider text-muted-foreground">
-                  Quận / Huyện <span className="text-destructive">*</span>
-                </label>
-                <select
-                  required
-                  name="district"
-                  value={selectedDistrict}
-                  onChange={(e) => setSelectedDistrict(e.target.value)}
-                  disabled={!selectedCity}
-                  className={`${input} ${!selectedCity ? "cursor-not-allowed opacity-50 bg-secondary/30" : ""}`}
-                  aria-label="Quận / Huyện"
-                >
-                  <option value="">
-                    {selectedCity ? "-- Chọn Quận / Huyện --" : "-- Chọn Tỉnh / Thành trước --"}
-                  </option>
-                  {availableDistricts.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[13.5px] uppercase tracking-wider text-muted-foreground">
-                Địa chỉ cụ thể <span className="text-destructive">*</span>
-              </label>
-              <input
-                required
-                name="address"
-                placeholder="Số nhà, tên tòa nhà, tên đường, phường / xã..."
-                className={input}
-                aria-label="Địa chỉ cụ thể"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[13.5px] uppercase tracking-wider text-muted-foreground">
-                Ghi chú giao hàng
-              </label>
-              <textarea
-                name="note"
-                placeholder="Ghi chú đơn hàng (ví dụ: giao giờ hành chính, gọi trước khi giao...)"
-                className={input}
-                rows={3}
-                aria-label="Ghi chú"
-              />
-            </div>
-          </fieldset>
-
-          <fieldset className=" pt-5">
-            <legend className="mb-4 text-sm font-semibold uppercase tracking-widest">
-              Phương thức thanh toán
-            </legend>
-            {paymentOptions.length ? (
+          <div className="space-y-8 sm:space-y-10">
+            <Section no="01" title="Thông tin nhận hàng">
               <div className="space-y-3">
-                <div
-                  className={`grid gap-3 ${paymentOptions.length > 1 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"
-                    }`}
-                >
-                  {paymentOptions.map(({ value, label, description }) => {
-                    const selected = pay === value;
-                    const PaymentIcon = value === "cod" ? Wallet : Landmark;
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <FloatField label="Họ và tên" name="name" required defaultValue={user.name} autoComplete="name" />
+                  <FloatField label="Số điện thoại" name="phone" type="tel" inputMode="tel" required defaultValue={user.phone} autoComplete="tel" />
+                </div>
+                <FloatField label="Email nhận thông báo" name="email" type="email" required defaultValue={user.email} autoComplete="email" />
+              </div>
+            </Section>
+
+            <Section no="02" title="Địa chỉ giao hàng">
+              <div className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <SelectField
+                    label="Tỉnh / Thành phố"
+                    name="city"
+                    value={selectedCity}
+                    onChange={(v) => {
+                      setSelectedCity(v);
+                      setSelectedDistrict("");
+                    }}
+                  >
+                    <option value=""></option>
+                    {VIETNAM_PROVINCES.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </SelectField>
+                  <SelectField label="Quận / Huyện" name="district" value={selectedDistrict} onChange={setSelectedDistrict} disabled={!selectedCity}>
+                    <option value=""></option>
+                    {availableDistricts.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+                <FloatField label="Số nhà, tên đường, phường / xã" name="address" required autoComplete="street-address" />
+                <FloatTextarea label="Ghi chú giao hàng (không bắt buộc)" name="note" />
+              </div>
+            </Section>
+
+            <Section no="03" title="Phương thức thanh toán">
+              {paymentOptions.length ? (
+                <div role="radiogroup" aria-label="Phương thức thanh toán" className="divide-y divide-border border border-border">
+                  {paymentOptions.map(({ value, label, description, Icon }) => {
+                    const checked = pay === value;
                     return (
                       <label
                         key={value}
-                        className={`flex min-w-0 w-full cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-3 text-left transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foreground sm:gap-3 sm:px-3.5 sm:py-3.5 ${selected
-                            ? "border-[#c5ad8b] bg-[#fbf8f3] shadow-[0_0_0_1px_rgba(197,173,139,0.18)]"
-                            : "border-border/80 bg-white shadow-sm hover:border-[#c5ad8b]/70"
-                          }`}
+                        className={`block cursor-pointer px-5 py-4 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-foreground/30 has-[:focus-visible]:ring-inset ${
+                          checked ? "bg-secondary/50" : "hover:bg-secondary/25"
+                        }`}
                       >
                         <input
                           type="radio"
                           name="pay"
                           value={value}
-                          checked={selected}
+                          checked={checked}
                           onChange={() => setPay(value)}
-                          className="h-4 w-4 shrink-0 accent-[#ad8f61] sm:h-[18px] sm:w-[18px]"
-                          aria-label={label}
+                          className="sr-only"
                         />
-                        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#f1ede7] sm:h-14 sm:w-14">
-                          <PaymentIcon
+                        <span className="flex items-center gap-4">
+                          <span
                             aria-hidden="true"
-                            className={`h-6 w-6 ${selected ? "text-[#9a7c50]" : "text-foreground"}`}
-                            strokeWidth={1.7}
+                            className={`grid size-5 shrink-0 place-items-center rounded-full border transition-all duration-150 ${
+                              checked
+                                ? "border-foreground bg-foreground text-background"
+                                : "border-foreground/35 bg-white"
+                            }`}
+                          >
+                            {checked && <Check className="size-3" strokeWidth={2.6} />}
+                          </span>
+                          <span className="flex-1 text-[15px] font-medium">{label}</span>
+                          <Icon
+                            className={`size-5 transition-colors ${
+                              checked ? "text-foreground" : "text-muted-foreground"
+                            }`}
+                            strokeWidth={1.4}
+                            aria-hidden="true"
                           />
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-semibold leading-snug text-foreground sm:text-[15px]">
-                            {label} {value === "cod" ? "(COD)" : ""}
-                          </span>
-                          <span className="mt-1.5 block text-xs leading-relaxed text-muted-foreground sm:text-[13px]">
+                        {checked && (
+                          <span className="mt-2 block pl-9 text-[13px] leading-relaxed text-muted-foreground">
                             {description}
                           </span>
-                        </span>
+                        )}
                       </label>
                     );
                   })}
                 </div>
-                <div className="flex items-start gap-2.5 rounded-xl bg-[#f5f3ef] px-3 py-3 text-sm sm:gap-3 sm:px-3.5">
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-foreground/20">
-                    <Info
-                      aria-hidden="true"
-                      className="h-3.5 w-3.5 text-foreground"
-                      strokeWidth={1.8}
-                    />
-                  </span>
-                  <div>
-                    <p className="font-semibold text-foreground">Xác nhận đơn hàng</p>
-                    <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
-                      Sau khi đặt hàng, ÉLANE sẽ liên hệ xác nhận đơn hàng qua điện thoại hoặc email
-                      trong vòng 30 phút (giờ hành chính).
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p className="border border-border px-4 py-4 text-sm text-muted-foreground">
-                Hiện chưa có phương thức thanh toán khả dụng. Vui lòng liên hệ cửa hàng.
+              ) : (
+                <p className="border border-border px-5 py-4 text-sm text-muted-foreground">
+                  Hiện chưa có phương thức thanh toán khả dụng. Vui lòng liên hệ cửa hàng.
+                </p>
+              )}
+              <p className="mt-4 text-[13px] leading-relaxed text-muted-foreground">
+                Sau khi đặt hàng, ÉLANE sẽ liên hệ xác nhận qua điện thoại hoặc email trong vòng 30 phút (giờ hành chính).
               </p>
-            )}
-          </fieldset>
-        </div>
-
-        <aside
-          aria-label="Tóm tắt đơn hàng"
-          className="h-fit overflow-hidden rounded-tl-[1.75rem] rounded-br-[1.75rem] border border-border/80 bg-[#f6f5f2]"
-        >
-          <div className="flex items-center justify-between gap-4 px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
-            <div>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight">Đơn hàng của bạn</h2>
-            </div>
-            <span className="inline-flex shrink-0 items-center gap-2 rounded-full border border-border/80 bg-white px-3 py-1.5 text-xs font-medium text-foreground">
-              {checkoutItems.length} sản phẩm
-            </span>
+            </Section>
           </div>
 
-          <ul
-            className={`divide-y divide-border/80 border-y border-border/80 bg-white/65 px-5 sm:px-6 ${
-              checkoutItems.length > 3
-                ? "max-h-[23.5rem] overflow-y-auto overscroll-contain sm:max-h-[25.75rem]"
-                : ""
-            }`}
-          >
-            {checkoutItems.map((it, i) => {
-              const p = products.find((x) => x.id === it.productId);
-              const itemImg = getCartItemImage(it, p);
-              const itemName = p?.name ?? it.productName ?? "Sản phẩm";
-              const itemPrice = getCartItemUnitPrice(it, p) * it.qty;
-              const productSlug = p?.slug ?? it.productSlug;
-              return (
-                <li key={i} className="flex items-start gap-3.5 py-4 text-sm sm:gap-4">
-                  {itemImg ? (
-                    productSlug ? (
-                      <Link to="/san-pham/$slug" params={{ slug: productSlug }} className="shrink-0">
-                        <img
-                          src={itemImg}
-                          alt={itemName}
-                          className="h-[92px] w-[70px] rounded-tl-xl rounded-br-xl border border-border/70 bg-secondary object-cover sm:h-[104px] sm:w-[78px]"
-                        />
-                      </Link>
-                    ) : (
-                      <img
-                        src={itemImg}
-                        alt={itemName}
-                        className="h-[92px] w-[70px] shrink-0 rounded-tl-xl rounded-br-xl border border-border/70 bg-secondary object-cover sm:h-[104px] sm:w-[78px]"
-                      />
-                    )
-                  ) : (
-                    <div className="h-[92px] w-[70px] shrink-0 rounded-tl-xl rounded-br-xl border border-border/70 bg-secondary sm:h-[104px] sm:w-[78px]" />
-                  )}
-                  <div className="min-w-0 flex-1 py-0.5">
-                    {productSlug ? (
-                      <Link
-                        to="/san-pham/$slug"
-                        params={{ slug: productSlug }}
-                        className="line-clamp-2 font-medium leading-snug text-foreground transition-opacity hover:opacity-65"
-                        title={itemName}
-                      >
-                        {itemName}
-                      </Link>
-                    ) : (
-                      <p className="line-clamp-2 font-medium leading-snug text-foreground" title={itemName}>
-                        {itemName}
-                      </p>
-                    )}
-                    <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-                      {it.colorName ? `${it.colorName} · ` : ""}
-                      Size {it.size} · {it.sku}
-                    </p>
-                    <span className="mt-2 inline-flex rounded-sm bg-secondary px-2 py-1 text-[10px] font-medium uppercase tracking-wide text-foreground/75">
-                      SL: {it.qty}
-                    </span>
-                  </div>
-                  <span className="shrink-0 pt-0.5 text-right text-[13px] font-semibold tabular-nums">
-                    {formatVND(itemPrice)}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-
-          <div className="space-y-5 px-5 py-5 sm:px-6 sm:py-6">
-            <dl className="space-y-3 text-[13px] sm:text-sm">
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Tạm tính</dt>
-                <dd className="shrink-0 font-medium tabular-nums">{formatVND(currentSubtotal)}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-muted-foreground">Vận chuyển</dt>
-                <dd className="shrink-0 font-medium tabular-nums">
-                  {shipping ? formatVND(shipping) : "Miễn phí"}
-                </dd>
-              </div>
-              {applied && (
-                <div className="flex justify-between gap-4 text-success">
-                  <dt>Giảm giá ({applied.code})</dt>
-                  <dd className="shrink-0 font-medium tabular-nums">
-                    −{formatVND(applied.discount_vnd)}
-                  </dd>
-                </div>
+          <div className="mt-10 hidden lg:block">
+            <button type="submit" disabled={submitDisabled} className={`${primaryBtn} group`}>
+              {submitting ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ShoppingBag className="size-4" strokeWidth={1.7} aria-hidden="true" />
               )}
-            </dl>
-
-            <div className="rounded-xl border border-border/80 bg-white/80 p-3.5 sm:p-4">
-              <label
-                htmlFor="checkout-coupon"
-                className="mb-2.5 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground"
-              >
-                <Tag aria-hidden="true" className="h-3.5 w-3.5" /> Mã giảm giá
-              </label>
-              <div className="flex min-w-0 gap-2">
-                <input
-                  id="checkout-coupon"
-                  value={couponInput}
-                  onChange={(e) => setCouponInput(e.target.value)}
-                  placeholder="Nhập mã ưu đãi"
-                  className={`${input} min-w-0 flex-1 bg-background px-3 py-2.5 text-sm disabled:bg-secondary/60`}
-                  aria-label="Mã giảm giá"
-                  disabled={!!applied}
-                />
-                {applied ? (
-                  <button
-                    type="button"
-                    className="shrink-0 border border-border px-3 text-[10px] font-semibold uppercase tracking-wider transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-                    onClick={() => {
-                      setApplied(null);
-                      setCouponError(null);
-                    }}
-                  >
-                    Gỡ
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={couponBusy}
-                    className="shrink-0 border border-foreground bg-white px-3 text-[10px] font-semibold uppercase tracking-wider transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-wait disabled:opacity-60"
-                    onClick={() => void applyCoupon()}
-                  >
-                    {couponBusy ? (
-                      <Loader2 aria-label="Đang kiểm tra mã" className="h-4 w-4 animate-spin" />
-                    ) : (
-                      "Áp dụng"
-                    )}
-                  </button>
-                )}
-              </div>
-              {couponError && (
-                <p role="alert" className="mt-2 text-xs text-destructive">
-                  {couponError}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-end justify-between gap-3 border-t border-foreground/15 pt-4">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                  Tổng thanh toán
-                </p>
-                <p className="mt-1 text-xs text-muted-foreground">Đã gồm phí vận chuyển</p>
-              </div>
-              <p className="text-[23px] font-semibold leading-none tracking-tight tabular-nums sm:text-[26px]">
-                {formatVND(grand)}
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={submitting || !storeSettingsReady || paymentOptions.length === 0}
-              className="group flex w-full items-center justify-center gap-3 rounded-sm bg-primary px-5 py-4 text-xs font-semibold uppercase tracking-[0.18em] text-primary-foreground transition-[background-color,opacity] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
-            >
-              {submitting ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
-              {submitting ? "Đang đặt hàng…" : "Đặt hàng"}
+              <span>{submitting ? "Đang đặt hàng…" : `Đặt hàng · ${formatVND(grand)}`}</span>
               {!submitting && (
                 <ArrowRight
+                  className="size-4 transition-transform duration-200 group-hover:translate-x-1"
+                  strokeWidth={1.7}
                   aria-hidden="true"
-                  className="h-4 w-4 transition-transform group-hover:translate-x-1 motion-reduce:transform-none"
                 />
               )}
             </button>
           </div>
-        </aside>
-      </form>
-    </div>
+
+          <ul className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2.5 border-t border-border pt-5 text-xs text-muted-foreground sm:mt-8 sm:gap-x-8 sm:pt-6">
+            <li className="flex items-center gap-2">
+              <Lock className="size-3.5" aria-hidden="true" /> Thanh toán bảo mật
+            </li>
+            <li className="flex items-center gap-2">
+              <RotateCcw className="size-3.5" aria-hidden="true" /> Đổi size trong {storeSettings.returns.returnWindowDays} ngày
+            </li>
+            <li className="flex items-center gap-2">
+              <Package className="size-3.5" aria-hidden="true" /> Đóng gói chỉn chu
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {/* Right: summary (desktop) */}
+      <aside aria-label="Tóm tắt đơn hàng" className="hidden border-l border-border bg-secondary/40 lg:block">
+        <div className="sticky top-[var(--header-height,80px)] mr-auto max-h-[calc(100vh-var(--header-height,80px))] w-full max-w-[480px] overflow-y-auto px-12 py-10">
+          <h2 className="mb-7 font-serif text-2xl">Đơn hàng của bạn</h2>
+          {renderSummary("d")}
+        </div>
+      </aside>
+
+      {/* Mobile: sticky submit bar */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 pt-3 backdrop-blur lg:hidden"
+        style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+      >
+        <button type="submit" form="checkout-form" disabled={submitDisabled} className={`${primaryBtn} group`}>
+          {submitting ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <ShoppingBag className="size-4" strokeWidth={1.7} aria-hidden="true" />
+          )}
+          <span>{submitting ? "Đang đặt hàng…" : `Đặt hàng · ${formatVND(grand)}`}</span>
+          {!submitting && (
+            <ArrowRight
+              className="size-4 transition-transform duration-200 group-hover:translate-x-1"
+              strokeWidth={1.7}
+              aria-hidden="true"
+            />
+          )}
+        </button>
+      </div>
+    </form>
   );
 }

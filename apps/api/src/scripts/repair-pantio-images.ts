@@ -24,7 +24,7 @@ import { deleteMediaObjects, uploadMediaObject } from "../lib/media-storage.js";
 
 const PANTIO_PRODUCTS_URL = "https://www.pantio.vn/collections/nu/products.json";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const snapshotPath = path.join(root, "pantio_products.json");
+const snapshotPath = path.join(root, "apps", "api", "src", "scripts", "data", "pantio_products.json");
 
 type PantioVariant = {
   id: number;

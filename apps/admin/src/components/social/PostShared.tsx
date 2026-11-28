@@ -1,7 +1,7 @@
 import { Image as ImageIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PostStatus } from "./mock";
-import { Pill } from "./ui";
+import { Dot, Pill } from "./ui";
 import type { PostItem } from "./useUpcomingPosts";
 
 const STATUS: Record<string, { label: string; tone: "amber" | "green" | "violet" | "rose" | "slate" }> = {
@@ -15,7 +15,7 @@ const STATUS: Record<string, { label: string; tone: "amber" | "green" | "violet"
 
 export function PostStatusPill({ status }: { status: PostStatus | "scheduled" | "draft" }) {
   const s = STATUS[status];
-  return <Pill tone={s?.tone ?? "slate"}>{s?.label ?? status}</Pill>;
+  return <Pill tone={s?.tone ?? "slate"}><Dot />{s?.label ?? status}</Pill>;
 }
 
 export function PostThumb({ post, className }: { post: PostItem; className?: string }) {
@@ -29,7 +29,7 @@ export function PostThumb({ post, className }: { post: PostItem; className?: str
       }}
     />
   ) : (
-    <span className={cn("grid shrink-0 place-items-center rounded-md bg-gradient-to-br from-[#EAF0F6] to-stone-100 text-[#AFC2D4]", className)}>
+    <span className={cn("grid shrink-0 place-items-center rounded-md bg-gradient-to-br from-[#f2f2f5] to-stone-100 text-[#c7ccd4]", className)}>
       <ImageIcon className="size-5" />
     </span>
   );

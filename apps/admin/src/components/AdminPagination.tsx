@@ -31,22 +31,22 @@ export function AdminPagination({
     return [1, "ellipsis", page - 1, page, page + 1, "ellipsis", totalPages];
   };
 
-  const iconButtonClass = "size-8 rounded-xs border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40";
+  const iconButtonClass = "size-8 rounded-lg border-black/[0.08] bg-white/70 text-[#6e6e73] hover:bg-white hover:text-[#1d1d1f] disabled:opacity-40";
 
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-200/80 pt-4 sm:flex-row p-2">
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-black/[0.06] pt-4 sm:flex-row p-2">
       <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 sm:justify-start">
-        <span className="text-sm font-medium text-slate-600">
+        <span className="text-sm font-medium text-[#6e6e73]">
           {count === 0
             ? `0 ${noun}`
             : `Hiển thị ${startItem.toLocaleString("vi-VN")}–${endItem.toLocaleString("vi-VN")} trên tổng ${count.toLocaleString("vi-VN")} ${noun}`}
         </span>
-        <label className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+        <label className="flex items-center gap-1.5 text-xs font-medium text-[#6e6e73]">
           <span>Mỗi trang:</span>
           <select
             value={pageSize}
             onChange={(event) => onPageSizeChange(Number(event.target.value))}
-            className="h-8 cursor-pointer rounded-xs border border-slate-200 bg-white px-2 text-sm font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#243B53]"
+            className="h-8 cursor-pointer rounded-lg border border-black/[0.08] bg-white/75 px-2 text-sm font-medium text-[#1d1d1f] backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-black/[0.08]"
           >
             {[10, 20, 30, 50].map((size) => (
               <option key={size} value={size}>{size}</option>
@@ -89,8 +89,8 @@ export function AdminPagination({
             aria-current={page === number ? "page" : undefined}
             onClick={() => onPageChange(number)}
             className={page === number
-              ? "flex size-8 items-center justify-center rounded-xs bg-[#243B53] text-sm font-semibold tabular-nums text-white"
-              : "flex size-8 items-center justify-center rounded-xs border border-slate-200 bg-white text-sm font-medium tabular-nums text-slate-700 transition-colors hover:bg-slate-100"}
+              ? "flex size-8 items-center justify-center rounded-lg bg-[#1d1d1f] text-sm font-semibold tabular-nums text-white shadow-xs"
+              : "flex size-8 items-center justify-center rounded-lg border border-black/[0.08] bg-white/70 text-sm font-medium tabular-nums text-[#1d1d1f] transition-colors hover:bg-white"}
           >
             {number}
           </button>

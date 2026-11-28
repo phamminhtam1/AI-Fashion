@@ -9,12 +9,8 @@ export const Route = createFileRoute("/bo-suu-tap/")({
   component: Collections,
 });
 
-const CATEGORY_OPTIONS = ["ÁO", "ĐẦM", "CHÂN VÁY", "QUẦN", "SPECIAL RUNWAY COLLECTION", "PHỤ KIỆN"];
-
 function Collections() {
   const [items, setItems] = useState<StoreCollection[]>(pantioCollectionsFallback);
-  const [categories, setCategories] = useState<string[]>(CATEGORY_OPTIONS);
-  const [selectedCategory, setSelectedCategory] = useState("all");
 
   useEffect(() => {
     let alive = true;
@@ -22,7 +18,6 @@ function Collections() {
       .then((result) => {
         if (!alive || result.items.length === 0) return;
         setItems(result.items);
-        if (result.categories.length) setCategories(result.categories);
       })
       .catch(() => { });
     return () => {
@@ -35,17 +30,11 @@ function Collections() {
     [items],
   );
   const featured = orderedItems.find((item) => item.is_featured) ?? orderedItems[0];
-  const visibleItems = useMemo(() => {
-    return orderedItems
-      .filter((item) => {
-        if (selectedCategory !== "all" && item.category !== selectedCategory) return false;
-        return true;
-      });
-  }, [orderedItems, selectedCategory]);
+  const visibleItems = orderedItems;
 
   return (
     <main className="pb-16 pt-2">
-      {featured && selectedCategory === "all" && (
+      {featured && (
         <section
           className="relative left-1/2 mt-5 w-screen max-w-[100vw] -translate-x-1/2 overflow-hidden sm:mt-5"
           aria-label={`Banner ${featured.name}`}

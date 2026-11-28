@@ -41,7 +41,7 @@ export function ProductReviewForm({ orderItemId, review, onSubmitted }: Props) {
         comment: comment.trim(),
       });
       onSubmitted(created);
-      toast.success("Cảm ơn bạn đã đánh giá sản phẩm!");
+      toast.success("Đánh giá sản phẩm thành công! Bạn có thể vào mục Điểm thưởng để nhận 50 Điểm nhé!");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Không gửi được đánh giá");
     } finally {

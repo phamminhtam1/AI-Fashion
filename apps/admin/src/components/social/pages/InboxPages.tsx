@@ -145,20 +145,20 @@ const STATUS_LABEL: Record<CommentStatus, string> = {
 };
 
 const STATUS_STYLE: Record<CommentStatus, string> = {
-  pending: "bg-[#fff1df] text-[#f27a0a]",
-  done: "bg-[#e3f6e8] text-[#1fa24a]",
-  hidden: "bg-[#fde7ea] text-[#e03a52]",
+  pending: "liquid-badge-amber",
+  done: "liquid-badge-green",
+  hidden: "liquid-badge-red",
 };
 
 const TAG_STYLE: Record<TagTone, string> = {
-  violet: "bg-[#EAF0F6] text-[#243B53]",
+  violet: "bg-[#f2f2f5] text-[#1d1d1f]",
   blue: "bg-[#e0efff] text-[#2b7de9]",
   red: "bg-[#fde7ea] text-[#e03a52]",
   slate: "bg-slate-100 text-slate-700",
 };
 
 const AVATAR_TONES = [
-  "bg-[#DCE6F0] text-[#243B53]",
+  "bg-[#f2f2f5] text-[#1d1d1f]",
   "bg-sky-100 text-sky-700",
   "bg-rose-100 text-rose-700",
   "bg-amber-100 text-amber-700",
@@ -276,7 +276,8 @@ function Picture({ src, className, alt = "" }: { src?: string; className?: strin
 
 function StatusPill({ status, className }: { status: CommentStatus; className?: string }) {
   return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center rounded-full px-3 text-[13px] font-medium", STATUS_STYLE[status], className)}>
+    <span className={cn("liquid-badge shrink-0", STATUS_STYLE[status], className)}>
+      <span className="liquid-badge-dot" />
       {STATUS_LABEL[status]}
     </span>
   );
@@ -287,7 +288,7 @@ function Empty({ children }: { children: ReactNode }) {
 }
 
 function TabIcon({ kind, active }: { kind: InboxTab; active: boolean }) {
-  const line = active ? "#fff" : "currentColor";
+  const line = active ? "#1d1d1f" : "currentColor";
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill={active ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       {kind === "messages" ? (
@@ -319,25 +320,25 @@ function InboxHeader({ ctx, tab }: { ctx: SocialCtx; tab: InboxTab }) {
             type="button"
             variant="outline"
             onClick={() => ctx.go("channel-manage", { tab: "inbox" })}
-            className="gap-2 border-[#C4D3E1] bg-[#EAF0F6] text-[#243B53] hover:bg-[#DCE6F0] hover:text-[#243B53]"
+            className="gap-2"
           >
             <Settings />
             Cài đặt tự động trả lời
           </Button>
         }
       />
-      <div className="mt-4 flex w-fit border-b border-slate-200">
+      <div role="tablist" aria-label="Loại hộp thư" className="liquid-segmented mt-4">
         {TABS.map((item) => {
           const active = tab === item.id;
           return (
             <button
               key={item.id}
               type="button"
+              role="tab"
+              aria-selected={active}
+              data-active={active}
               onClick={() => ctx.go(item.id)}
-              className={cn(
-                "-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm transition-colors",
-                active ? "border-[#243B53] font-semibold text-[#243B53]" : "border-transparent font-medium text-slate-500 hover:text-slate-800",
-              )}
+              className="liquid-segmented-item"
             >
               <TabIcon kind={item.id} active={active} />
               {item.label}
@@ -365,7 +366,7 @@ function ListSearch({ value, onChange, placeholder }: { value: string; onChange:
         type="button"
         aria-label="Bộ lọc"
         onClick={() => toast.info("Bộ lọc nâng cao đang được cập nhật")}
-        className="grid h-9 w-9 shrink-0 place-items-center rounded-xs border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/80 bg-white/70 text-[#1d1d1f] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_6px_14px_-6px_rgba(15,23,42,0.12)] transition-all hover:bg-white/95"
       >
         <SlidersHorizontal className="size-[18px]" />
       </button>
@@ -382,14 +383,22 @@ function ChannelChips({ value, onChange, className }: { value: ChannelFilter; on
           <button
             key={chip.id}
             type="button"
+            data-active={active}
+            aria-pressed={active}
             onClick={() => onChange(chip.id)}
             className={cn(
-              "inline-flex h-9 items-center rounded-xs border text-[13px] font-medium",
-              chip.id === "all" ? "px-3 text-sm" : "gap-1.5 px-2",
-              active ? "border-[#243B53] bg-[#EAF0F6] text-[#243B53]" : "border-slate-200 bg-white text-slate-800 hover:bg-slate-50",
+              "liquid-filter-pill",
+              chip.id === "all" ? "px-4 text-sm" : "pl-2 pr-3.5 text-[13px]",
             )}
           >
-            {chip.id !== "all" && <ChannelLogo id={chip.id} size={20} />}
+            {chip.id !== "all" && (
+              <ChannelLogo
+                id={chip.id}
+                size={20}
+                round
+                className={active ? "ring-1 ring-white/25" : "ring-1 ring-black/[0.06]"}
+              />
+            )}
             {chip.label}
           </button>
         );
@@ -433,12 +442,12 @@ function AddChip({ label, onAdd }: { label: string; onAdd: (value: string) => vo
           }
         }}
         placeholder={label}
-         className="h-8 w-36 rounded-xs border border-[#243B53] px-2.5 text-sm outline-none"
+         className="h-8 w-36 rounded-xs border border-[#1d1d1f] px-2.5 text-sm outline-none"
       />
     );
   }
   return (
-    <button type="button" onClick={() => setOpen(true)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xs border border-[#243B53] bg-white px-3 text-sm font-medium text-[#243B53] hover:bg-[#EAF0F6]">
+    <button type="button" onClick={() => setOpen(true)} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-xs border border-[#1d1d1f] bg-white px-3 text-sm font-medium text-[#1d1d1f] hover:bg-[#f2f2f5]">
       <Plus className="size-4" />
       {label}
     </button>
@@ -507,10 +516,10 @@ function CommentList({
               onClick={() => onSelect(item.id)}
               className={cn(
                 "relative flex w-full items-center gap-4 border-b border-slate-100 px-4 py-2.5 text-left transition-colors",
-                active ? "bg-[#EAF0F6]" : "hover:bg-slate-50",
+                active ? "bg-[#f2f2f5]" : "hover:bg-slate-50",
               )}
             >
-               {active && <span className="absolute inset-y-0 left-0 w-[3px] bg-[#243B53]" />}
+               {active && <span className="absolute inset-y-0 left-0 w-[3px] bg-[#1d1d1f]" />}
               <Avatar name={item.name} src={item.avatar} channel={item.channel} size={50} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base font-semibold leading-5 text-slate-900">{item.name}</span>
@@ -610,7 +619,7 @@ function CommentDetail({
             <div key={index} className="ml-11 mt-5 flex items-start gap-3">
               <BrandAvatar />
               <div className="min-w-0 flex-1">
-                <div className="rounded-xl bg-[#EAF0F6] px-3.5 py-2.5">
+                <div className="rounded-xl bg-[#f2f2f5] px-3.5 py-2.5">
                   <p className="text-[15px] leading-5">
                     <span className="font-bold text-slate-900">{reply.author}</span>
                     <span className="ml-2 text-sm text-slate-500">@{reply.handle}</span>
@@ -625,7 +634,7 @@ function CommentDetail({
           {item.escalationReason && (
             <div className="ml-11 mt-4 flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800">
               <span>Cần nhân viên xử lý: {item.escalationReason}</span>
-               <button type="button" onClick={onRetry} className="shrink-0 font-semibold text-[#243B53] hover:underline">
+               <button type="button" onClick={onRetry} className="shrink-0 font-semibold text-[#1d1d1f] hover:underline">
                 Thử AI lại
               </button>
             </div>
@@ -640,9 +649,9 @@ function CommentDetail({
                   if (e.key === "Enter") onSend();
                 }}
                 placeholder="Viết phản hồi công khai..."
-                 className="h-9 min-w-0 flex-1 bg-transparent px-1 text-sm text-slate-900 caret-[#243B53] outline-none placeholder:text-slate-400"
+                 className="h-9 min-w-0 flex-1 bg-transparent px-1 text-sm text-slate-900 caret-[#1d1d1f] outline-none placeholder:text-slate-400"
               />
-               <button type="button" onClick={onSuggest} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xs border border-[#243B53] bg-white px-3 text-sm font-medium text-[#243B53] hover:bg-[#EAF0F6]">
+               <button type="button" onClick={onSuggest} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-xs border border-[#1d1d1f] bg-white px-3 text-sm font-medium text-[#1d1d1f] hover:bg-[#f2f2f5]">
                 <Sparkles className="size-4" />
                 Gợi ý trả lời
                 <ChevronDown className="size-4" />
@@ -660,7 +669,7 @@ function CommentDetail({
                   GIF
                 </button>
               </div>
-             <button type="button" onClick={onSend} className="h-9 min-w-[86px] rounded-xs bg-[#243B53] px-5 text-sm font-semibold text-white hover:bg-[#1B2E42]">
+             <button type="button" onClick={onSend} className="h-9 min-w-[86px] rounded-xs bg-[#1d1d1f] px-5 text-sm font-semibold text-white hover:bg-[#323236]">
                 Trả lời
               </button>
             </div>
@@ -724,7 +733,7 @@ function CommentSidebar({
                 <p className="mt-1.5 text-sm leading-[21px] text-slate-500">
                   {description}
                   {!expanded && post.description.length > 72 && (
-                     <button type="button" onClick={() => setExpanded(true)} className="ml-1.5 font-medium text-[#243B53] hover:underline">
+                     <button type="button" onClick={() => setExpanded(true)} className="ml-1.5 font-medium text-[#1d1d1f] hover:underline">
                       Xem thêm
                     </button>
                   )}
@@ -754,7 +763,7 @@ function CommentSidebar({
           aria-checked={autoReply}
           aria-label="Tự động trả lời"
           onClick={() => setAutoReply(!autoReply)}
-           className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", autoReply ? "bg-[#243B53]" : "bg-slate-300")}
+           className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors", autoReply ? "bg-[#1d1d1f]" : "bg-slate-300")}
         >
           <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", autoReply ? "left-[22px]" : "left-0.5")} />
         </button>
@@ -854,8 +863,9 @@ export function CommentsPage({ ctx }: { ctx: SocialCtx }) {
   };
 
   const setStatus = async (status: CommentStatus | "deleted", message: string) => {
-    if (!selected) return;
-    const action = status === "done" ? "resolve" : status;
+    if (!selected || status === "pending") return;
+    const action: "resolve" | "hide" | "delete" =
+      status === "done" ? "resolve" : status === "hidden" ? "hide" : "delete";
     try {
       await adminApi.updateSocialComment(selected.id, action);
       setOverrides((all) => ({ ...all, [selected.id]: status }));
@@ -889,15 +899,19 @@ export function CommentsPage({ ctx }: { ctx: SocialCtx }) {
       <InboxHeader ctx={ctx} tab="comments" />
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <ChannelChips value={channel} onChange={setChannel} />
-        <span className="hidden h-7 w-px bg-slate-200 sm:block" />
+        <span className="hidden h-7 w-px bg-black/[0.08] sm:block" />
         <div className="flex flex-wrap items-center gap-2">
           {STATUS_CHIPS.map((chip) => {
             const active = statusFilter === chip.id;
             return (
-              <button key={chip.id} type="button" onClick={() => setStatusFilter(chip.id)} className={cn(
-                "h-9 rounded-xs px-3 text-sm transition-colors",
-                active ? "bg-[#EAF0F6] font-semibold text-[#243B53]" : "bg-slate-50 font-medium text-slate-600 hover:bg-slate-100",
-              )}>
+              <button
+                key={chip.id}
+                type="button"
+                data-active={active}
+                aria-pressed={active}
+                onClick={() => setStatusFilter(chip.id)}
+                className="liquid-filter-pill"
+              >
                 {chip.label} ({counts[chip.id]})
               </button>
             );
@@ -976,10 +990,10 @@ function ConversationList({
               onClick={() => onSelect(thread)}
               className={cn(
                 "relative flex w-full items-center gap-4 border-b border-slate-100 px-4 py-[13px] text-left transition-colors",
-                active ? "bg-[#EAF0F6]" : "hover:bg-slate-50",
+                active ? "bg-[#f2f2f5]" : "hover:bg-slate-50",
               )}
             >
-               {active && <span className="absolute inset-y-0 left-0 w-[3px] bg-[#243B53]" />}
+               {active && <span className="absolute inset-y-0 left-0 w-[3px] bg-[#1d1d1f]" />}
               <Avatar name={thread.name} src={thread.avatar} channel={thread.channel} size={50} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base font-semibold leading-5 text-slate-900">{thread.name}</span>
@@ -988,7 +1002,7 @@ function ConversationList({
               <span className="flex shrink-0 flex-col items-end gap-0.5">
                 <span className="text-sm leading-5 text-slate-500">{thread.time}</span>
                 {thread.unread > 0 ? (
-                  <span className="grid size-[22px] place-items-center rounded-full bg-[#243B53] text-xs font-semibold text-white">{thread.unread}</span>
+                  <span className="grid size-[22px] place-items-center rounded-full bg-[#1d1d1f] text-xs font-semibold text-white">{thread.unread}</span>
                 ) : (
                   <span className="size-[22px]" />
                 )}
@@ -1046,9 +1060,9 @@ function ConversationPane({ thread, draft, setDraft, onSend }: { thread?: Thread
             <div key={`${message.time}-${index}`} className={cn("flex items-start gap-3", mine ? "justify-end" : "justify-start")}>
               {!mine && <Avatar name={thread.name} src={thread.avatar} size={40} />}
               <div className={cn("flex min-w-0 max-w-[78%] flex-col", mine ? "items-end" : "items-start")}>
-                <div className={cn("rounded-xl px-3.5 py-2.5 text-base leading-6 text-slate-800", mine ? "bg-[#EAF0F6]" : "bg-[#f1f1f6]")}>
+                <div className={cn("rounded-xl px-3.5 py-2.5 text-base leading-6 text-slate-800", mine ? "bg-[#f2f2f5]" : "bg-[#f1f1f6]")}>
                   {message.from === "ai" && (
-                 <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#243B53]">
+                 <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#1d1d1f]">
                       <Sparkles className="size-3" />
                       AI đã trả lời
                     </p>
@@ -1064,7 +1078,7 @@ function ConversationPane({ thread, draft, setDraft, onSend }: { thread?: Thread
                 </div>
                 <div className="mt-1 flex items-center gap-1 text-sm text-slate-500">
                   {message.time}
-                   {mine && <CheckCheck className="size-[18px] text-[#243B53]" />}
+                   {mine && <CheckCheck className="size-[18px] text-[#1d1d1f]" />}
                 </div>
               </div>
             </div>
@@ -1093,7 +1107,7 @@ function ConversationPane({ thread, draft, setDraft, onSend }: { thread?: Thread
           placeholder="Nhập tin nhắn..."
            className={cn(inputCls, "min-w-0 flex-1 px-3.5")}
         />
-         <button type="button" onClick={onSend} className="h-9 shrink-0 rounded-xs bg-[#243B53] px-5 text-sm font-semibold text-white hover:bg-[#1B2E42]">
+         <button type="button" onClick={onSend} className="h-9 shrink-0 rounded-xs bg-[#1d1d1f] px-5 text-sm font-semibold text-white hover:bg-[#323236]">
           Gửi
         </button>
       </div>
@@ -1127,7 +1141,7 @@ function ConversationInfo({ thread }: { thread?: Thread }) {
             </div>
           </div>
 
-           <button type="button" onClick={() => toast.info("Mở trang cá nhân trên mạng xã hội")} className="mt-5 inline-flex items-center gap-2.5 text-sm font-medium text-[#243B53] hover:underline">
+           <button type="button" onClick={() => toast.info("Mở trang cá nhân trên mạng xã hội")} className="mt-5 inline-flex items-center gap-2.5 text-sm font-medium text-[#1d1d1f] hover:underline">
             <ExternalLink className="size-5" />
             Xem trang cá nhân
           </button>

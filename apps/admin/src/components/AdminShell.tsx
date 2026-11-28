@@ -1,25 +1,20 @@
 import { adminErrorMessage, adminLabel } from "@/lib/admin-language";
 import {
   Archive,
-  Blocks,
   Boxes,
   ChevronDown,
-  ChevronRight,
   ClipboardList,
   Columns3,
-  Compass,
-  CreditCard,
   GalleryVerticalEnd,
   Home,
+  Image as ImageIcon,
   KeyRound,
   LayoutGrid,
   LogOut,
-  Megaphone,
   Menu,
   MessageSquareText,
   MoreHorizontal,
   Package,
-  Palette,
   Plus,
   Ruler,
   Search,
@@ -27,7 +22,6 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
-  Store,
   Tag,
   Upload,
   Users,
@@ -42,7 +36,6 @@ import { AnimatedValue } from "@/components/ui/AnimatedValue";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -59,7 +52,7 @@ import {
 } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { adminApi, clearAdminApiCache } from "@/lib/api";
-import { resolveAdminPath, getAdminUrl, ADMIN_ROUTES } from "@/lib/routes";
+import { resolveAdminPath, getAdminUrl } from "@/lib/routes";
 import { CategoriesManager } from "@/components/CategoriesManager";
 import { ProductsManager } from "@/components/ProductsManager";
 import { SizesManager } from "@/components/SizesManager";
@@ -67,11 +60,13 @@ import { InventoryManager, type InventorySeed } from "@/components/InventoryMana
 import { CustomersManager } from "@/components/CustomersManager";
 import { DiscountCodesManager } from "@/components/DiscountCodesManager";
 import { OrdersManager } from "@/components/OrdersManager";
-import { ElaneWomanManager } from "@/components/ElaneWomanManager";
 import { CollectionsManager } from "@/components/CollectionsManager";
+import { BannersManager } from "@/components/BannersManager";
 import { AiKeysManager } from "@/components/AiKeysManager";
 import { OverviewManager } from "@/components/OverviewManager";
 import { SocialCommerceManager, type SocialPage } from "@/components/SocialCommerceManager";
+
+type InventorySubPage = "stock" | "docs";
 import { RolesManager } from "@/components/RolesManager";
 import { ReviewsManager } from "@/components/ReviewsManager";
 import { SettingsManager } from "@/components/SettingsManager";
@@ -112,7 +107,7 @@ export function AuthGate() {
 
   if (booting) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground">
+      <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">
         Đang tải Trung tâm quản trị…
       </div>
     );
@@ -120,9 +115,9 @@ export function AuthGate() {
 
   if (!me) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background px-4">
+      <div className="grid min-h-screen place-items-center px-4">
         <form
-          className="w-full max-w-md rounded-xs border border-border bg-background p-8"
+          className="glass-elevated w-full max-w-md rounded-3xl p-9"
           onSubmit={async (e) => {
             e.preventDefault();
             try {
@@ -134,23 +129,23 @@ export function AuthGate() {
             }
           }}
         >
-          <p className="text-xs font-medium uppercase tracking-[0.04em] text-primary">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6e6e73]">
             ÉLANE · QUẢN TRỊ
           </p>
-          <h1 className="mt-3 font-sans admin-page-title">Đăng nhập</h1>
+          <h1 className="mt-3 font-sans admin-page-title text-[#1d1d1f]">Đăng nhập</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Trung tâm quản trị — trung tâm điều hành thương mại.
           </p>
-          <label className="mt-8 block text-sm font-medium">Email</label>
+          <label className="mt-7 block text-sm font-medium text-[#1d1d1f]">Email</label>
           <Input className="mt-2" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <label className="mt-4 block text-sm font-medium">Mật khẩu</label>
+          <label className="mt-4 block text-sm font-medium text-[#1d1d1f]">Mật khẩu</label>
           <Input
             className="mt-2"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <Button type="submit" className="mt-8 w-full">
+          <Button type="submit" className="mt-7 w-full">
             Vào trang quản trị
           </Button>
         </form>
@@ -163,7 +158,7 @@ export function AuthGate() {
       me={me}
       onMeRefresh={refreshMe}
       onLogout={async () => {
-        await adminApi.logout().catch(() => {});
+        await adminApi.logout().catch(() => { });
         setMe(null);
       }}
     />
@@ -194,8 +189,8 @@ const operations: NavItem[] = [
   { id: "social", label: "Kênh bán hàng", icon: Share2 },
 ];
 const content: NavItem[] = [
-  { id: "elanewoman", label: "ÉLANEwoman", icon: GalleryVerticalEnd },
   { id: "collections", label: "Bộ sưu tập", icon: GalleryVerticalEnd },
+  { id: "banners", label: "Banner", icon: ImageIcon },
   { id: "reviews", label: "Đánh giá", icon: MessageSquareText },
 ];
 const system: NavItem[] = [
@@ -216,8 +211,8 @@ const modulePermissions: Record<string, string[]> = {
   customers: ["customer.read"],
   promotions: ["promotion.read"],
   social: ["channel.read"],
-  elanewoman: ["product.read"],
   collections: ["content.read", "product.read"],
+  banners: ["content.read"],
   journal: ["content.read"],
   reviews: ["content.read"],
   newsletter: ["content.read"],
@@ -237,8 +232,8 @@ const moduleWritePermissions: Record<string, string[]> = {
   customers: ["customer.write"],
   promotions: ["promotion.write"],
   social: ["channel.write", "content.write"],
-  elanewoman: ["product.write"],
   collections: ["content.write", "product.write"],
+  banners: ["content.write"],
   journal: ["content.write"],
   reviews: ["content.write"],
   newsletter: ["content.write"],
@@ -649,6 +644,26 @@ export function AdminApp({
     [navigate],
   );
 
+  const inventorySubPage = useMemo<InventorySubPage>(() => {
+    if (active !== "inventory") return "stock";
+    if (routeAction === "create") return "docs";
+    if (routeSubParam) {
+      const slug = routeSubParam.toLowerCase();
+      if (slug === "tonkho" || slug === "stock") return "stock";
+      return "docs";
+    }
+    return "stock";
+  }, [active, routeAction, routeSubParam]);
+
+  const handleInventoryPageChange = useCallback(
+    (next: InventorySubPage) => {
+      setMobileOpen(false);
+      setQuery("");
+      navigate({ to: (next === "docs" ? "/khohang/phieukho" : "/khohang") as unknown as "/" });
+    },
+    [navigate],
+  );
+
   const title = allItems.find((item) => item.id === active)?.label ?? "Tổng quan";
   const currentConfig = liveConfigs[active] ?? productConfig;
   const accessibleModuleIds = useMemo(
@@ -676,7 +691,7 @@ export function AdminApp({
       ? me.permissions.includes("*") || me.permissions.includes(routePermission)
       : active === "orders" && routeAction === "create"
         ? me.permissions.includes("*") ||
-          (me.permissions.includes("order.write") && me.permissions.includes("order.customer.read"))
+        (me.permissions.includes("order.write") && me.permissions.includes("order.customer.read"))
         : canInteractModule(active, me.permissions);
     if (writeRoute && !canWriteRoute) {
       toast.error("Bạn không có quyền thực hiện thao tác này");
@@ -696,8 +711,8 @@ export function AdminApp({
         "customers",
         "promotions",
         "social",
-        "elanewoman",
         "collections",
+        "banners",
         "ai_keys",
         "settings",
         "roles",
@@ -736,17 +751,17 @@ export function AdminApp({
       canAccessModule("audit", me.permissions) ? adminApi.audit() : Promise.resolve(null),
       canAccessModule("orders", me.permissions)
         ? adminApi.orders().catch(() => ({
-            items: [] as Array<{
-              id: string;
-              order_number: string;
-              customer_name: string;
-              grand_total_vnd: number;
-              payment_method: string;
-              payment_status: string;
-              status: string;
-              placed_at: string;
-            }>,
-          }))
+          items: [] as Array<{
+            id: string;
+            order_number: string;
+            customer_name: string;
+            grand_total_vnd: number;
+            payment_method: string;
+            payment_status: string;
+            status: string;
+            placed_at: string;
+          }>,
+        }))
         : Promise.resolve(null),
     ])
       .then(([overview, products, inventory, staff, audit, orderList]) => {
@@ -934,19 +949,19 @@ export function AdminApp({
       return;
     }
     if (active === "products") {
-      navigate({ to: "/sanpham/themsanpham" });
+      navigate({ to: "/sanpham/themsanpham" as unknown as "/" });
     } else if (active === "categories") {
-      navigate({ to: "/danhmuc/them" });
+      navigate({ to: "/danhmuc/them" as unknown as "/" });
     } else if (active === "inventory") {
-      navigate({ to: "/khohang/taophieu" });
+      navigate({ to: "/khohang/taophieu" as unknown as "/" });
     } else if (active === "sizes") {
-      navigate({ to: "/bangsize/thembang" });
+      navigate({ to: "/bangsize/thembang" as unknown as "/" });
     } else if (active === "promotions") {
-      navigate({ to: "/khuyenmai/them" });
-    } else if (active === "elanewoman") {
-      navigate({ to: "/elanewoman/them" });
+      navigate({ to: "/khuyenmai/them" as unknown as "/" });
     } else if (active === "ai_keys") {
-      navigate({ to: "/ai-keys/them" });
+      navigate({ to: "/ai-keys/them" as unknown as "/" });
+    } else if (active === "banners") {
+      navigate({ to: "/banner/them" as unknown as "/" });
     } else {
       setCreateOpen(true);
       navigate({ to: getAdminUrl(active, "create") });
@@ -977,7 +992,7 @@ export function AdminApp({
       });
       setMobileOpen(false);
       setQuery("");
-      navigate({ to: "/khohang/taophieu" });
+      navigate({ to: "/khohang/taophieu" as unknown as "/" });
     } else {
       choose("inventory");
     }
@@ -1001,7 +1016,7 @@ export function AdminApp({
     setInventorySeed(seed);
     setMobileOpen(false);
     setQuery("");
-    navigate({ to: "/khohang/taophieu" });
+    navigate({ to: "/khohang/taophieu" as unknown as "/" });
   };
 
   const openDetail = (row: string[]) => {
@@ -1010,22 +1025,24 @@ export function AdminApp({
   };
 
   return (
-    <div className="admin-app min-h-screen bg-[#f8f9fa] text-slate-900">
+    <div className="admin-app min-h-screen text-[#1d1d1f]">
       <Sidebar
         active={active}
         onChoose={choose}
         me={me}
         allowedIds={accessibleModuleIds}
         onLogout={onLogout}
+        inventoryPage={inventorySubPage}
+        onInventoryPageChange={handleInventoryPageChange}
         socialPage={socialSubPage}
         onSocialPageChange={handleSocialPageChange}
-        className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:flex lg:w-[16.25rem]"
+        className="hidden lg:fixed lg:inset-y-3 lg:left-3 lg:z-40 lg:flex lg:w-[15.75rem] lg:rounded-2xl"
       />
       <div
         aria-hidden={!mobileOpen}
         inert={!mobileOpen}
         className={cn(
-          "fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-xs transition-opacity duration-300 ease-in-out lg:hidden",
+          "fixed inset-0 z-40 bg-black/28 backdrop-blur-sm transition-opacity duration-300 ease-in-out lg:hidden",
           mobileOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
         onClick={() => setMobileOpen(false)}
@@ -1036,22 +1053,24 @@ export function AdminApp({
         me={me}
         allowedIds={accessibleModuleIds}
         onLogout={onLogout}
+        inventoryPage={inventorySubPage}
+        onInventoryPageChange={handleInventoryPageChange}
         socialPage={socialSubPage}
         onSocialPageChange={handleSocialPageChange}
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-[17rem] shadow-2xl transition-transform duration-300 ease-in-out lg:hidden",
+          "fixed inset-y-0 left-0 z-50 flex w-[17rem] rounded-r-3xl shadow-2xl transition-transform duration-300 ease-in-out lg:hidden",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
         )}
         close={() => setMobileOpen(false)}
       />
-      <main className="min-h-screen min-w-0 flex flex-col lg:ml-[16.25rem]">
-        {/* Top Header Bar matching mockup */}
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur-md sm:px-5 lg:px-6">
+      <main className="min-h-screen min-w-0 flex flex-col lg:ml-[17.25rem]">
+        {/* Floating Frosted Glass Header */}
+        <header className="glass-elevated sticky top-3 z-30 mx-4 mt-3 flex h-14 shrink-0 items-center justify-between gap-4 rounded-2xl px-4 sm:mx-5 sm:px-5 lg:mx-6">
           <div className="flex items-center gap-3 flex-1 max-w-lg">
             <Button
               variant="outline"
               size="icon"
-              className="lg:hidden shrink-0 size-9 rounded-xs border-slate-200"
+              className="lg:hidden shrink-0 size-9 rounded-full"
               onClick={() => setMobileOpen(true)}
               aria-label="Mở menu"
             >
@@ -1059,28 +1078,28 @@ export function AdminApp({
             </Button>
             {/* Global Search with ⌘ K */}
             <div className="relative w-full">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6e6e73]" />
               <Input
                 placeholder="Tìm sản phẩm, đơn hàng, khách hàng..."
-                className="h-9 w-full rounded-xs border border-slate-200/90 bg-slate-50/60 pl-9 pr-12 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#243B53] focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-[#243B53]/20 transition-colors"
+                className="h-9 w-full rounded-xl border border-black/[0.06] bg-black/[0.035] pl-9 pr-12 text-sm text-[#1d1d1f] shadow-none backdrop-blur-none placeholder:text-[#6e6e73] hover:bg-black/[0.05] focus:border-black/15 focus:bg-white/90 focus:outline-hidden focus:ring-2 focus:ring-black/[0.06] transition-all"
               />
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[3px] border border-slate-200/90 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-black/[0.08] bg-white/75 px-1.5 py-0.5 text-[10px] font-medium text-[#6e6e73] shadow-2xs">
                 ⌘ K
               </kbd>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3.5">
             <AdminNotificationsBell permissions={me.permissions} accountId={me.account_id} />
 
-            {/* User Profile matching mockup */}
+            {/* User Profile Pill */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex items-center gap-3 rounded-xs p-1 hover:bg-slate-50 transition-colors text-left focus:outline-hidden"
+                  className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 hover:bg-black/[0.045] transition-colors text-left focus:outline-hidden"
                 >
-                  <div className="size-9 rounded-full overflow-hidden border border-slate-200 shrink-0 bg-slate-100">
+                  <div className="size-8 rounded-full overflow-hidden border border-white/80 shadow-xs shrink-0 bg-black/[0.06]">
                     <img
                       src={
                         me.avatar_url ??
@@ -1091,31 +1110,31 @@ export function AdminApp({
                     />
                   </div>
                   <div className="hidden sm:block min-w-0 leading-tight">
-                    <p className="text-sm font-semibold text-slate-900 truncate">
+                    <p className="text-sm font-semibold text-[#1d1d1f] truncate">
                       {me.full_name || "Tài khoản quản trị"}
                     </p>
-                    <p className="text-xs text-slate-400 truncate">
+                    <p className="text-xs text-[#6e6e73] truncate">
                       {me.role_name || me.job_title || "Nhân viên"}
                     </p>
                   </div>
-                  <ChevronDown className="size-3.5 text-slate-400 hidden sm:block" />
+                  <ChevronDown className="size-3.5 text-[#6e6e73] hidden sm:block" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52 rounded-xs p-1 shadow-lg">
-                <div className="px-3 py-2 border-b border-slate-100">
-                  <p className="text-sm font-semibold text-slate-900">{me.full_name}</p>
-                  <p className="text-xs text-slate-400 truncate">{me.email}</p>
+              <DropdownMenuContent align="end" className="w-56">
+                <div className="px-3 py-2 border-b border-black/[0.06]">
+                  <p className="text-sm font-semibold text-[#1d1d1f]">{me.full_name}</p>
+                  <p className="text-xs text-[#6e6e73] truncate">{me.email}</p>
                 </div>
                 <DropdownMenuItem
                   onClick={() => choose("settings")}
-                  className="cursor-pointer text-sm"
+                  className="cursor-pointer text-sm mt-1"
                 >
                   Cài đặt tài khoản
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={onLogout}
-                  className="cursor-pointer text-sm text-rose-600"
+                  className="cursor-pointer text-sm text-rose-600 focus:text-rose-600"
                 >
                   Đăng xuất
                 </DropdownMenuItem>
@@ -1128,7 +1147,11 @@ export function AdminApp({
         <div className="min-w-0 flex-1 px-4 py-4 sm:px-5 lg:px-6 lg:py-4">
           <AnimatedPanel
             animationMode="page"
-            transitionKey={`${active}:${routeAction}:${routeSubParam ?? ""}:${socialSubPage ?? ""}`}
+            transitionKey={
+              active === "ai_keys" || active === "banners" || active === "promotions"
+                ? active
+                : `${active}:${routeAction}:${routeSubParam ?? ""}:${socialSubPage ?? ""}`
+            }
             className="min-w-0"
           >
             {active === "overview" ? (
@@ -1187,10 +1210,10 @@ export function AdminApp({
                 onPageChange={handleSocialPageChange}
                 initialPostId={routeDetailId}
               />
-            ) : active === "elanewoman" ? (
-              <ElaneWomanManager permissions={me.permissions} />
             ) : active === "collections" ? (
               <CollectionsManager permissions={me.permissions} />
+            ) : active === "banners" ? (
+              <BannersManager permissions={me.permissions} />
             ) : active === "settings" ? (
               <SettingsManager permissions={me.permissions} />
             ) : active === "ai_keys" ? (
@@ -1251,6 +1274,8 @@ function Sidebar({
   me,
   allowedIds,
   onLogout,
+  inventoryPage,
+  onInventoryPageChange,
   socialPage,
   onSocialPageChange,
 }: {
@@ -1261,9 +1286,24 @@ function Sidebar({
   me: Me;
   allowedIds: Set<string>;
   onLogout: () => void;
-  socialPage?: SocialPage;
-  onSocialPageChange?: (p: SocialPage) => void;
+  inventoryPage?: InventorySubPage | undefined;
+  onInventoryPageChange?: ((p: InventorySubPage) => void) | undefined;
+  socialPage?: SocialPage | undefined;
+  onSocialPageChange?: ((p: SocialPage) => void) | undefined;
 }) {
+  const [expandedGroups, setExpandedGroups] = useState<Set<string>>(
+    () => new Set(["inventory", "social"]),
+  );
+
+  const toggleGroup = useCallback((id: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
   const initials = me.full_name
     .split(/\s+/)
     .slice(-2)
@@ -1274,11 +1314,11 @@ function Sidebar({
   return (
     <aside
       className={cn(
-        "admin-sidebar flex h-screen min-h-0 flex-col overflow-hidden border-r border-slate-200/90 bg-white p-4",
+        "admin-sidebar glass-elevated flex h-screen min-h-0 flex-col overflow-hidden p-4",
         className,
       )}
     >
-      {/* Brand Header matching mockup */}
+      {/* Brand Header */}
       <div className="flex items-center justify-between px-2 pt-1 pb-3">
         <a
           href="/"
@@ -1288,7 +1328,7 @@ function Sidebar({
           }}
           className="cursor-pointer"
         >
-          <p className="font-sans admin-metric font-semibold tracking-tight text-slate-900">
+          <p className="font-sans admin-metric font-semibold tracking-tight text-[#1d1d1f]">
             ÉLANE
           </p>
         </a>
@@ -1297,14 +1337,14 @@ function Sidebar({
             variant="ghost"
             size="icon"
             onClick={close}
-            className="size-8 rounded-xs text-slate-400"
+            className="size-8 rounded-full text-[#6e6e73]"
           >
             <X className="size-4" />
           </Button>
         ) : (
           <button
             type="button"
-            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-xs border border-slate-200/80 hover:bg-slate-50 transition-colors"
+            className="rounded-lg border border-black/[0.06] bg-white/50 p-1.5 text-[#6e6e73] transition-colors hover:bg-white/90 hover:text-[#1d1d1f]"
             title="Thu gọn"
           >
             <Columns3 className="size-4" />
@@ -1320,8 +1360,12 @@ function Sidebar({
           allowedIds={allowedIds}
           active={active}
           choose={onChoose}
+          inventoryPage={inventoryPage}
+          onInventoryPageChange={onInventoryPageChange}
           socialPage={socialPage}
           onSocialPageChange={onSocialPageChange}
+          expandedGroups={expandedGroups}
+          onToggleGroup={toggleGroup}
         />
         <NavGroup
           label="Thư viện"
@@ -1340,14 +1384,14 @@ function Sidebar({
       </nav>
 
       {/* Bottom Profile */}
-      <div className="mt-3 border-t border-slate-100 pt-3 flex items-center justify-between px-1">
+      <div className="mt-3 border-t border-black/[0.06] pt-3 flex items-center justify-between px-1">
         <button
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left hover:bg-slate-50 p-1.5 rounded-xs transition-colors cursor-pointer"
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left hover:bg-black/[0.045] p-1.5 rounded-xl transition-colors cursor-pointer"
           onClick={() => onChoose("roles")}
           disabled={!allowedIds.has("roles")}
           aria-hidden={!allowedIds.has("roles")}
         >
-          <div className="size-8 overflow-hidden rounded-full bg-slate-900 font-sans text-sm text-white grid place-items-center">
+          <div className="size-8 overflow-hidden rounded-full bg-[#1d1d1f] font-sans text-xs font-medium text-white grid place-items-center shrink-0">
             {me.avatar_url ? (
               <img src={me.avatar_url} alt={me.full_name} className="size-full object-cover" />
             ) : (
@@ -1355,8 +1399,8 @@ function Sidebar({
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-800">{me.full_name}</p>
-            <p className="truncate text-xs text-slate-400">
+            <p className="truncate text-sm font-semibold text-[#1d1d1f]">{me.full_name}</p>
+            <p className="truncate text-xs text-[#6e6e73]">
               {me.role_name || me.job_title || "Nhân viên"}
             </p>
           </div>
@@ -1366,7 +1410,7 @@ function Sidebar({
           size="icon"
           aria-label="Đăng xuất"
           onClick={onLogout}
-          className="size-8 text-slate-400 hover:text-rose-600 rounded-xs"
+          className="size-8 rounded-full text-[#6e6e73] hover:text-rose-600"
         >
           <LogOut className="size-4" />
         </Button>
@@ -1381,22 +1425,30 @@ function NavGroup({
   allowedIds,
   active,
   choose,
+  inventoryPage,
+  onInventoryPageChange,
   socialPage,
   onSocialPageChange,
+  expandedGroups,
+  onToggleGroup,
 }: {
   label: string;
   items: NavItem[];
   allowedIds: Set<string>;
   active: string;
   choose: (id: string) => void;
-  socialPage?: SocialPage;
-  onSocialPageChange?: (p: SocialPage) => void;
+  inventoryPage?: InventorySubPage | undefined;
+  onInventoryPageChange?: ((p: InventorySubPage) => void) | undefined;
+  socialPage?: SocialPage | undefined;
+  onSocialPageChange?: ((p: SocialPage) => void) | undefined;
+  expandedGroups?: Set<string> | undefined;
+  onToggleGroup?: ((id: string) => void) | undefined;
 }) {
   const visibleItems = items.filter((item) => allowedIds.has(item.id));
   if (visibleItems.length === 0) return null;
   return (
     <div className="mb-4">
-      <p className="mb-1 px-2.5 text-[11px] font-medium text-slate-400">
+      <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-[0.02em] text-[#6e6e73]/80">
         {label}
       </p>
       <div className="space-y-0.5">
@@ -1404,51 +1456,159 @@ function NavGroup({
           const Icon = item.icon;
           const href = getAdminUrl(item.id);
           const isCurrent = active === item.id;
+          const hasSubTabs =
+            (item.id === "inventory" && Boolean(onInventoryPageChange)) ||
+            (item.id === "social" && Boolean(onSocialPageChange));
+          const isExpanded = expandedGroups ? expandedGroups.has(item.id) : true;
+          const isLeafActive = isCurrent && !hasSubTabs;
+          const rowClass = cn(
+            "admin-sidebar-item group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors duration-150 ease-out cursor-pointer",
+            isLeafActive
+              ? "bg-[#1d1d1f] text-white font-medium shadow-[0_6px_16px_-6px_rgba(29,29,31,0.45),inset_0_1px_0_rgba(255,255,255,0.16)]"
+              : isCurrent
+                ? "bg-black/[0.06] text-[#1d1d1f] font-semibold"
+                : "text-[#3a3a3c] hover:bg-black/[0.045] hover:text-[#1d1d1f]",
+          );
+          const rowContent = (
+            <>
+              <Icon
+                className={cn(
+                  "size-4 shrink-0 transition-colors duration-150",
+                  isLeafActive
+                    ? "text-white"
+                    : isCurrent
+                      ? "text-[#1d1d1f]"
+                      : "text-[#6e6e73] group-hover:text-[#1d1d1f]",
+                )}
+              />
+              <span>{item.label}</span>
+              {(item.count || hasSubTabs) && (
+                <span className="ml-auto flex items-center gap-1.5">
+                  {item.id === "orders" ? (
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[11px] font-medium tabular-nums leading-none",
+                        isLeafActive
+                          ? "bg-white/20 text-white"
+                          : "bg-black/[0.07] text-[#1d1d1f]",
+                      )}
+                    >
+                      {item.count || 12}
+                    </span>
+                  ) : item.count ? (
+                    <span
+                      className={cn(
+                        "rounded-full border px-1.5 py-0.5 text-[11px] font-medium tabular-nums leading-none",
+                        isLeafActive
+                          ? "border-white/20 bg-white/15 text-white"
+                          : "border-black/[0.06] bg-white/70 text-[#6e6e73]",
+                      )}
+                    >
+                      {item.count}
+                    </span>
+                  ) : null}
+                  {hasSubTabs && onToggleGroup && (
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={cn(
+                        "size-3.5 transition-transform duration-200",
+                        isCurrent ? "text-[#1d1d1f]" : "text-[#6e6e73] group-hover:text-[#1d1d1f]",
+                        !isExpanded && "-rotate-90",
+                      )}
+                    />
+                  )}
+                </span>
+              )}
+            </>
+          );
           return (
             <div key={item.id} className="space-y-0.5">
-              <a
-                href={href}
-                onClick={(e) => {
-                  e.preventDefault();
-                  choose(item.id);
-                }}
-                className={cn(
-                  "admin-sidebar-item group flex w-full items-center gap-2.5 rounded-xs px-2.5 py-1.5 text-sm transition-[background-color,color] duration-150 ease-out cursor-pointer",
-                  isCurrent
-                    ? "bg-[#EAF0F6] text-[#243B53] font-medium"
-                    : "text-slate-600 hover:bg-slate-100/70 hover:text-slate-900",
-                )}
-              >
-                <Icon
-                  className={cn(
-                    "size-4 shrink-0 transition-colors duration-150",
-                    isCurrent ? "text-[#243B53]" : "text-slate-400 group-hover:text-slate-600",
-                  )}
-                />
-                <span>{item.label}</span>
-                {item.id === "orders" ? (
-                  <span className="ml-auto rounded-xs bg-[#243B53]/10 text-[#243B53] px-1.5 py-0.5 text-[11px] font-medium tabular-nums leading-none">
-                    {item.count || 12}
-                  </span>
-                ) : item.count ? (
-                  <span className="ml-auto rounded-xs bg-slate-100 border border-slate-200/80 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-slate-600 leading-none">
-                    {item.count}
-                  </span>
-                ) : null}
-              </a>
-              {item.id === "social" && onSocialPageChange && (
+              {hasSubTabs && onToggleGroup ? (
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  onClick={() => onToggleGroup(item.id)}
+                  className={rowClass}
+                >
+                  {rowContent}
+                </button>
+              ) : (
+                <a
+                  href={href}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    choose(item.id);
+                  }}
+                  className={rowClass}
+                >
+                  {rowContent}
+                </a>
+              )}
+              {item.id === "inventory" && onInventoryPageChange && (
                 <div
-                  aria-hidden={!isCurrent}
+                  aria-hidden={!isExpanded}
                   className={cn(
                     "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
-                    isCurrent ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                    isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
                   )}
                 >
-                  <div className="min-h-0 overflow-hidden" inert={!isCurrent}>
+                  <div className="min-h-0 overflow-hidden" inert={!isExpanded}>
                     <div
                       className={cn(
-                        "ml-7 border-l border-slate-200/80 pl-2 space-y-0.5 py-1 transition-transform duration-300 ease-in-out",
-                        isCurrent ? "translate-y-0" : "-translate-y-1",
+                        "ml-7 border-l border-black/[0.08] pl-2 space-y-0.5 py-1 transition-transform duration-300 ease-in-out",
+                        isExpanded ? "translate-y-0" : "-translate-y-1",
+                      )}
+                    >
+                      {[
+                        {
+                          id: "stock" as InventorySubPage,
+                          label: "Tồn kho",
+                          href: "/khohang",
+                        },
+                        {
+                          id: "docs" as InventorySubPage,
+                          label: "Phiếu kho",
+                          href: "/khohang/phieukho",
+                        },
+                      ].map((sub) => {
+                        const currentInventoryPage = inventoryPage ?? "stock";
+                        const isSubActive = isCurrent && currentInventoryPage === sub.id;
+                        return (
+                          <a
+                            key={sub.id}
+                            href={sub.href}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              onInventoryPageChange(sub.id);
+                            }}
+                            className={cn(
+                              "block rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer",
+                              isSubActive
+                                ? "bg-[#1d1d1f] text-white shadow-[0_4px_12px_-4px_rgba(29,29,31,0.38)]"
+                                : "text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-black/[0.045]",
+                            )}
+                          >
+                            {sub.label}
+                          </a>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {item.id === "social" && onSocialPageChange && (
+                <div
+                  aria-hidden={!isExpanded}
+                  className={cn(
+                    "grid transition-[grid-template-rows,opacity] duration-300 ease-in-out",
+                    isExpanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                  )}
+                >
+                  <div className="min-h-0 overflow-hidden" inert={!isExpanded}>
+                    <div
+                      className={cn(
+                        "ml-7 border-l border-black/[0.08] pl-2 space-y-0.5 py-1 transition-transform duration-300 ease-in-out",
+                        isExpanded ? "translate-y-0" : "-translate-y-1",
                       )}
                     >
                       {[
@@ -1487,9 +1647,10 @@ function NavGroup({
                         // sibling pages, so both routes must retain the same active state.
                         const currentSocialPage = socialPage ?? "overview";
                         const isSubActive =
-                          sub.id === "messages"
+                          isCurrent &&
+                          (sub.id === "messages"
                             ? currentSocialPage === "messages" || currentSocialPage === "comments"
-                            : currentSocialPage === sub.id;
+                            : currentSocialPage === sub.id);
                         return (
                           <a
                             key={sub.id}
@@ -1499,10 +1660,10 @@ function NavGroup({
                               onSocialPageChange(sub.id);
                             }}
                             className={cn(
-                              "block rounded-xs px-2.5 py-1 text-xs font-medium transition-colors duration-300 ease-in-out cursor-pointer",
+                              "block rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer",
                               isSubActive
-                                ? "bg-[#EAF0F6] text-[#243B53] font-semibold"
-                                : "text-slate-500 hover:text-slate-900 hover:bg-slate-100/60",
+                                ? "bg-[#1d1d1f] text-white shadow-[0_4px_12px_-4px_rgba(29,29,31,0.38)]"
+                                : "text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-black/[0.045]",
                             )}
                           >
                             {sub.label}
@@ -1548,10 +1709,7 @@ function ModulePage({
     <div className="space-y-5 font-sans pb-12">
       <div className="flex items-center justify-between gap-4">
         <span className="text-sm text-muted-foreground">{filtered.length} mục dữ liệu</span>
-        <Button
-          asChild
-          className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#1B2E42] transition-colors cursor-pointer"
-        >
+        <Button asChild className="h-9 gap-1.5 px-4 text-sm font-medium cursor-pointer">
           <a
             href={createHref}
             onClick={(e) => {
@@ -1569,21 +1727,21 @@ function ModulePage({
           <div
             key={m.label}
             className={cn(
-              "rounded-xs border p-5",
-              i === 0 ? "border-accent bg-accent/25" : "border-border",
+              "glass-surface rounded-2xl p-5",
+              i === 0 && "bg-white/82",
             )}
           >
             <p className="section-label">{m.label}</p>
             <p className="mt-3 font-sans admin-metric">
               <AnimatedValue value={m.value} />
             </p>
-            <p className={cn("mt-1 text-sm", i === 0 ? "text-primary" : "text-muted-foreground")}>
+            <p className={cn("mt-1 text-sm", i === 0 ? "text-[#1d1d1f]" : "text-muted-foreground")}>
               {m.note}
             </p>
           </div>
         ))}
       </section>
-      <section className="mt-6 overflow-hidden rounded-xs border border-border">
+      <section className="glass-surface mt-6 overflow-hidden rounded-2xl">
         <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
           <div
             role="tablist"
@@ -1765,7 +1923,7 @@ function DetailSheet({
                   onMarkedPaid();
                   setOpen(false);
                 })
-                .catch(() => {})
+                .catch(() => { })
                 .finally(() => setMarking(false));
             }}
           >

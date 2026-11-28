@@ -25,6 +25,7 @@ export type ApiProduct = {
   occasion: string | null;
   is_new: boolean;
   best_seller: boolean;
+  sold_count?: number;
   price_vnd: number;
   sale_compare_vnd: number | null;
   images: string[];
@@ -49,6 +50,45 @@ export type ApiProduct = {
     available: number;
   }>;
 };
+
+export type ReviewStatus = {
+  has_orders: boolean;
+  has_delivered_orders: boolean;
+  reviews_count: number;
+  can_claim: boolean;
+  is_claimed: boolean;
+};
+
+export type StoreRewards = {
+  balance: number;
+  tier_points: number;
+  tier?: string;
+  rules: { earn_per_vnd: number; redeem_value_vnd: number; max_discount_percent: number; tiers?: Array<{ name: string; min_points: number }> };
+  items: Array<{
+    id: string;
+    kind: "earned" | "redeemed" | "released" | "reversed";
+    points: number;
+    created_at: string;
+    order_number: string | null;
+  }>;
+  claimed_actions?: string[];
+  vouchers?: Array<{
+    code: string;
+    points: number;
+    discount_vnd: number;
+    created_at: string;
+    expires_at: string;
+    is_used?: boolean;
+    usage_count?: number;
+    usage_limit?: number;
+    status?: string;
+  }>;
+  review_status?: ReviewStatus;
+};
+
+export function fetchRewardRules() {
+  return get<StoreRewards["rules"]>("/rewards/rules");
+}
 
 export type StoreMe = {
   customer_id: string;
@@ -183,7 +223,11 @@ async function storeReq<T>(path: string, init?: RequestInit): Promise<T> {
 export function mediaUrl(path: string) {
   if (!path) return "";
   if (path.startsWith("http")) return path;
-  return `${PUBLIC_API_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const relativePath = path.startsWith("/") ? path : `/${path}`;
+  if (import.meta.env.DEV && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/.test(PUBLIC_API_URL)) {
+    return relativePath;
+  }
+  return `${PUBLIC_API_URL}${relativePath}`;
 }
 
 export type CatalogFacets = { max_price_vnd: number; sizes: Array<{ size: string; count: number }> };
@@ -200,6 +244,10 @@ export async function fetchProducts(
 
 export async function fetchProduct(slug: string, init?: RequestInit) {
   return get<ApiProduct>(`/products/${slug}`, init);
+}
+
+export function fetchHighlyRatedBestSellers(limit: number) {
+  return fetchProducts({ listing: "danh-gia-cao-ban-chay", limit: String(limit) });
 }
 
 export async function trackProductView(productId: string) {
@@ -247,6 +295,9 @@ export type PublicProductReview = StoreReview & {
   verified: boolean;
   shop_reply?: string | null;
   replied_at?: string | null;
+  photos?: string[];
+  variant_info?: string | null;
+  likes_count?: number;
 };
 
 export type FeaturedReview = {
@@ -274,6 +325,34 @@ export async function fetchProductReviews(productId: string) {
   );
 }
 
+export async function submitProductReview(productId: string, data: {
+  rating: number;
+  customer_name: string;
+  title?: string;
+  comment: string;
+  photos?: string[];
+  variant_info?: string;
+}) {
+  const res = await fetch(`${apiBase()}/api/v1/products/${productId}/reviews`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || "Không thể gửi đánh giá");
+  }
+  return res.json() as Promise<PublicProductReview>;
+}
+
+export async function likeProductReview(reviewId: string) {
+  const res = await fetch(`${apiBase()}/api/v1/reviews/${reviewId}/like`, {
+    method: "POST",
+  });
+  if (!res.ok) return null;
+  return res.json() as Promise<{ id: string; likes_count: number }>;
+}
+
 export async function fetchCategories() {
   return get<{
     items: Array<{
@@ -294,8 +373,23 @@ export async function fetchFaqs() {
   );
 }
 
+export type HomepageBanner = {
+  id: string;
+  placement: string;
+  title: string | null;
+  cta_label: string | null;
+  target_url: string | null;
+  sort_order?: number;
+  desktop_image_url: string | null;
+  mobile_image_url: string | null;
+};
+
 export async function fetchHomepage() {
-  return get<{ brand: Record<string, unknown>; blocks: Record<string, unknown> }>("/homepage");
+  return get<{
+    brand: Record<string, unknown>;
+    blocks: Record<string, unknown>;
+    banners?: HomepageBanner[];
+  }>("/homepage");
 }
 
 export type StorefrontSettings = {
@@ -312,22 +406,6 @@ export type StorefrontSettings = {
 
 export function fetchStorefrontSettings() {
   return get<StorefrontSettings>("/storefront-settings", { cache: "no-store" });
-}
-
-export type ElaneWomanPost = {
-  id: string;
-  title: string | null;
-  image_url: string;
-  link_url: string | null;
-  product_id: string | null;
-  product_slug: string | null;
-  product_name: string | null;
-  instagram_url: string | null;
-  sort_order: number;
-};
-
-export async function fetchElaneWomanPosts() {
-  return get<{ items: ElaneWomanPost[] }>("/elane-woman").catch(() => ({ items: [] }));
 }
 
 export type ApiSizeChart = {
@@ -360,8 +438,58 @@ export const storeApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  requestRegisterOtp: (body: { full_name: string; email: string; phone?: string; password: string }) =>
+    storeReq<{
+      ok: boolean;
+      cooldown_seconds: number;
+      delivery: "smtp" | "dev";
+      dev_otp?: string;
+    }>("/store/auth/register/request-otp", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  verifyRegisterOtp: (body: { email: string; code: string }) =>
+    storeReq<{ ok: boolean; full_name?: string }>("/store/auth/register/verify-otp", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   login: (body: { email: string; password: string }) =>
     storeReq<{ ok: boolean }>("/store/auth/login", { method: "POST", body: JSON.stringify(body) }),
+  requestLoginOtp: (body: { email: string; password: string }) =>
+    storeReq<{
+      ok: boolean;
+      cooldown_seconds: number;
+      delivery: "smtp" | "dev";
+      dev_otp?: string;
+    }>("/store/auth/login/request-otp", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  verifyLoginOtp: (body: { email: string; code: string }) =>
+    storeReq<{ ok: boolean }>("/store/auth/login/verify-otp", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  forgotPassword: (body: { email: string }) =>
+    storeReq<{
+      ok: boolean;
+      cooldown_seconds: number;
+      delivery: "smtp" | "dev";
+      dev_otp?: string;
+    }>("/store/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  verifyResetOtp: (body: { email: string; code: string }) =>
+    storeReq<{ ok: boolean }>("/store/auth/verify-reset-otp", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  resetPassword: (body: { email: string; code: string; new_password: string }) =>
+    storeReq<{ ok: boolean }>("/store/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   logout: () => storeReq<{ ok: boolean }>("/store/auth/logout", { method: "POST" }),
   me: async (): Promise<StoreMe | null> => {
     try {
@@ -379,6 +507,26 @@ export const storeApi = {
   removeWishlist: (productId: string) =>
     storeReq<{ ok: boolean }>(`/me/wishlist/${productId}`, { method: "DELETE" }),
   orders: () => storeReq<{ items: StoreOrderSummary[] }>("/me/orders"),
+  rewards: () => storeReq<StoreRewards>("/me/rewards", { cache: "no-store" }),
+  getBirthday: () => storeReq<{ birthday: string | null }>("/me/rewards/birthday"),
+  setBirthday: (birthday: string) =>
+    storeReq<{ ok: boolean; birthday: string }>("/me/rewards/birthday", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ birthday }),
+    }),
+  claimReward: (action: string, points: number) =>
+    storeReq<StoreRewards>("/me/rewards/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, points }),
+    }),
+  redeemRewards: (points: number) =>
+    storeReq<{ ok: boolean; code: string; discount_vnd: number; notice?: string; rewards: StoreRewards }>("/me/rewards/redeem", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ points }),
+    }),
   order: (id: string) => storeReq<StoreOrderDetail>(`/me/orders/${id}`),
   submitReview: (body: {
     order_item_id: string;
@@ -409,6 +557,7 @@ export const storeApi = {
     payment_method: "cod" | "bank";
     note?: string;
     coupon_code?: string;
+    rewards_points?: number;
   }) =>
     storeReq<{
       id: string;

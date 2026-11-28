@@ -510,7 +510,7 @@ function Account() {
                   <AccountEmptyState icon={Heart} title="Dành chỗ cho những điều bạn yêu" description="Chạm vào biểu tượng trái tim khi khám phá sản phẩm để lưu những thiết kế yêu thích tại đây." actionLabel="Tìm thiết kế yêu thích" />
                 ) : (
                   <div className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-3">
-                    {wishlistItems.map((product) => <div key={product.id} className="min-w-0 overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white p-2.5 sm:rounded-3xl sm:p-4"><ProductCard product={product} /></div>)}
+                    {wishlistItems.map((product) => <ProductCard key={product.id} product={product} />)}
                   </div>
                 )}
               </div>
@@ -522,18 +522,22 @@ function Account() {
                 <div className="rounded-3xl border border-[#e5e5e5] bg-white p-4 sm:p-5">
                   <AccountSectionHeading eyebrow="Mọi điều bạn yêu, ở cùng một nơi" title="Tổng quan của bạn" description="Một góc nhỏ để theo dõi hành trình mua sắm cùng ÉLANE." />
                 </div>
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
                   {[
                     { label: "Tổng đơn hàng", value: orders.length, Icon: Package, onClick: () => { setOrderFilter("all"); setTab("orders"); } },
                     { label: "Chờ thanh toán", value: awaitingCount, Icon: Clock, onClick: () => { setOrderFilter("awaiting"); setTab("orders"); } },
                     { label: "Thiết kế yêu thích", value: wishlist.length, Icon: Heart, onClick: () => setTab("wishlist") },
                     { label: "Lần thử đồ AI", value: tryOnHistory.length, Icon: Sparkles, onClick: () => setTab("tryon") },
                   ].map(({ label, value, Icon, onClick }) => (
-                    <button key={label} type="button" onClick={onClick} className="group rounded-2xl border border-[#e5e5e5] bg-white p-4 text-left transition-colors hover:border-[#bdbdbd] hover:bg-[#fafafa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 sm:p-5">
-                      <span className="mb-4 flex h-9 w-9 items-center justify-center rounded-full bg-[#f2f2f2] text-[#111111]"><Icon aria-hidden="true" className="h-4 w-4 stroke-[1.5]" /></span>
-                      <p className="font-serif text-4xl tabular-nums text-[#111111]">{value}</p>
-                      <p className="mt-2 text-[11px] text-[#666666]">{label}</p>
-                      <span className="mt-4 inline-flex items-center gap-1.5 text-[10px] font-medium text-[#666666]">Xem chi tiết <ArrowUpRight aria-hidden="true" className="h-3 w-3" /></span>
+                    <button key={label} type="button" onClick={onClick} className="group relative flex min-w-0 items-start gap-2 rounded-2xl border border-[#e5e5e5] bg-white px-2.5 py-3 pr-6 text-left transition-colors hover:border-[#bdbdbd] hover:bg-[#fafafa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2 sm:gap-3 sm:px-3.5 sm:pr-8">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[#f2f2f2] text-[#111111] sm:size-8">
+                        <Icon aria-hidden="true" className="size-3.5 stroke-[1.5]" />
+                      </span>
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="font-serif text-2xl leading-none tabular-nums text-[#111111]">{value}</span>
+                        <span className="text-[11px] leading-tight text-[#666666]">{label}</span>
+                      </span>
+                      <ArrowUpRight aria-hidden="true" className="absolute right-2 top-3 size-3 text-[#666666] transition-colors group-hover:text-[#111111] sm:right-3" />
                     </button>
                   ))}
                 </div>

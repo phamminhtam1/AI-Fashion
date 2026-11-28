@@ -4,7 +4,6 @@ import {
   aiAssets,
   aiTryonJobs,
   mediaAssets,
-  productColorways,
   productMedia,
   productVariants,
   products,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Plus, Trash2, ArrowUp, ArrowDown, Columns, Table as TableIcon, FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -277,13 +277,13 @@ export function ProductTableEditor({ value, onChange, className = "" }: ProductT
             value={value}
             onChange={(e) => onChange(e.target.value)}
             placeholder="Nhập mô tả sản phẩm dạng văn bản..."
-            className="w-full rounded-xs border border-slate-200 bg-white p-3 text-sm font-medium text-slate-800 leading-relaxed outline-none focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53] resize-none"
+            className="w-full rounded-xs border border-slate-200 bg-white p-3 text-sm font-medium text-slate-800 leading-relaxed outline-none focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f] resize-none"
           />
         </div>
       ) : (
         <div className="space-y-3">
           {/* Table Container */}
-          <div className="overflow-x-auto rounded-xs border border-slate-200 bg-white shadow-2xs">
+          <div className="glass-surface overflow-x-auto rounded-2xl">
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200">
@@ -298,7 +298,7 @@ export function ProductTableEditor({ value, onChange, className = "" }: ProductT
                           type="text"
                           value={header}
                           onChange={(e) => handleHeaderChange(colIdx, e.target.value)}
-                          className="w-full min-w-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-slate-800 outline-none hover:border-slate-300 focus:border-[#243B53]"
+                          className="w-full min-w-0 border-b border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-slate-800 outline-none hover:border-slate-300 focus:border-[#1d1d1f]"
                           placeholder={`Cột ${colIdx + 1}`}
                         />
                         {table.headers.length > 2 && (
@@ -330,7 +330,7 @@ export function ProductTableEditor({ value, onChange, className = "" }: ProductT
                           type="text"
                           value={cell}
                           onChange={(e) => handleCellChange(rowIdx, colIdx, e.target.value)}
-                          className="w-full rounded-xs border border-transparent hover:border-slate-200 focus:border-[#243B53] bg-transparent focus:bg-white px-2 py-1 text-sm outline-none transition-colors"
+                          className="w-full rounded-xs border border-transparent hover:border-slate-200 focus:border-[#1d1d1f] bg-transparent focus:bg-white px-2 py-1 text-sm outline-none transition-colors"
                           placeholder={colIdx === 0 ? "Tên thông số" : "Giá trị"}
                         />
                       </td>
@@ -396,7 +396,7 @@ export function ProductTableEditor({ value, onChange, className = "" }: ProductT
                 value={table.extraText || ""}
                 onChange={(e) => handleExtraTextChange(e.target.value)}
                 placeholder="Nhập ghi chú hoặc mô tả bổ sung hiển thị bên dưới bảng thông số..."
-                className="mt-1.5 w-full rounded-xs border border-slate-200 bg-white p-2 text-sm text-slate-800 outline-none focus:border-[#243B53]"
+                className="mt-1.5 w-full rounded-xs border border-slate-200 bg-white p-2 text-sm text-slate-800 outline-none focus:border-[#1d1d1f]"
               />
             </details>
           </div>

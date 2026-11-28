@@ -33,7 +33,7 @@ export function AnimatedPanel({
 
     if (Object.is(keyRef.current, transitionKey)) {
       const playState = animationRef.current?.playState;
-      if (!playState || (playState !== "running" && playState !== "pending")) {
+      if (!playState || playState !== "running") {
         animationRef.current?.cancel();
         animationRef.current = null;
         panel.style.removeProperty("height");

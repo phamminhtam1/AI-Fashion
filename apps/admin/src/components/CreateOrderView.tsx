@@ -15,8 +15,6 @@ import {
   Plus,
   Search,
   Trash2,
-  Truck,
-  User,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -117,7 +115,6 @@ export function CreateOrderView({
   const [hasMore, setHasMore] = useState(true);
   const [isLoadingInitial, setIsLoadingInitial] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [totalProducts, setTotalProducts] = useState(0);
 
   // Filters State
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
@@ -256,7 +253,6 @@ export function CreateOrderView({
       }
 
       setDrawerPage(pageToFetch);
-      setTotalProducts(res.total ?? 0);
       setHasMore(pageToFetch * 10 < (res.total ?? 0));
     } catch (err) {
       console.warn("Failed to query products:", err);
@@ -496,7 +492,6 @@ export function CreateOrderView({
   const isShippingAddressSet = Boolean(
     shippingAddress.addressLine1.trim() && shippingAddress.city.trim(),
   );
-  const canCreate = isCustomerSelected && hasProducts && isPaymentMethodSet && isShippingAddressSet;
 
   // ── Submit Handlers ──
   const handleCreateOrder = async () => {
@@ -702,7 +697,7 @@ export function CreateOrderView({
           <Button
             disabled={isSubmitting}
             onClick={handleCreateOrder}
-            className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4.5 text-sm font-medium text-white shadow-xs hover:bg-[#1B2E42] transition-colors disabled:opacity-60 cursor-pointer"
+            className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4.5 text-sm font-medium text-white shadow-xs hover:bg-[#323236] transition-colors disabled:opacity-60 cursor-pointer"
           >
             {isSubmitting ? (
               <Loader2 className="size-3.5 animate-spin" />
@@ -719,7 +714,7 @@ export function CreateOrderView({
         {/* ═════════ LEFT COLUMN: MAIN FORM CONTENT ═════════ */}
         <div className="space-y-6">
           {/* Card 1: Customer */}
-          <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+          <div className="glass-surface rounded-2xl p-5">
             <div className="mb-4">
               <h2 className="text-slate-900 admin-section-title">Khách hàng</h2>
               <p className="text-sm text-slate-500">
@@ -739,7 +734,7 @@ export function CreateOrderView({
                   }}
                   onFocus={() => setIsCustomerSearchOpen(true)}
                   placeholder="Tìm theo tên, email hoặc số điện thoại..."
-                  className="h-10 rounded-xs border-slate-200 pl-9 pr-8 text-sm placeholder:text-slate-400 focus-visible:ring-[#243B53]"
+                  className="h-10 rounded-xs border-slate-200 pl-9 pr-8 text-sm placeholder:text-slate-400 focus-visible:ring-[#1d1d1f]"
                 />
                 {customerSearchQuery && (
                   <button
@@ -777,7 +772,7 @@ export function CreateOrderView({
                           }}
                           className="flex w-full items-center gap-3 rounded-xs p-2 text-left hover:bg-slate-50 transition-colors"
                         >
-                          <div className="flex size-7 items-center justify-center rounded-full bg-[#DCE6F0] text-xs font-semibold text-[#243B53]">
+                          <div className="flex size-7 items-center justify-center rounded-full bg-[#f2f2f5] text-xs font-semibold text-[#1d1d1f]">
                             {c.name
                               .split(" ")
                               .map((n) => n[0])
@@ -802,7 +797,7 @@ export function CreateOrderView({
               {selectedCustomer ? (
                 <div className="flex items-center justify-between rounded-xs border border-slate-200 bg-slate-50/60 p-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#EAF0F6] text-sm font-semibold text-[#243B53] shadow-2xs">
+                    <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#f2f2f5] text-sm font-semibold text-[#1d1d1f] shadow-2xs">
                       {selectedCustomer.name
                         .split(" ")
                         .map((n) => n[0])
@@ -842,7 +837,7 @@ export function CreateOrderView({
           </div>
 
           {/* Card 2: Order Items */}
-          <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+          <div className="glass-surface rounded-2xl p-5">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h2 className="text-slate-900 admin-section-title">Sản phẩm trong đơn</h2>
@@ -995,7 +990,7 @@ export function CreateOrderView({
           {/* Card 3: Payment & Fulfillment + Shipping Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Payment & Fulfillment */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+            <div className="glass-surface rounded-2xl p-5">
               <div className="mb-4">
                 <h2 className="text-slate-900 admin-section-title">Thanh toán và xử lý đơn</h2>
                 <p className="text-sm text-slate-500">
@@ -1014,14 +1009,14 @@ export function CreateOrderView({
                       value={paymentStatus}
                       onChange={(e) => setPaymentStatus(e.target.value as any)}
                       className={cn(
-                        "w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm font-medium focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53] outline-none transition-colors",
+                        "w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm font-medium focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f] outline-none transition-colors",
                         paymentStatus === "paid"
                           ? "text-emerald-700"
                           : paymentStatus === "pending"
                             ? "text-amber-700"
                             : paymentStatus === "failed"
                               ? "text-rose-700"
-                              : "text-[#243B53]",
+                              : "text-[#1d1d1f]",
                       )}
                     >
                       <option value="pending">● Chờ thanh toán</option>
@@ -1040,11 +1035,11 @@ export function CreateOrderView({
                       value={fulfillmentStatus}
                       onChange={(e) => setFulfillmentStatus(e.target.value as any)}
                       className={cn(
-                        "w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm font-medium focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53] outline-none transition-colors",
+                        "w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm font-medium focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f] outline-none transition-colors",
                         fulfillmentStatus === "delivered"
                           ? "text-emerald-700"
                           : fulfillmentStatus === "shipping"
-                            ? "text-[#243B53]"
+                            ? "text-[#1d1d1f]"
                             : fulfillmentStatus === "processing"
                               ? "text-blue-700"
                               : "text-amber-700",
@@ -1067,7 +1062,7 @@ export function CreateOrderView({
                     <select
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value)}
-                      className="w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm text-slate-800 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53] outline-none"
+                      className="w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm text-slate-800 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f] outline-none"
                     >
                       <option value="Credit Card">Thẻ tín dụng</option>
                       <option value="Bank Transfer">Chuyển khoản ngân hàng (VietQR)</option>
@@ -1084,7 +1079,7 @@ export function CreateOrderView({
                     <select
                       value={fulfillmentLocation}
                       onChange={(e) => setFulfillmentLocation(e.target.value)}
-                      className="w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm text-slate-800 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53] outline-none"
+                      className="w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm text-slate-800 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f] outline-none"
                     >
                       <option value="Main Warehouse">Kho chính</option>
                       <option value="Atelier Hanoi">Cửa hàng Hà Nội</option>
@@ -1096,7 +1091,7 @@ export function CreateOrderView({
             </div>
 
             {/* Shipping Card */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+            <div className="glass-surface rounded-2xl p-5">
               <div className="mb-4">
                 <h2 className="text-slate-900 admin-section-title">Vận chuyển</h2>
                 <p className="text-sm text-slate-500">
@@ -1112,7 +1107,7 @@ export function CreateOrderView({
                   <select
                     value={shippingMethod}
                     onChange={(e) => setShippingMethod(e.target.value as any)}
-                    className="w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm text-slate-800 font-medium focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53] outline-none"
+                    className="w-full h-9 rounded-xs border border-slate-200 bg-white px-2.5 text-sm text-slate-800 font-medium focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f] outline-none"
                   >
                     <option value="standard">Giao hàng tiêu chuẩn (30.000 ₫)</option>
                     <option value="express">Giao hàng nhanh (50.000 ₫)</option>
@@ -1131,7 +1126,7 @@ export function CreateOrderView({
                       value={estimatedDelivery}
                       onChange={(e) => setEstimatedDelivery(e.target.value)}
                       placeholder="VD: 18/01 – 22/01/2024"
-                      className="h-9 rounded-xs border-slate-200 pl-9 text-sm text-slate-800 focus-visible:ring-[#243B53]"
+                      className="h-9 rounded-xs border-slate-200 pl-9 text-sm text-slate-800 focus-visible:ring-[#1d1d1f]"
                     />
                   </div>
                 </div>
@@ -1142,7 +1137,7 @@ export function CreateOrderView({
           {/* Card 4: Shipping Address & Billing Address Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Shipping Address */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+            <div className="glass-surface rounded-2xl p-5">
               <h2 className="text-slate-900 mb-3 admin-section-title">Địa chỉ giao hàng</h2>
 
               <div className="space-y-3">
@@ -1253,7 +1248,7 @@ export function CreateOrderView({
             </div>
 
             {/* Billing Address */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+            <div className="glass-surface rounded-2xl p-5">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-slate-900 admin-section-title">Địa chỉ thanh toán</h2>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer text-sm text-slate-600 select-none">
@@ -1261,7 +1256,7 @@ export function CreateOrderView({
                     type="checkbox"
                     checked={sameAsShipping}
                     onChange={(e) => setSameAsShipping(e.target.checked)}
-                    className="rounded-2xs border-slate-300 text-[#243B53] focus:ring-[#243B53]"
+                    className="rounded-2xs border-slate-300 text-[#1d1d1f] focus:ring-[#1d1d1f]"
                   />
                   <span>Giống địa chỉ giao hàng</span>
                 </label>
@@ -1369,7 +1364,7 @@ export function CreateOrderView({
           </div>
 
           {/* Card 5: Internal Notes */}
-          <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+          <div className="glass-surface rounded-2xl p-5">
             <div className="flex flex-col sm:flex-row sm:items-center gap-4">
               <div className="shrink-0 sm:w-48">
                 <span className="text-sm font-semibold text-slate-900 block">Ghi chú</span>
@@ -1382,7 +1377,7 @@ export function CreateOrderView({
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="VD: Khách yêu cầu gói quà hoặc có hướng dẫn đặc biệt..."
-                  className="h-9.5 rounded-xs border-slate-200 text-sm placeholder:text-slate-400 focus-visible:ring-[#243B53]"
+                  className="h-9.5 rounded-xs border-slate-200 text-sm placeholder:text-slate-400 focus-visible:ring-[#1d1d1f]"
                 />
               </div>
             </div>
@@ -1392,7 +1387,7 @@ export function CreateOrderView({
         {/* ═════════ RIGHT COLUMN: STICKY SIDEBAR ═════════ */}
         <div className="space-y-5 lg:sticky lg:top-20">
           {/* 1. Order Summary Card */}
-          <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+          <div className="glass-surface rounded-2xl p-5">
             <h2 className="text-slate-900 mb-4 admin-section-title">Tóm tắt đơn hàng</h2>
 
             <div className="space-y-2.5 text-sm">
@@ -1419,7 +1414,7 @@ export function CreateOrderView({
                       <button
                         type="button"
                         onClick={() => setIsDiscountOpen(true)}
-                        className="text-xs font-semibold text-[#243B53] hover:underline"
+                        className="text-xs font-semibold text-[#1d1d1f] hover:underline"
                       >
                         Thêm giảm giá
                       </button>
@@ -1443,7 +1438,7 @@ export function CreateOrderView({
           </div>
 
           {/* 2. Status Card */}
-          <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+          <div className="glass-surface rounded-2xl p-5">
             <div className="flex items-center justify-between mb-3.5">
               <h2 className="text-slate-900 admin-section-title">Trạng thái</h2>
               <button
@@ -1451,7 +1446,7 @@ export function CreateOrderView({
                 onClick={() => {
                   window.scrollTo({ top: 380, behavior: "smooth" });
                 }}
-                className="text-sm font-semibold text-[#243B53] hover:underline"
+                className="text-sm font-semibold text-[#1d1d1f] hover:underline"
               >
                 Chỉnh sửa
               </button>
@@ -1465,18 +1460,11 @@ export function CreateOrderView({
                 </div>
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-semibold shadow-2xs",
-                    paymentStatus === "paid"
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : "bg-amber-50 text-amber-700 border border-amber-200",
+                    "liquid-badge",
+                    paymentStatus === "paid" ? "liquid-badge-green" : "liquid-badge-amber",
                   )}
                 >
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      paymentStatus === "paid" ? "bg-emerald-500" : "bg-amber-500",
-                    )}
-                  />
+                  <span className="liquid-badge-dot" />
                   {paymentStatus === "paid"
                     ? "Đã thanh toán"
                     : paymentStatus === "pending"
@@ -1492,24 +1480,15 @@ export function CreateOrderView({
                 </div>
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-sm font-semibold shadow-2xs",
+                    "liquid-badge",
                     fulfillmentStatus === "delivered"
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                      ? "liquid-badge-green"
                       : fulfillmentStatus === "shipping"
-                        ? "bg-sky-50 text-sky-700 border border-sky-200"
-                        : "bg-amber-50 text-amber-700 border border-amber-200",
+                        ? "liquid-badge-blue"
+                        : "liquid-badge-amber",
                   )}
                 >
-                  <span
-                    className={cn(
-                      "size-1.5 rounded-full",
-                      fulfillmentStatus === "delivered"
-                        ? "bg-emerald-500"
-                        : fulfillmentStatus === "shipping"
-                          ? "bg-sky-500"
-                          : "bg-amber-500",
-                    )}
-                  />
+                  <span className="liquid-badge-dot" />
                   {fulfillmentStatus === "unfulfilled"
                     ? "Chưa xử lý"
                     : fulfillmentStatus === "delivered"
@@ -1523,7 +1502,7 @@ export function CreateOrderView({
           </div>
 
           {/* 3. Order Completion Checklist Card */}
-          <div className="rounded-xs border border-slate-200/90 bg-white p-5 shadow-2xs">
+          <div className="glass-surface rounded-2xl p-5">
             <h2 className="text-slate-900 admin-section-title">Hoàn thiện đơn hàng</h2>
             <p className="text-xs text-slate-500 mb-4">
               Hoàn thành các mục dưới đây để tạo đơn hàng.
@@ -1533,7 +1512,7 @@ export function CreateOrderView({
               {/* Step 1: Customer selected */}
               <div className="flex items-start gap-3 text-sm">
                 {isCustomerSelected ? (
-                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#243B53] text-white">
+                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1d1d1f] text-white">
                     <Check className="size-3" />
                   </div>
                 ) : (
@@ -1550,7 +1529,7 @@ export function CreateOrderView({
               {/* Step 2: Add at least one product */}
               <div className="flex items-start gap-3 text-sm">
                 {hasProducts ? (
-                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#243B53] text-white">
+                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1d1d1f] text-white">
                     <Check className="size-3" />
                   </div>
                 ) : (
@@ -1567,7 +1546,7 @@ export function CreateOrderView({
               {/* Step 3: Set payment method */}
               <div className="flex items-start gap-3 text-sm">
                 {isPaymentMethodSet ? (
-                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#243B53] text-white">
+                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1d1d1f] text-white">
                     <Check className="size-3" />
                   </div>
                 ) : (
@@ -1584,7 +1563,7 @@ export function CreateOrderView({
               {/* Step 4: Set shipping address */}
               <div className="flex items-start gap-3 text-sm">
                 {isShippingAddressSet ? (
-                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#243B53] text-white">
+                  <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#1d1d1f] text-white">
                     <Check className="size-3" />
                   </div>
                 ) : (
@@ -1653,7 +1632,7 @@ export function CreateOrderView({
                     value={drawerSearchQuery}
                     onChange={(e) => setDrawerSearchQuery(e.target.value)}
                     placeholder="Tìm theo tên sản phẩm, mã SKU hoặc từ khóa..."
-                    className="h-9.5 w-full rounded-xs border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#243B53] focus:outline-none focus:ring-1 focus:ring-[#243B53]"
+                    className="h-9.5 w-full rounded-xs border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1d1d1f] focus:outline-none focus:ring-1 focus:ring-[#1d1d1f]"
                   />
                 </div>
 
@@ -1666,7 +1645,7 @@ export function CreateOrderView({
                       <select
                         value={drawerCategoryFilter}
                         onChange={(e) => setDrawerCategoryFilter(e.target.value)}
-                        className="h-9.5 min-w-[130px] rounded-xs border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none appearance-none hover:border-slate-300 focus:border-[#243B53]"
+                        className="h-9.5 min-w-[130px] rounded-xs border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none appearance-none hover:border-slate-300 focus:border-[#1d1d1f]"
                       >
                         <option value="all">Tất cả danh mục</option>
                         {realCategories.map((c) => (
@@ -1686,7 +1665,7 @@ export function CreateOrderView({
                       <select
                         value={drawerStatusFilter}
                         onChange={(e) => setDrawerStatusFilter(e.target.value)}
-                        className="h-9.5 min-w-[110px] rounded-xs border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none appearance-none hover:border-slate-300 focus:border-[#243B53]"
+                        className="h-9.5 min-w-[110px] rounded-xs border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none appearance-none hover:border-slate-300 focus:border-[#1d1d1f]"
                       >
                         <option value="all">Tất cả trạng thái</option>
                         <option value="published">Đang hoạt động</option>
@@ -1704,7 +1683,7 @@ export function CreateOrderView({
                       <select
                         value={drawerStockFilter}
                         onChange={(e) => setDrawerStockFilter(e.target.value)}
-                        className="h-9.5 min-w-[120px] rounded-xs border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none appearance-none hover:border-slate-300 focus:border-[#243B53]"
+                        className="h-9.5 min-w-[120px] rounded-xs border border-slate-200 bg-white pl-3 pr-8 text-sm font-medium text-slate-700 outline-none appearance-none hover:border-slate-300 focus:border-[#1d1d1f]"
                       >
                         <option value="all">Tất cả sản phẩm</option>
                         <option value="in_stock">Chỉ sản phẩm còn hàng</option>
@@ -1744,7 +1723,7 @@ export function CreateOrderView({
                             className={cn(
                               "size-4 rounded-xs border flex items-center justify-center cursor-pointer transition-colors",
                               allFilteredSelected
-                                ? "bg-[#243B53] border-[#243B53] text-white"
+                                ? "bg-[#1d1d1f] border-[#1d1d1f] text-white"
                                 : "border-slate-300 bg-white hover:border-slate-400",
                             )}
                           >
@@ -1765,7 +1744,7 @@ export function CreateOrderView({
                         <tr>
                           <td colSpan={8} className="py-20 text-center text-sm text-slate-400">
                             <div className="flex flex-col items-center justify-center gap-2">
-                              <Loader2 className="size-5 animate-spin text-[#243B53]" />
+                              <Loader2 className="size-5 animate-spin text-[#1d1d1f]" />
                               <span>Đang tải danh sách sản phẩm...</span>
                             </div>
                           </td>
@@ -1789,7 +1768,7 @@ export function CreateOrderView({
                               key={item.id}
                               className={cn(
                                 "hover:bg-slate-50/70 transition-colors",
-                                isSelected && "bg-[#EAF0F6]/30",
+                                isSelected && "bg-[#f2f2f5]/30",
                               )}
                             >
                               {/* Checkbox */}
@@ -1799,7 +1778,7 @@ export function CreateOrderView({
                                   className={cn(
                                     "size-4 rounded-xs border flex items-center justify-center cursor-pointer transition-colors",
                                     isSelected
-                                      ? "bg-[#243B53] border-[#243B53] text-white"
+                                      ? "bg-[#1d1d1f] border-[#1d1d1f] text-white"
                                       : "border-slate-300 bg-white hover:border-slate-400",
                                   )}
                                 >
@@ -1893,8 +1872,8 @@ export function CreateOrderView({
                                   className={cn(
                                     "h-7.5 rounded-xs px-3.5 text-sm font-semibold shadow-2xs transition-colors shrink-0",
                                     isSelected
-                                      ? "bg-[#DCE6F0] text-[#243B53] hover:bg-[#C4D3E1]"
-                                      : "bg-[#243B53] text-white hover:bg-[#1B2E42]",
+                                      ? "bg-[#f2f2f5] text-[#1d1d1f] hover:bg-[#c7ccd4]"
+                                      : "bg-[#1d1d1f] text-white hover:bg-[#323236]",
                                   )}
                                 >
                                   {isSelected ? "Đã thêm" : "Thêm"}
@@ -1910,7 +1889,7 @@ export function CreateOrderView({
                   {/* Loading more indicator */}
                   {isLoadingMore && (
                     <div className="py-3 flex items-center justify-center gap-2 text-sm text-slate-500 bg-slate-50/70 border-t border-slate-100">
-                      <Loader2 className="size-3.5 animate-spin text-[#243B53]" />
+                      <Loader2 className="size-3.5 animate-spin text-[#1d1d1f]" />
                       <span>Đang tải thêm 10 sản phẩm...</span>
                     </div>
                   )}
@@ -1927,7 +1906,7 @@ export function CreateOrderView({
                     <button
                       type="button"
                       onClick={handleClearAllSelected}
-                      className="text-sm font-semibold text-[#243B53] hover:underline cursor-pointer"
+                      className="text-sm font-semibold text-[#1d1d1f] hover:underline cursor-pointer"
                     >
                       Xóa tất cả
                     </button>
@@ -2074,7 +2053,7 @@ export function CreateOrderView({
                   type="button"
                   onClick={handleAddSelectedToOrder}
                   disabled={drawerSelectedItems.length === 0}
-                  className="h-9 rounded-xs bg-[#243B53] px-5 text-sm font-semibold text-white shadow-2xs hover:bg-[#1B2E42] disabled:opacity-50"
+                  className="h-9 rounded-xs bg-[#1d1d1f] px-5 text-sm font-semibold text-white shadow-2xs hover:bg-[#323236] disabled:opacity-50"
                 >
                   Thêm vào đơn hàng
                 </Button>
@@ -2118,7 +2097,7 @@ export function CreateOrderView({
                 setIsDiscountOpen(false);
                 toast.success(`Đã áp dụng giảm giá -${formatVnd(discountAmount)}`);
               }}
-              className="rounded-xs bg-[#243B53] text-white hover:bg-[#1B2E42] w-full"
+              className="rounded-xs bg-[#1d1d1f] text-white hover:bg-[#323236] w-full"
             >
               Áp dụng
             </Button>

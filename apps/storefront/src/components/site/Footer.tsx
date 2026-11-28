@@ -78,41 +78,36 @@ function FooterColumnHeading({ children }: { children: string }) {
   );
 }
 
-function Newsletter() {
+function Newsletter({ id }: { id: string }) {
   return (
-    <section className="bg-[#171717] text-white">
-      <div className="mx-auto grid max-w-[1600px] gap-8 px-6 py-10 sm:px-8 md:grid-cols-[1.1fr_0.9fr] md:items-center md:gap-16 md:py-12">
-        <div className="max-w-2xl">
-          <h2 className="text-2xl font-medium leading-tight tracking-tight sm:text-3xl md:text-4xl">
-            Đón nhận những điều mới từ ÉLANE
-          </h2>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-white/70">
-            Cập nhật bộ sưu tập, câu chuyện phong cách và những ưu đãi dành riêng cho bạn.
-          </p>
-        </div>
-
-        <form
-          className="flex min-w-0 items-end gap-4 border-b border-white/45"
-          onSubmit={(e) => {
-            e.preventDefault();
-            (e.target as HTMLFormElement).reset();
-            toast.success("Cảm ơn bạn đã đăng ký!");
-          }}
+    <section className="mt-7" aria-labelledby={id + "-heading"}>
+      <h2 id={id + "-heading"} className="text-sm font-medium">Nhận tin từ ÉLANE</h2>
+      <form
+        className="mt-2 flex min-w-0 items-center gap-3 border-b border-[#bdb5a9] focus-within:border-[#211f1c]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          (e.target as HTMLFormElement).reset();
+          toast.success("Cảm ơn bạn đã đăng ký!");
+        }}
+      >
+        <label htmlFor={id} className="sr-only">Địa chỉ email của bạn</label>
+        <input
+          id={id}
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          placeholder="Email của bạn"
+          className="min-h-11 min-w-0 flex-1 bg-transparent py-2 text-xs text-[#211f1c] outline-none placeholder:text-[#766f65]"
+        />
+        <button
+          type="submit"
+          aria-label="Đăng ký nhận tin"
+          className="grid size-11 shrink-0 place-items-center text-[#6b5842] transition-colors hover:text-[#211f1c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <label htmlFor="footer-newsletter-email" className="sr-only">Email</label>
-          <input
-            id="footer-newsletter-email"
-            type="email"
-            required
-            placeholder="Địa chỉ email của bạn"
-            className="min-h-12 min-w-0 flex-1 bg-transparent py-3 text-sm text-white outline-none placeholder:text-white/55"
-          />
-          <button className="inline-flex min-h-12 shrink-0 items-center gap-2 pb-3 text-xs font-medium uppercase tracking-[0.12em] transition-opacity hover:opacity-70">
-            Đăng ký
-            <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.5} />
-          </button>
-        </form>
-      </div>
+          <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.5} />
+        </button>
+      </form>
     </section>
   );
 }
@@ -122,8 +117,6 @@ export function Footer() {
 
   return (
     <footer className="bg-[#f5f3ef] text-[#211f1c]">
-      <Newsletter />
-
       <div className="mx-auto max-w-[1600px] px-6 py-8 sm:px-8 sm:py-10 md:hidden">
         <img
           src="/images/elane-logo.png"
@@ -176,6 +169,7 @@ export function Footer() {
           </AccordionItem>
 
         </Accordion>
+        <Newsletter id="footer-newsletter-mobile" />
       </div>
 
       <div className="mx-auto hidden max-w-[1600px] grid-cols-1 gap-x-10 gap-y-10 px-6 py-10 sm:grid-cols-2 sm:px-8 sm:py-12 md:grid xl:grid-cols-[1.3fr_0.8fr_1.15fr_0.9fr] xl:gap-x-12 xl:gap-y-12 xl:py-16">
@@ -222,17 +216,20 @@ export function Footer() {
           </ul>
         </nav>
 
-        <nav aria-label="Khám phá ÉLANE">
-          <FooterColumnHeading>Khám phá ÉLANE</FooterColumnHeading>
-          <ul className="mt-5 space-y-3 text-sm text-[#5f5a54]">
-            <li><Link to="/gioi-thieu" className="transition-colors hover:text-[#211f1c]">Về chúng tôi</Link></li>
-            <li><Link to="/bo-suu-tap" className="transition-colors hover:text-[#211f1c]">Bộ sưu tập</Link></li>
-            <li><Link to="/blog" className="transition-colors hover:text-[#211f1c]">Tạp chí</Link></li>
-            <li><Link to="/cua-hang" className="transition-colors hover:text-[#211f1c]">Hệ thống cửa hàng</Link></li>
-            <li><Link to="/tai-khoan" className="transition-colors hover:text-[#211f1c]">Tài khoản</Link></li>
-          </ul>
-
-        </nav>
+        <div>
+          <nav aria-label="Khám phá ÉLANE">
+            <FooterColumnHeading>Khám phá ÉLANE</FooterColumnHeading>
+            <ul className="mt-5 space-y-3 text-sm text-[#5f5a54]">
+              <li><Link to="/gioi-thieu" className="transition-colors hover:text-[#211f1c]">Về chúng tôi</Link></li>
+              <li><Link to="/bo-suu-tap" className="transition-colors hover:text-[#211f1c]">Bộ sưu tập</Link></li>
+              <li><Link to="/blog" className="transition-colors hover:text-[#211f1c]">Tạp chí</Link></li>
+              <li><Link to="/cua-hang" className="transition-colors hover:text-[#211f1c]">Hệ thống cửa hàng</Link></li>
+              <li><Link to="/tai-khoan" className="transition-colors hover:text-[#211f1c]">Tài khoản</Link></li>
+            </ul>
+  
+          </nav>
+          <Newsletter id="footer-newsletter-desktop" />
+        </div>
       </div>
 
       <div className="bg-[#eae7e1]">

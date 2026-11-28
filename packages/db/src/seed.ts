@@ -549,10 +549,12 @@ async function ensureStaffDirectory() {
       .limit(1)
   )[0];
   if (adminEmployee) {
-    await db
-      .update(s.accounts)
-      .set({ passwordHash, updatedAt: new Date() })
-      .where(eq(s.accounts.id, adminEmployee.accountId));
+    if (adminEmployee.accountId) {
+      await db
+        .update(s.accounts)
+        .set({ passwordHash, updatedAt: new Date() })
+        .where(eq(s.accounts.id, adminEmployee.accountId));
+    }
     if (!adminEmployee.avatarUrl) {
       await db
         .update(s.employees)

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { orders } from "@elane/db";
 import { env } from "../../env.js";
 import { ApiError } from "../../lib/errors.js";

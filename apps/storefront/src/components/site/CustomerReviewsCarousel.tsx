@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useCallback, type MouseEvent } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { ChevronLeft, ChevronRight, Star } from "lucide-react";
 
 interface ReviewItem {
@@ -9,7 +10,7 @@ interface ReviewItem {
   image: string;
 }
 
-// 15 đánh giá thực tế kèm ảnh khách hàng chuẩn 1:1 từ Mishow Store (Judge.me Gallery Theme)
+// 15 đánh giá thực tế kèm ảnh khách hàng từ Mishow Store (Judge.me Gallery Theme)
 const MISHOW_REVIEWS: ReviewItem[] = [
   {
     id: "mishow-7",
@@ -119,161 +120,496 @@ const MISHOW_REVIEWS: ReviewItem[] = [
 ];
 
 interface CustomerReviewsCarouselProps {
-  summary?: { count: number; average: number };
+  summary?: { count: number; average: number } | null;
   title?: string;
 }
+
+// ---------- Cấu hình hiệu ứng ----------
+const AUTO_SCROLL_MS = 5000; // thời gian giữa 2 lần tự trượt
+const ARROW_DURATION = 800; // thời gian trượt 1 thẻ (mũi tên / tự động)
+const IDLE_SNAP_DELAY = 160; // sau khi ngừng cuộn tay, chờ bấy nhiêu ms rồi snap về thẻ gần nhất
+const INERTIA_PROJECTION_MS = 260; // quãng quán tính khi thả chuột
+
+// Easing
+const easeInOutCubic = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+type Easing = (t: number) => number;
+
+// Thẻ chỉ rộng ~210px nhưng ảnh gốc 1024px => trình duyệt phải giải mã + thu nhỏ ảnh cực nặng khi cuộn.
+// Judge.me cho đổi width ngay trên URL, 480px là đủ nét cho màn hình retina.
+const thumb = (url: string) => url.replace("width=1024", "width=480");
 
 export function CustomerReviewsCarousel({
   summary = { count: 6164, average: 4.99 },
   title = "Để khách hàng nói thay chúng tôi",
 }: CustomerReviewsCarouselProps) {
   const railRef = useRef<HTMLDivElement>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
 
-  // Hiển thị chuẩn 1:1 danh sách 15 đánh giá từ Mishow Store (Michelle Ferguson, AB2623, Jenn, Leonard, Stanley, ...)
-  const displayItems: ReviewItem[] = MISHOW_REVIEWS;
+  const reviews = MISHOW_REVIEWS;
+  const total = reviews.length;
 
-  // Mouse drag handling
+  // Nhân 3 danh sách để tạo vòng lặp vô hạn: luôn đứng ở bộ giữa, trượt tới đâu cũng có thẻ.
+  const loopItems = useMemo(
+    () =>
+      [0, 1, 2].flatMap((copy) =>
+        reviews.map((r) => ({ review: r, copy, key: `${copy}-${r.id}` }))
+      ),
+    [reviews]
+  );
+
+  // Trạng thái (dùng ref để không gây re-render khi cuộn)
+  const animFrameRef = useRef<number | null>(null);
+  const animatingRef = useRef(false);
+  const animTargetRef = useRef<number | null>(null);
+
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isHovered = useRef(false);
+  const isVisibleRef = useRef(true);
+  const isTouching = useRef(false);
+
+  // Kéo bằng chuột
   const isDragging = useRef(false);
   const startX = useRef(0);
   const scrollStartLeft = useRef(0);
-  const dragMoved = useRef(false);
+  const lastX = useRef(0);
+  const lastT = useRef(0);
+  const velocity = useRef(0); // px/ms (theo hướng scrollLeft)
 
-  const updateScrollButtons = useCallback(() => {
+  const [sectionReady] = useState(true);
+
+  // ---------- Tiện ích đo đạc ----------
+  const getMetrics = useCallback(() => {
     const el = railRef.current;
-    if (!el) return;
-    setCanScrollLeft(el.scrollLeft > 10);
-    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 10);
+    if (!el || el.children.length < total * 2) return null;
+    const children = Array.from(el.children) as HTMLElement[];
+    const first = children[0];
+    const repeat = children[total];
+    if (!first || !repeat) return null;
+    const base = first.offsetLeft;
+    const inset = window.matchMedia("(max-width: 639px)").matches
+      ? (el.clientWidth - first.offsetWidth) / 2
+      : 0;
+    const positions = children.map((c) => c.offsetLeft - base - inset);
+    const setWidth = repeat.offsetLeft - base; // khoảng cách đúng bằng 1 bộ thẻ
+    return { positions, setWidth, initialLeft: setWidth - inset };
+  }, [total]);
+
+  // Giữ scrollLeft trong khoảng bộ giữa (dịch lặng lẽ, nội dung giống hệt nên mắt không thấy).
+  // Trả về độ dịch để các giá trị đang theo dõi (kéo chuột) bù lại.
+  const normalize = useCallback((): number => {
+    const el = railRef.current;
+    if (!el || animatingRef.current) return 0;
+    const m = getMetrics();
+    if (!m || m.setWidth <= 0) return 0;
+
+    const sl = el.scrollLeft;
+    let shift = 0;
+    if (sl < m.setWidth * 0.5) shift = m.setWidth;
+    else if (sl >= m.setWidth * 1.5) shift = -m.setWidth;
+
+    if (shift !== 0) el.scrollLeft = sl + shift;
+    return shift;
+  }, [getMetrics]);
+
+  const cancelAnimation = useCallback(() => {
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    animatingRef.current = false;
+    animTargetRef.current = null;
   }, []);
 
+  // ---------- Animation chính (requestAnimationFrame) ----------
+  const animateTo = useCallback(
+    (targetLeft: number, duration = ARROW_DURATION, easing: Easing = easeInOutCubic) => {
+      const el = railRef.current;
+      if (!el) return;
+
+      cancelAnimation();
+
+      const startLeft = el.scrollLeft;
+      const distance = targetLeft - startLeft;
+      if (Math.abs(distance) < 1) return;
+
+      const reduceMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (reduceMotion) {
+        el.scrollLeft = targetLeft;
+        normalize();
+        return;
+      }
+
+      animatingRef.current = true;
+      animTargetRef.current = targetLeft;
+      const startTime = performance.now();
+
+      const step = (now: number) => {
+        const progress = Math.min((now - startTime) / duration, 1);
+        el.scrollLeft = startLeft + distance * easing(progress);
+
+        if (progress < 1) {
+          animFrameRef.current = requestAnimationFrame(step);
+        } else {
+          el.scrollLeft = targetLeft;
+          animFrameRef.current = null;
+          animatingRef.current = false;
+          animTargetRef.current = null;
+          normalize(); // quay về bộ thẻ giữa để vòng lặp không bao giờ hết
+        }
+      };
+
+      animFrameRef.current = requestAnimationFrame(step);
+    },
+    [cancelAnimation, normalize]
+  );
+
+  // Snap về thẻ gần nhất với vị trí "dự kiến" (có thể cộng quán tính)
+  const snapToNearest = useCallback(
+    (projected?: number, easing: Easing = easeOutCubic) => {
+      const el = railRef.current;
+      if (!el) return;
+      const m = getMetrics();
+      if (!m) return;
+
+      const from = el.scrollLeft;
+      const aim = projected ?? from;
+      let best = from;
+      let bestDiff = Infinity;
+      for (const p of m.positions) {
+        const diff = Math.abs(p - aim);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          best = p;
+        }
+      }
+
+      const dist = Math.abs(best - from);
+      if (dist < 2) {
+        normalize();
+        return;
+      }
+      const duration = Math.min(1000, Math.max(450, 350 + dist * 0.6));
+      animateTo(best, duration, easing);
+    },
+    [animateTo, getMetrics, normalize]
+  );
+
+  // ---------- Trượt 1 thẻ (mũi tên + tự động) ----------
+  const scrollOne = useCallback(
+    (direction: "left" | "right") => {
+      const el = railRef.current;
+      if (!el) return;
+
+      // Nếu đang animate dở thì lấy đích hiện tại làm gốc để bấm liên tiếp vẫn mượt
+      if (!animatingRef.current) normalize();
+      const m = getMetrics();
+      if (!m) return;
+
+      const base = animTargetRef.current ?? el.scrollLeft;
+
+      let target = base;
+      if (direction === "right") {
+        const next = m.positions.find((p) => p > base + 5);
+        if (next !== undefined) target = next;
+      } else {
+        for (let i = m.positions.length - 1; i >= 0; i--) {
+          const previous = m.positions[i];
+          if (previous !== undefined && previous < base - 5) {
+            target = previous;
+            break;
+          }
+        }
+      }
+
+      if (target === base) return;
+      animateTo(target, ARROW_DURATION, easeInOutCubic);
+    },
+    [animateTo, getMetrics, normalize]
+  );
+
+  // ---------- Auto scroll ----------
+  const startAutoScroll = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      if (
+        document.hidden ||
+        !isVisibleRef.current ||
+        isHovered.current ||
+        isDragging.current ||
+        isTouching.current
+      )
+        return;
+      scrollOne("right");
+    }, AUTO_SCROLL_MS);
+  }, [scrollOne]);
+
+  const handleArrowClick = (direction: "left" | "right") => {
+    scrollOne(direction);
+    startAutoScroll();
+  };
+
+  // ---------- Khởi tạo: đặt vị trí ở bộ giữa + auto scroll ----------
   useEffect(() => {
-    updateScrollButtons();
     const el = railRef.current;
     if (!el) return;
 
-    const onScroll = () => updateScrollButtons();
-    el.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    const init = () => {
+      const m = getMetrics();
+      if (m) el.scrollLeft = m.initialLeft;
+    };
+    init();
+    const raf = requestAnimationFrame(init);
+
+    const onResize = () => {
+      cancelAnimation();
+      snapToNearest(undefined, easeOutCubic);
+      normalize();
+    };
+    window.addEventListener("resize", onResize);
 
     return () => {
-      el.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", onResize);
     };
-  }, [updateScrollButtons]);
+  }, [getMetrics, cancelAnimation, snapToNearest, normalize]);
 
-  const scroll = (direction: "left" | "right") => {
+  useEffect(() => {
+    startAutoScroll();
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      cancelAnimation();
+    };
+  }, [startAutoScroll, cancelAnimation]);
+
+  // Chỉ tự chạy khi carousel đang nằm trong màn hình
+  useEffect(() => {
+    const el = railRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isVisibleRef.current = entry.isIntersecting;
+      },
+      { threshold: 0.2 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // ---------- Cuộn tay (touch / trackpad / wheel): khi ngừng cuộn thì snap mượt ----------
+  useEffect(() => {
     const el = railRef.current;
     if (!el) return;
-    const distance = el.clientWidth * 0.8;
-    el.scrollBy({
-      left: direction === "left" ? -distance : distance,
-      behavior: "smooth",
-    });
-  };
 
-  const handleMouseDown = (e: MouseEvent<HTMLDivElement>) => {
+    const onScroll = () => {
+      if (animatingRef.current || isDragging.current) return;
+
+      // Bộ thẻ giữa luôn đủ rộng, dịch lặng lẽ khi tay đang cuộn
+      normalize();
+
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = setTimeout(() => {
+        if (animatingRef.current || isDragging.current || isTouching.current) return;
+        snapToNearest(undefined, easeOutCubic);
+      }, IDLE_SNAP_DELAY);
+    };
+
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [normalize, snapToNearest]);
+
+  // ---------- Kéo bằng chuột (có quán tính) ----------
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return; // touch dùng cuộn gốc của trình duyệt
     const el = railRef.current;
     if (!el) return;
+
+    cancelAnimation();
+    if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+
     isDragging.current = true;
-    dragMoved.current = false;
-    startX.current = e.pageX - el.offsetLeft;
+    startX.current = e.clientX;
     scrollStartLeft.current = el.scrollLeft;
+    lastX.current = e.clientX;
+    lastT.current = performance.now();
+    velocity.current = 0;
+    el.style.cursor = "grabbing";
+    startAutoScroll();
   };
 
-  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
-    if (!isDragging.current) return;
-    const el = railRef.current;
-    if (!el) return;
-    e.preventDefault();
-    const x = e.pageX - el.offsetLeft;
-    const walk = x - startX.current;
-    if (Math.abs(walk) > 6) {
-      dragMoved.current = true;
-    }
-    el.scrollLeft = scrollStartLeft.current - walk;
-  };
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!isDragging.current) return;
+      const el = railRef.current;
+      if (!el) return;
 
-  const handleMouseUpOrLeave = () => {
-    isDragging.current = false;
-  };
+      e.preventDefault();
 
-  if (!displayItems || displayItems.length === 0) return null;
+      const walk = e.clientX - startX.current;
+      el.scrollLeft = scrollStartLeft.current - walk;
+
+      // Vòng lặp vô hạn khi đang kéo: dịch cả điểm gốc để không bị giật
+      const m = getMetrics();
+      if (m && m.setWidth > 0) {
+        const sl = el.scrollLeft;
+        let shift = 0;
+        if (sl < m.setWidth * 0.5) shift = m.setWidth;
+        else if (sl >= m.setWidth * 1.5) shift = -m.setWidth;
+        if (shift !== 0) {
+          el.scrollLeft = sl + shift;
+          scrollStartLeft.current += shift;
+        }
+      }
+
+      // Đo vận tốc (làm mượt) để tính quán tính
+      const now = performance.now();
+      const dt = now - lastT.current;
+      if (dt > 0) {
+        const instant = -(e.clientX - lastX.current) / dt;
+        velocity.current = velocity.current * 0.7 + instant * 0.3;
+      }
+      lastX.current = e.clientX;
+      lastT.current = now;
+    };
+
+    const onUp = () => {
+      if (!isDragging.current) return;
+      isDragging.current = false;
+      const el = railRef.current;
+      if (!el) return;
+      el.style.cursor = "";
+
+      // Nếu giữ yên chuột lâu trước khi thả thì không có quán tính
+      const idle = performance.now() - lastT.current;
+      const v = idle > 80 ? 0 : velocity.current;
+
+      const projected = el.scrollLeft + v * INERTIA_PROJECTION_MS;
+      snapToNearest(projected, easeOutCubic);
+      startAutoScroll();
+    };
+
+    window.addEventListener("pointermove", onMove, { passive: false });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+  }, [getMetrics, snapToNearest, startAutoScroll]);
+
+  if (!sectionReady || total === 0) return null;
 
   return (
-    <section className="relative w-full overflow-hidden pt-6 pb-8 md:pt-8 md:pb-12 bg-background">
-      {/* Container: Chuẩn Mishow với max-width 1080px (style="margin:0 auto;max-width:1080px;"), không chiếm full width website */}
-      <div className="mx-auto w-full max-w-[1080px] px-4 sm:px-6">
-        {/* Title Header - Y chang ảnh Mishow: Tiêu đề đậm + từ 6164 đánh giá (không có sao trên header) */}
-        <div data-reveal className="mb-2 text-center md:mb-3">
+    <section className="relative w-full overflow-hidden pt-12 pb-8 sm:pt-6 md:pt-8 md:pb-12 bg-background">
+      {/* Container: max-width 1080px như Mishow, không chiếm full width website */}
+      <div className="mx-auto w-full max-w-[1080px] px-5 sm:px-6">
+        {/* Tiêu đề */}
+        <div data-reveal className="mb-1 text-center sm:mb-2 md:mb-3">
           <h2 className="text-xl sm:text-2xl md:text-[24px] font-bold text-stone-900 tracking-tight">
             {title}
           </h2>
-          <p className="text-sm">
-            từ {summary?.count ? summary.count : "6164"} đánh giá
-          </p>
+          {summary && summary.count > 0 && (
+            <p className="mt-1 text-sm">từ {summary.count} đánh giá</p>
+          )}
         </div>
 
-        {/* Carousel Container */}
-        <div className="group/reviews relative w-full">
-          {/* Subtle Chevron Left Arrow (Nằm sát cạnh ngoài của container 1080px như web gốc) */}
+        {/* Carousel */}
+        <div
+          className="group/reviews relative w-full pb-14 sm:pb-0"
+          onMouseEnter={() => {
+            isHovered.current = true;
+          }}
+          onMouseLeave={() => {
+            isHovered.current = false;
+            startAutoScroll();
+          }}
+          onTouchStart={() => {
+            isTouching.current = true;
+            isHovered.current = true;
+            cancelAnimation();
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+          }}
+          onTouchEnd={() => {
+            isTouching.current = false;
+            isHovered.current = false;
+            startAutoScroll();
+            // Chờ quán tính cuộn gốc kết thúc rồi snap (xử lý trong sự kiện scroll)
+            if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+            idleTimerRef.current = setTimeout(() => {
+              if (!animatingRef.current && !isDragging.current) {
+                snapToNearest(undefined, easeOutCubic);
+              }
+            }, IDLE_SNAP_DELAY);
+          }}
+        >
+          {/* Mũi tên trái */}
           <button
             type="button"
-            onClick={() => scroll("left")}
-            disabled={!canScrollLeft}
+            onClick={() => handleArrowClick("left")}
             aria-label="Xem đánh giá trước"
-            className="absolute -left-4 sm:-left-6 lg:-left-8 top-[38%] z-20 -translate-y-1/2 flex items-center justify-center text-stone-300 hover:text-stone-700 transition-colors disabled:opacity-0 disabled:pointer-events-none p-1"
+            className="absolute bottom-0 right-1/2 size-11 text-neutral-300 sm:right-auto sm:bottom-auto sm:size-auto sm:-left-6 lg:-left-8 sm:top-[38%] z-20 sm:-translate-y-1/2 flex items-center justify-center sm:text-stone-400 hover:text-stone-800 hover:scale-110 active:scale-90 transition-all duration-300 p-1.5 cursor-pointer"
           >
-            <ChevronLeft className="h-7 w-7 sm:h-8 sm:w-8 stroke-[1.25]" />
+            <ChevronLeft className="h-7 w-7 sm:h-8 sm:w-8 stroke-[3] sm:stroke-[1.25]" />
           </button>
 
-          {/* Scrollable Rail: 5 items/row trên desktop (trong khung 1080px), 2 trên mobile */}
+          {/* Rail: 5 thẻ/hàng trên desktop, ~2 thẻ trên mobile.
+              Lưu ý: KHÔNG dùng scroll-smooth / snap của CSS vì sẽ xung đột với animation JS */}
           <div
             ref={railRef}
             data-reveal-group
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUpOrLeave}
-            onMouseLeave={handleMouseUpOrLeave}
-            className="flex w-full gap-3 sm:gap-3.5 lg:gap-3.5 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory cursor-grab active:cursor-grabbing select-none py-4 px-1"
-            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+            onPointerDown={handlePointerDown}
+            onDragStart={(e) => e.preventDefault()}
+            className="relative flex w-full gap-1.5 sm:gap-3.5 lg:gap-3.5 overflow-x-auto no-scrollbar overscroll-x-contain cursor-grab select-none py-3 sm:py-4 sm:px-1"
+            style={{
+              scrollbarWidth: "none",
+              msOverflowStyle: "none",
+              scrollBehavior: "auto",
+              WebkitOverflowScrolling: "touch",
+            }}
           >
-            {displayItems.map((r) => (
+            {loopItems.map(({ review: r, copy, key }) => (
               <div
-                key={r.id}
-                className="w-[70vw] sm:w-[45vw] md:w-[30vw] lg:w-[calc((100%-4*0.875rem)/5)] shrink-0 snap-start"
+                key={key}
+                aria-hidden={copy !== 1}
+                className="w-[68.5%] sm:w-[45vw] md:w-[30vw] lg:w-[calc((100%-4*0.875rem)/5)] shrink-0"
               >
-                {/* Review Card: Nền trắng, bo góc 8px, shadow 0 0 13px rgba(0,0,0,0.12), không border viền xám */}
-                <div className="flex h-full flex-col overflow-hidden rounded-[8px] bg-white shadow-[0_0_13px_rgba(0,0,0,0.12)] transition-transform duration-300 hover:-translate-y-0.5">
-                  {/* Customer Photo: Giữ đúng tỷ lệ gốc 3:4 (1024x1365) - KHÔNG CROP ẢNH */}
-                  <div className="relative aspect-[3/4] w-full overflow-hidden bg-stone-100">
+                {/* Card: nền trắng, bo góc 8px, shadow nhẹ */}
+                <div className="flex h-full transform-gpu flex-col overflow-hidden rounded-[8px] bg-white shadow-[0_2px_10px_rgba(0,0,0,0.10)]">
+                  {/* Ảnh khách hàng: tỉ lệ 3:4 */}
+                  <div className="relative aspect-[11/10] sm:aspect-[3/4] w-full overflow-hidden bg-stone-100">
                     <img
-                      src={r.image}
-                      alt={r.name}
-                      loading="lazy"
-                      className="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
+                      src={thumb(r.image)}
+                      alt={copy === 1 ? r.name : ""}
+                      width={480}
+                      height={640}
+                      decoding="async"
+                      draggable={false}
+                      className="h-full w-full object-cover"
                     />
                   </div>
 
-                  {/* Review Content: Canh giữa toàn bộ, 5 sao vàng, tên, nội dung (không badge Đã mua, không tên SP) */}
-                  <div className="flex flex-1 flex-col items-center justify-start p-3.5 sm:p-4 text-center">
-                    {/* 5 Star Rating: Canh giữa, màu vàng #F9BB1B */}
+                  {/* Nội dung đánh giá */}
+                  <div className="flex flex-1 flex-col items-center justify-start min-h-[clamp(11.5rem,53vw,15rem)] px-6 pt-8 pb-5 sm:min-h-0 sm:p-4 text-center">
                     <div className="flex items-center justify-center gap-0.5 text-[#F9BB1B]">
                       {[...Array(r.rating || 5)].map((_, i) => (
-                        <Star key={i} className="h-3.5 w-3.5 fill-[#F9BB1B] text-[#F9BB1B]" />
+                        <Star key={i} className="size-[18px] sm:size-3.5 fill-[#F9BB1B] text-[#F9BB1B]" />
                       ))}
                     </div>
 
-                    {/* Reviewer Name: Canh giữa */}
-                    <div className="mt-2 text-center w-full">
+                    <div className="mt-4 sm:mt-2 text-center w-full">
                       <span className="text-[14px] sm:text-[15px] font-medium text-stone-900 truncate block">
                         {r.name}
                       </span>
                     </div>
 
-                    {/* Review Comment Body: Canh giữa, 3 dòng clamp */}
-                    <div className="mt-1.5 text-center w-full">
-                      <p className="line-clamp-3 text-[12px] sm:text-[13px] leading-[20px] sm:leading-[22px] text-stone-700">
+                    <div className="mt-4 sm:mt-1.5 text-center w-full">
+                      <p className="line-clamp-3 text-[14px] sm:text-[13px] leading-[20px] sm:leading-[22px] text-stone-700">
                         {r.comment}
                       </p>
                     </div>
@@ -283,15 +619,14 @@ export function CustomerReviewsCarousel({
             ))}
           </div>
 
-          {/* Subtle Chevron Right Arrow (Nằm sát cạnh ngoài của container 1080px như web gốc) */}
+          {/* Mũi tên phải */}
           <button
             type="button"
-            onClick={() => scroll("right")}
-            disabled={!canScrollRight}
+            onClick={() => handleArrowClick("right")}
             aria-label="Xem đánh giá tiếp theo"
-            className="absolute -right-4 sm:-right-6 lg:-right-8 top-[38%] z-20 -translate-y-1/2 flex items-center justify-center text-stone-300 hover:text-stone-700 transition-colors disabled:opacity-0 disabled:pointer-events-none p-1"
+            className="absolute bottom-0 left-1/2 size-11 text-neutral-300 sm:left-auto sm:bottom-auto sm:size-auto sm:-right-6 lg:-right-8 sm:top-[38%] z-20 sm:-translate-y-1/2 flex items-center justify-center sm:text-stone-400 hover:text-stone-800 hover:scale-110 active:scale-90 transition-all duration-300 p-1.5 cursor-pointer"
           >
-            <ChevronRight className="h-7 w-7 sm:h-8 sm:w-8 stroke-[1.25]" />
+            <ChevronRight className="h-7 w-7 sm:h-8 sm:w-8 stroke-[3] sm:stroke-[1.25]" />
           </button>
         </div>
       </div>

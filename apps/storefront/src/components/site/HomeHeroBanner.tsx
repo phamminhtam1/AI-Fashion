@@ -47,7 +47,6 @@ interface HomeHeroBannerProps {
 
 export function HomeHeroBanner({
   slides = DEFAULT_SLIDES,
-  autoplayDurationMs = 4000,
 }: HomeHeroBannerProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [prevIndex, setPrevIndex] = useState<number | null>(null);
@@ -180,38 +179,74 @@ export function HomeHeroBanner({
                     : "opacity-0 pointer-events-none"
               }`}
             >
-              <Link
-                to={slide.href}
-                tabIndex={isCurrent ? 0 : -1}
-                onClick={(e) => {
-                  // Prevent navigation if the user dragged or swiped
-                  if (dragDistance.current > 6) {
-                    e.preventDefault();
-                  }
-                }}
-                className="relative block h-full w-full outline-none"
-              >
-                <picture className="block h-full w-full">
-                  {/* Mishow breakpoint is 699px for mobile portrait images */}
-                  <source media="(max-width: 699px)" srcSet={slide.mobileSrc} />
-                  <img
-                    src={slide.desktopSrc}
-                    alt={slide.alt}
-                    loading={index === 0 ? "eager" : "lazy"}
-                    fetchPriority={index === 0 ? "high" : "auto"}
-                    draggable={false}
-                    className={`h-full w-full object-cover object-center select-none ${
-                      isCurrent ? "mishow-slide-zoom" : ""
-                    }`}
-                  />
-                </picture>
+              {slide.href.startsWith("http") ? (
+                <a
+                  href={slide.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  tabIndex={isCurrent ? 0 : -1}
+                  onClick={(e) => {
+                    if (dragDistance.current > 6) {
+                      e.preventDefault();
+                    }
+                  }}
+                  className="relative block h-full w-full outline-none"
+                >
+                  <picture className="block h-full w-full">
+                    {/* Mishow breakpoint is 699px for mobile portrait images */}
+                    <source media="(max-width: 699px)" srcSet={slide.mobileSrc} />
+                    <img
+                      src={slide.desktopSrc}
+                      alt={slide.alt}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      fetchPriority={index === 0 ? "high" : "auto"}
+                      draggable={false}
+                      className={`h-full w-full object-cover object-center select-none ${
+                        isCurrent ? "mishow-slide-zoom" : ""
+                      }`}
+                    />
+                  </picture>
 
-                {/* Subtle bottom gradient overlay for readability of indicators, identical to Mishow */}
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-80"
-                />
-              </Link>
+                  {/* Subtle bottom gradient overlay for readability of indicators, identical to Mishow */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-80"
+                  />
+                </a>
+              ) : (
+                <Link
+                  to={slide.href}
+                  tabIndex={isCurrent ? 0 : -1}
+                  onClick={(e) => {
+                    // Prevent navigation if the user dragged or swiped
+                    if (dragDistance.current > 6) {
+                      e.preventDefault();
+                    }
+                  }}
+                  className="relative block h-full w-full outline-none"
+                >
+                  <picture className="block h-full w-full">
+                    {/* Mishow breakpoint is 699px for mobile portrait images */}
+                    <source media="(max-width: 699px)" srcSet={slide.mobileSrc} />
+                    <img
+                      src={slide.desktopSrc}
+                      alt={slide.alt}
+                      loading={index === 0 ? "eager" : "lazy"}
+                      fetchPriority={index === 0 ? "high" : "auto"}
+                      draggable={false}
+                      className={`h-full w-full object-cover object-center select-none ${
+                        isCurrent ? "mishow-slide-zoom" : ""
+                      }`}
+                    />
+                  </picture>
+
+                  {/* Subtle bottom gradient overlay for readability of indicators, identical to Mishow */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-80"
+                  />
+                </Link>
+              )}
             </div>
           );
         })}

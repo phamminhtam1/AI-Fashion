@@ -3,16 +3,20 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useLocation,
   useRouter,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { StoreProvider } from "@/lib/store";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { BackToTop } from "@/components/site/BackToTop";
+import { ElaneDiscountPopup } from "@/components/site/ElaneDiscountPopup";
+import { RewardsPanel } from "@/components/site/RewardsPanel";
+import { FloatingInstagram } from "@/components/site/FloatingInstagram";
 import { Toaster } from "@/components/ui/sonner";
 import { hydrateCatalog } from "@/lib/products";
 import ElaneLoader from "@/components/common/ElaneLoader";
@@ -114,7 +118,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300..800;1,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300..800;1,14..32,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
       { rel: "icon", href: "/favicon.ico", sizes: "any" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
@@ -141,6 +145,9 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RootComponent() {
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const location = useLocation();
+  const isCheckout = location.pathname.startsWith("/thanh-toan");
   const { queryClient } = Route.useRouteContext();
   const loaderData = Route.useLoaderData();
   const navItems = loaderData?.navItems ?? [];
@@ -164,10 +171,17 @@ function RootComponent() {
       <ElaneLoader />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <StoreProvider>
-        <Header navItems={navItems} />
+        <Header navItems={navItems} onOpenDiscount={() => setDiscountOpen(true)} />
         <main className="min-h-[60vh]"><Outlet /></main>
         <Footer />
         <BackToTop />
+        {!isCheckout && (
+          <>
+            <FloatingInstagram />
+            <ElaneDiscountPopup isOpen={discountOpen} setIsOpen={setDiscountOpen} />
+            <RewardsPanel />
+          </>
+        )}
         <Toaster position="bottom-center" />
       </StoreProvider>
     </QueryClientProvider>

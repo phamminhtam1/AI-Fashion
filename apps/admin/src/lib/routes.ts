@@ -50,15 +50,15 @@ export const ADMIN_ROUTES: Record<string, AdminRouteConfig> = {
     aliases: ["kenh-ban-hang", "social", "instagram"],
     label: "Kênh bán hàng",
   },
-  elanewoman: {
-    slug: "elanewoman",
-    aliases: ["elane-woman"],
-    label: "ÉLANEwoman",
-  },
   collections: {
     slug: "bosuutap",
     aliases: ["bo-suu-tap", "collections", "collection"],
     label: "Bộ sưu tập",
+  },
+  banners: {
+    slug: "banner",
+    aliases: ["banners", "quang-cao"],
+    label: "Banner",
   },
   journal: {
     slug: "tapchi",

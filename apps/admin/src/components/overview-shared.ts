@@ -28,5 +28,4 @@ export type OverviewExt = Overview & {
     status: string;
     image_url?: string | null;
   }[];
-  recent_posts?: { id: string; title: string; image_url?: string | null; views: number; status: string }[];
 };

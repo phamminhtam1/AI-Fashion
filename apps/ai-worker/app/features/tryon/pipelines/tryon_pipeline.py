@@ -1,10 +1,8 @@
 import logging
-import os
 from typing import Any, Optional
 
 from ..classifiers.base import BaseClassifier
 from ..classifiers.openai_classifier import OpenAIClassifier
-from ....config import settings
 from ..garment.kie_garment_extractor import KieGarmentExtractor
 from ..models.schemas import (
     ClassifierOutput,

@@ -28,7 +28,10 @@ import {
   inventoryBalances,
   warehouses,
   productReviews,
+  wishlistItems,
   customers,
+  orders,
+  orderItems,
 } from "@elane/db";
 import type { AppVars } from "../../middleware/auth.js";
 import { mediaPublicUrl } from "../../lib/media-storage.js";
@@ -36,6 +39,16 @@ import { buildPublicColorways } from "../../lib/colorways.js";
 import { isAutoNew, weeklyTopSellerIds } from "../../lib/product-flags.js";
 import { ApiError } from "../../lib/errors.js";
 import { collectDescendantIds, withAdditionalParents } from "../../lib/category-tree.js";
+import { rewardRules } from "../../lib/rewards.js";
+
+const deliveredUnits = sql<number>`(
+  select sum(${orderItems.qty}) from ${orderItems}
+  inner join ${orders} on ${orders.id} = ${orderItems.orderId}
+  where ${orderItems.productId} = ${products.id}
+    and ${orders.fulfillmentStatus} = 'delivered'
+    and ${orders.status} <> 'cancelled'
+    and ${orders.paymentStatus} <> 'refunded'
+)`;
 
 export type ProductSpecification = {
   label: string;
@@ -58,129 +71,91 @@ export function parseProductSpecifications(html?: string | null): ProductSpecifi
 }
 
 export const publicCatalogRoutes = new Hono<AppVars>();
+publicCatalogRoutes.get("/rewards/rules", (c) => c.json(rewardRules));
 
-async function mapProduct(
+async function mapProductsBatch(
   db: AppVars["Variables"]["db"],
-  p: typeof products.$inferSelect,
+  productRows: Array<typeof products.$inferSelect>,
   includeCost = false,
 ) {
-  const topSellers = await weeklyTopSellerIds(db);
-  const variants = await db
-    .select({
-      id: productVariants.id,
-      sku: productVariants.sku,
-      price_vnd: productVariants.priceVnd,
-      compare_at_price_vnd: productVariants.compareAtPriceVnd,
-      cost_vnd: productVariants.costVnd,
-      status: productVariants.status,
-      colorway_id: productVariants.colorwayId,
-      colorway_sort: productColorways.sortOrder,
-      size_id: productVariants.sizeId,
-      size_code: sizes.code,
-      size_label: sizes.label,
-    })
-    .from(productVariants)
-    .innerJoin(
-      productColorways,
-      eq(productColorways.id, productVariants.colorwayId),
-    )
-    .innerJoin(sizes, eq(sizes.id, productVariants.sizeId))
-    .where(eq(productVariants.productId, p.id));
+  if (productRows.length === 0) return [];
 
-  const activeVariants = variants.filter((v) => v.status === "active");
-  const sizeSource = activeVariants.length ? activeVariants : variants;
+  const productIds = productRows.map((p) => p.id);
+  const primaryCatIds = [
+    ...new Set(productRows.map((p) => p.primaryCategoryId).filter((x): x is string => Boolean(x))),
+  ];
+  const sizeChartIds = [
+    ...new Set(productRows.map((p) => p.sizeChartId).filter((x): x is string => Boolean(x))),
+  ];
 
-  const allColorways = await db
-    .select()
-    .from(productColorways)
-    .where(eq(productColorways.productId, p.id))
-    .orderBy(productColorways.sortOrder);
-
-  const media = await db
-    .select({
-      asset_id: mediaAssets.id,
-      object_key: mediaAssets.objectKey,
-      alt_text: mediaAssets.altText,
-      is_cover: productMedia.isCover,
-      sort_order: productMedia.sortOrder,
-      colorway_id: productMedia.colorwayId,
-      colorway_sort: productColorways.sortOrder,
-    })
-    .from(productMedia)
-    .innerJoin(mediaAssets, eq(mediaAssets.id, productMedia.assetId))
-    .leftJoin(
-      productColorways,
-      eq(productColorways.id, productMedia.colorwayId),
-    )
-    .where(eq(productMedia.productId, p.id))
-    .orderBy(productMedia.sortOrder);
-
-  media.sort(
-    (a, b) =>
-      Number(b.is_cover) - Number(a.is_cover) || a.sort_order - b.sort_order,
-  );
-
-  const publicCws = buildPublicColorways(
-    media.map((m) => ({
-      colorway_id: m.colorway_id,
-      colorway_sort: m.colorway_sort ?? 0,
-      url: mediaPublicUrl(m.object_key),
-      sort_order: m.sort_order,
-      is_cover: m.is_cover,
-    })),
-  );
-  const publicById = new Map(publicCws.map((c) => [c.id, c]));
-
-  const cat = p.primaryCategoryId
-    ? await db
-        .select()
-        .from(categories)
-        .where(eq(categories.id, p.primaryCategoryId))
-        .limit(1)
-    : [];
-  const occIds = await db
-    .select()
-    .from(productOccasions)
-    .where(eq(productOccasions.productId, p.id));
-  let occasionSlug: string | null = null;
-  if (occIds[0]) {
-    const occ = await db
+  const [
+    topSellers,
+    allVariants,
+    allColorwaysRows,
+    allMediaRows,
+    catRows,
+    occRows,
+    chartRows,
+    whRows,
+  ] = await Promise.all([
+    weeklyTopSellerIds(db),
+    db
+      .select({
+        product_id: productVariants.productId,
+        id: productVariants.id,
+        sku: productVariants.sku,
+        price_vnd: productVariants.priceVnd,
+        compare_at_price_vnd: productVariants.compareAtPriceVnd,
+        cost_vnd: productVariants.costVnd,
+        status: productVariants.status,
+        colorway_id: productVariants.colorwayId,
+        colorway_sort: productColorways.sortOrder,
+        size_id: productVariants.sizeId,
+        size_code: sizes.code,
+        size_label: sizes.label,
+      })
+      .from(productVariants)
+      .innerJoin(productColorways, eq(productColorways.id, productVariants.colorwayId))
+      .innerJoin(sizes, eq(sizes.id, productVariants.sizeId))
+      .where(inArray(productVariants.productId, productIds)),
+    db
       .select()
-      .from(occasions)
-      .where(eq(occasions.id, occIds[0].occasionId))
-      .limit(1);
-    occasionSlug = occ[0]?.slug ?? null;
-  }
+      .from(productColorways)
+      .where(inArray(productColorways.productId, productIds))
+      .orderBy(productColorways.sortOrder),
+    db
+      .select({
+        product_id: productMedia.productId,
+        asset_id: mediaAssets.id,
+        object_key: mediaAssets.objectKey,
+        alt_text: mediaAssets.altText,
+        is_cover: productMedia.isCover,
+        sort_order: productMedia.sortOrder,
+        colorway_id: productMedia.colorwayId,
+        colorway_sort: productColorways.sortOrder,
+      })
+      .from(productMedia)
+      .innerJoin(mediaAssets, eq(mediaAssets.id, productMedia.assetId))
+      .leftJoin(productColorways, eq(productColorways.id, productMedia.colorwayId))
+      .where(inArray(productMedia.productId, productIds))
+      .orderBy(productMedia.sortOrder),
+    primaryCatIds.length
+      ? db.select().from(categories).where(inArray(categories.id, primaryCatIds))
+      : Promise.resolve([]),
+    db
+      .select({
+        product_id: productOccasions.productId,
+        slug: occasions.slug,
+      })
+      .from(productOccasions)
+      .innerJoin(occasions, eq(occasions.id, productOccasions.occasionId))
+      .where(inArray(productOccasions.productId, productIds)),
+    sizeChartIds.length
+      ? db.select().from(sizeCharts).where(inArray(sizeCharts.id, sizeChartIds))
+      : Promise.resolve([]),
+    db.select().from(warehouses).where(eq(warehouses.code, "MAIN")).limit(1),
+  ]);
 
-  const prices = sizeSource.map((v) => v.price_vnd);
-  const costs = sizeSource
-    .map((v) => v.cost_vnd)
-    .filter((x): x is number => x != null);
-  const minPrice = prices.length ? Math.min(...prices) : 0;
-  const priceVariant = sizeSource.find((v) => v.price_vnd === minPrice);
-  const compareAt = priceVariant?.compare_at_price_vnd ?? null;
-  const minCost = costs.length
-    ? Math.min(...costs)
-    : minPrice > 0
-      ? Math.round(minPrice * 0.3)
-      : null;
-
-  let sizeChart: { id: string; name: string; unit: string } | null = null;
-  if (p.sizeChartId) {
-    const charts = await db
-      .select()
-      .from(sizeCharts)
-      .where(eq(sizeCharts.id, p.sizeChartId))
-      .limit(1);
-    if (charts[0])
-      sizeChart = {
-        id: charts[0].id,
-        name: charts[0].name,
-        unit: charts[0].unit,
-      };
-  }
-
-  const sizeStockMap = new Map<string, number>();
   const variantStockMap = new Map<
     string,
     {
@@ -190,146 +165,230 @@ async function mapProduct(
       reorder_point: number;
     }
   >();
-  if (variants.length) {
-    const wh = await db
-      .select()
-      .from(warehouses)
-      .where(eq(warehouses.code, "MAIN"))
-      .limit(1);
-    if (wh[0]) {
-      const bals = await db
-        .select({
-          variant_id: inventoryBalances.variantId,
-          on_hand: inventoryBalances.onHand,
-          reserved: inventoryBalances.reserved,
-          reorder_point: inventoryBalances.reorderPoint,
-        })
-        .from(inventoryBalances)
-        .where(eq(inventoryBalances.warehouseId, wh[0].id));
-      for (const b of bals) {
-        const available = b.on_hand - b.reserved;
-        variantStockMap.set(b.variant_id, {
-          on_hand: b.on_hand,
-          reserved: b.reserved,
-          available,
-          reorder_point: b.reorder_point,
-        });
-      }
-      for (const v of sizeSource) {
-        const q = variantStockMap.get(v.id)?.on_hand ?? 0;
-        sizeStockMap.set(v.size_id, (sizeStockMap.get(v.size_id) ?? 0) + q);
-      }
+
+  const allVariantIds = allVariants.map((v) => v.id);
+  if (whRows[0] && allVariantIds.length > 0) {
+    const bals = await db
+      .select({
+        variant_id: inventoryBalances.variantId,
+        on_hand: inventoryBalances.onHand,
+        reserved: inventoryBalances.reserved,
+        reorder_point: inventoryBalances.reorderPoint,
+      })
+      .from(inventoryBalances)
+      .where(
+        and(
+          eq(inventoryBalances.warehouseId, whRows[0].id),
+          inArray(inventoryBalances.variantId, allVariantIds),
+        ),
+      );
+    for (const b of bals) {
+      variantStockMap.set(b.variant_id, {
+        on_hand: b.on_hand,
+        reserved: b.reserved,
+        available: b.on_hand - b.reserved,
+        reorder_point: b.reorder_point,
+      });
     }
   }
 
-  const sizeStocks = [
-    ...new Map(sizeSource.map((v) => [v.size_id, v])).values(),
-  ].map((v) => ({
-    size_id: v.size_id,
-    size_code: v.size_code,
-    size_label: v.size_label,
-    qty: sizeStockMap.get(v.size_id) ?? 0,
-  }));
+  const variantsByProduct = new Map<string, typeof allVariants>();
+  for (const v of allVariants) {
+    const arr = variantsByProduct.get(v.product_id);
+    if (arr) arr.push(v);
+    else variantsByProduct.set(v.product_id, [v]);
+  }
 
-  const productMediaRows = media.filter((row) => row.colorway_id === null);
-  const galleryRows = productMediaRows.some((row) => row.is_cover) ? productMediaRows : media;
-  const images = [...new Set(galleryRows.map((row) => mediaPublicUrl(row.object_key)))];
+  const colorwaysByProduct = new Map<string, typeof allColorwaysRows>();
+  for (const cw of allColorwaysRows) {
+    const arr = colorwaysByProduct.get(cw.productId);
+    if (arr) arr.push(cw);
+    else colorwaysByProduct.set(cw.productId, [cw]);
+  }
 
-  return {
-    id: p.id,
-    slug: p.slug,
-    name: p.name,
-    description: p.description,
-    specifications: parseProductSpecifications(p.description),
-    material: p.material,
-    status: p.status,
-    created_at: p.createdAt ? p.createdAt.toISOString() : null,
-    updated_at: p.updatedAt ? p.updatedAt.toISOString() : null,
-    category: cat[0] ? { slug: cat[0].slug, name: cat[0].name } : null,
-    occasion: occasionSlug,
-    size_chart: sizeChart,
-    is_new: isAutoNew(p.publishedAt, p.createdAt),
-    best_seller: topSellers.has(p.id),
-    price_vnd: minPrice,
-    sale_compare_vnd: compareAt !== null && compareAt > minPrice ? compareAt : null,
-    has_sale: sizeSource.some((v) => v.compare_at_price_vnd !== null && v.compare_at_price_vnd > v.price_vnd),
-    ...(includeCost ? { cost_vnd: minCost } : {}),
-    images,
-    media: media.map((m) => ({
-      asset_id: m.asset_id,
-      url: mediaPublicUrl(m.object_key),
-      alt: m.alt_text,
-      is_cover: m.is_cover,
-      colorway_id: m.colorway_id,
-    })),
-    // Admin gets all colorways (incl. empty); public list still has empty ones for admin mapProduct
-    colorways: allColorways.map((cw, i) => {
-      const pub = publicById.get(cw.id);
-      return {
-        id: cw.id,
+  const mediaByProduct = new Map<string, typeof allMediaRows>();
+  for (const m of allMediaRows) {
+    const arr = mediaByProduct.get(m.product_id);
+    if (arr) arr.push(m);
+    else mediaByProduct.set(m.product_id, [m]);
+  }
+
+  const catById = new Map(catRows.map((c) => [c.id, c]));
+  const occasionByProduct = new Map<string, string>();
+  for (const o of occRows) {
+    if (!occasionByProduct.has(o.product_id)) occasionByProduct.set(o.product_id, o.slug);
+  }
+  const chartById = new Map(chartRows.map((ch) => [ch.id, ch]));
+
+  return productRows.map((p) => {
+    const variants = variantsByProduct.get(p.id) ?? [];
+    const activeVariants = variants.filter((v) => v.status === "active");
+    const sizeSource = activeVariants.length ? activeVariants : variants;
+    const allColorways = colorwaysByProduct.get(p.id) ?? [];
+    const media = [...(mediaByProduct.get(p.id) ?? [])];
+    media.sort(
+      (a, b) =>
+        Number(b.is_cover) - Number(a.is_cover) || a.sort_order - b.sort_order,
+    );
+
+    const publicCws = buildPublicColorways(
+      media.map((m) => ({
+        colorway_id: m.colorway_id,
+        colorway_sort: m.colorway_sort ?? 0,
+        url: mediaPublicUrl(m.object_key),
+        sort_order: m.sort_order,
+        is_cover: m.is_cover,
+      })),
+    );
+    const publicById = new Map(publicCws.map((c) => [c.id, c]));
+    const cwById = new Map(allColorways.map((c) => [c.id, c]));
+
+    const catRow = p.primaryCategoryId ? catById.get(p.primaryCategoryId) : undefined;
+    const occasionSlug = occasionByProduct.get(p.id) ?? null;
+
+    const prices = sizeSource.map((v) => v.price_vnd);
+    const costs = sizeSource
+      .map((v) => v.cost_vnd)
+      .filter((x): x is number => x != null);
+    const minPrice = prices.length ? Math.min(...prices) : 0;
+    const priceVariant = sizeSource.find((v) => v.price_vnd === minPrice);
+    const compareAt = priceVariant?.compare_at_price_vnd ?? null;
+    const minCost = costs.length
+      ? Math.min(...costs)
+      : minPrice > 0
+        ? Math.round(minPrice * 0.3)
+        : null;
+
+    const chartRow = p.sizeChartId ? chartById.get(p.sizeChartId) : undefined;
+    const sizeChart = chartRow
+      ? { id: chartRow.id, name: chartRow.name, unit: chartRow.unit }
+      : null;
+
+    const sizeStockMap = new Map<string, number>();
+    for (const v of sizeSource) {
+      const q = variantStockMap.get(v.id)?.on_hand ?? 0;
+      sizeStockMap.set(v.size_id, (sizeStockMap.get(v.size_id) ?? 0) + q);
+    }
+
+    const sizeStocks = [
+      ...new Map(sizeSource.map((v) => [v.size_id, v])).values(),
+    ].map((v) => ({
+      size_id: v.size_id,
+      size_code: v.size_code,
+      size_label: v.size_label,
+      qty: sizeStockMap.get(v.size_id) ?? 0,
+    }));
+
+    const productMediaRows = media.filter((row) => row.colorway_id === null);
+    const galleryRows = productMediaRows.some((row) => row.is_cover) ? productMediaRows : media;
+    const images = [...new Set(galleryRows.map((row) => mediaPublicUrl(row.object_key)))];
+
+    return {
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      description: p.description,
+      specifications: parseProductSpecifications(p.description),
+      material: p.material,
+      status: p.status,
+      created_at: p.createdAt ? p.createdAt.toISOString() : null,
+      updated_at: p.updatedAt ? p.updatedAt.toISOString() : null,
+      category: catRow ? { slug: catRow.slug, name: catRow.name } : null,
+      occasion: occasionSlug,
+      size_chart: sizeChart,
+      is_new: isAutoNew(p.publishedAt, p.createdAt),
+      best_seller: topSellers.has(p.id),
+      price_vnd: minPrice,
+      sale_compare_vnd: compareAt !== null && compareAt > minPrice ? compareAt : null,
+      has_sale: sizeSource.some(
+        (v) => v.compare_at_price_vnd !== null && v.compare_at_price_vnd > v.price_vnd,
+      ),
+      ...(includeCost ? { cost_vnd: minCost } : {}),
+      images,
+      media: media.map((m) => ({
+        asset_id: m.asset_id,
+        url: mediaPublicUrl(m.object_key),
+        alt: m.alt_text,
+        is_cover: m.is_cover,
+        colorway_id: m.colorway_id,
+      })),
+      colorways: allColorways.map((cw, i) => {
+        const pub = publicById.get(cw.id);
+        return {
+          id: cw.id,
+          name: cw.name || `Màu ${i + 1}`,
+          colorHex: cw.colorHex || null,
+          color_id: cw.colorId,
+          sort_order: cw.sortOrder,
+          thumbnail: pub?.thumbnail ?? null,
+          images: pub?.images ?? [],
+        };
+      }),
+      colors: allColorways.map((cw, i) => ({
         name: cw.name || `Màu ${i + 1}`,
-        colorHex: cw.colorHex || null,
-        color_id: cw.colorId,
-        sort_order: cw.sortOrder,
-        thumbnail: pub?.thumbnail ?? null,
-        images: pub?.images ?? [],
-      };
-    }),
-    colors: allColorways.map((cw, i) => ({
-      name: cw.name || `Màu ${i + 1}`,
-      hex: cw.colorHex || null,
-      code: cw.id,
-    })),
-    sizes: [
-      ...new Map(
-        sizeSource.map((v) => [
-          v.size_code,
-          { code: v.size_code, label: v.size_label },
-        ]),
-      ).values(),
-    ],
-    size_stocks: sizeStocks,
-    stock_total: sizeStocks.reduce((n, s) => n + s.qty, 0),
-    variants: variants.map((v) => {
-      const stock = variantStockMap.get(v.id);
-      const cwObj = allColorways.find((c) => c.id === v.colorway_id);
-      const label = cwObj?.name || `Màu ${v.colorway_sort + 1}`;
-      const colorHex = cwObj?.colorHex || null;
-      const pubCw = publicById.get(v.colorway_id);
-      const variantImage =
-        pubCw?.thumbnail ?? pubCw?.images?.[0] ?? images[0] ?? null;
-      return {
-        id: v.id,
-        sku: v.sku,
-        price_vnd: v.price_vnd,
-        compare_at_price_vnd: v.compare_at_price_vnd,
-        ...(includeCost
-          ? {
-              cost_vnd:
-                v.cost_vnd ??
-                (v.price_vnd > 0 ? Math.round(v.price_vnd * 0.3) : null),
-            }
-          : {}),
-        status: v.status,
-        colorway_id: v.colorway_id,
-        size_id: v.size_id,
-        image_url: variantImage,
-        color: { code: v.colorway_id, name: label, hex: colorHex },
-        size: { code: v.size_code, label: v.size_label },
-        on_hand: stock?.on_hand ?? 0,
-        reserved: stock?.reserved ?? 0,
-        available: stock?.available ?? 0,
-        reorder_point: stock?.reorder_point ?? 0,
-      };
-    }),
-  };
+        hex: cw.colorHex || null,
+        code: cw.id,
+      })),
+      sizes: [
+        ...new Map(
+          sizeSource.map((v) => [
+            v.size_code,
+            { code: v.size_code, label: v.size_label },
+          ]),
+        ).values(),
+      ],
+      size_stocks: sizeStocks,
+      stock_total: sizeStocks.reduce((n, s) => n + s.qty, 0),
+      variants: variants.map((v) => {
+        const stock = variantStockMap.get(v.id);
+        const cwObj = cwById.get(v.colorway_id);
+        const label = cwObj?.name || `Màu ${v.colorway_sort + 1}`;
+        const colorHex = cwObj?.colorHex || null;
+        const pubCw = publicById.get(v.colorway_id);
+        const variantImage =
+          pubCw?.thumbnail ?? pubCw?.images?.[0] ?? images[0] ?? null;
+        return {
+          id: v.id,
+          sku: v.sku,
+          price_vnd: v.price_vnd,
+          compare_at_price_vnd: v.compare_at_price_vnd,
+          ...(includeCost
+            ? {
+                cost_vnd:
+                  v.cost_vnd ??
+                  (v.price_vnd > 0 ? Math.round(v.price_vnd * 0.3) : null),
+              }
+            : {}),
+          status: v.status,
+          colorway_id: v.colorway_id,
+          size_id: v.size_id,
+          image_url: variantImage,
+          color: { code: v.colorway_id, name: label, hex: colorHex },
+          size: { code: v.size_code, label: v.size_label },
+          on_hand: stock?.on_hand ?? 0,
+          reserved: stock?.reserved ?? 0,
+          available: stock?.available ?? 0,
+          reorder_point: stock?.reorder_point ?? 0,
+        };
+      }),
+    };
+  });
+}
+
+async function mapProduct(
+  db: AppVars["Variables"]["db"],
+  p: typeof products.$inferSelect,
+  includeCost = false,
+) {
+  const [mapped] = await mapProductsBatch(db, [p], includeCost);
+  return mapped!;
 }
 
 publicCatalogRoutes.get("/products", async (c) => {
   const db = c.get("db");
   const category = c.req.query("category");
   const occasion = c.req.query("occasion");
-  const listing = c.req.query("listing"); // hang-moi|sale|ban-chay
+  const listing = c.req.query("listing"); // hang-moi|sale|ban-chay|yeu-thich|danh-gia-cao-ban-chay
   const excludeCategory = c.req.query("exclude_category");
   const page = Math.max(1, Number(c.req.query("page") ?? 1));
   const limit = Math.min(50, Math.max(1, Number(c.req.query("limit") ?? 24)));
@@ -467,6 +526,25 @@ publicCatalogRoutes.get("/products", async (c) => {
     }
   }
 
+  const favoriteCount = sql<number>`(
+    select count(*) from ${wishlistItems}
+    where ${wishlistItems.productId} = ${products.id}
+  )`;
+  if (listing === "yeu-thich") {
+    conditions.push(sql`exists (
+      select 1 from ${wishlistItems} where ${wishlistItems.productId} = ${products.id}
+    )`);
+  }
+
+  const averageRating = sql<number>`(
+    select avg(${productReviews.rating}) from ${productReviews}
+    where ${productReviews.productId} = ${products.id}
+      and ${productReviews.status} = 'published'
+  )`;
+  if (listing === "danh-gia-cao-ban-chay") {
+    conditions.push(sql`${averageRating} is not null`, sql`${deliveredUnits} > 0`);
+  }
+
   const includeFacets = Boolean(category && c.req.query("facets") === "1");
   const facets = includeFacets ? await db.select({
     size: sizes.label,
@@ -500,8 +578,27 @@ publicCatalogRoutes.get("/products", async (c) => {
     }
   }
 
+  if (listing === "sale") {
+    conditions.push(sql`exists (
+      select 1 from ${productVariants} pv
+      where pv.product_id = ${products.id}
+        and pv.compare_at_price_vnd is not null
+        and pv.compare_at_price_vnd > pv.price_vnd
+    )`);
+  }
+
   let orderByClause = [desc(products.publishedAt)];
-  if (listing === "hang-moi" && accessoryCatIds.length > 0) {
+  if (listing === "danh-gia-cao-ban-chay") {
+    // Combine ranks so that units sold and stars have equal weight despite different scales.
+    orderByClause = [
+      sql`rank() over (order by ${averageRating} desc) + rank() over (order by ${deliveredUnits} desc)`,
+      desc(averageRating),
+      desc(deliveredUnits),
+      sql`${products.id} asc`,
+    ];
+  } else if (listing === "yeu-thich") {
+    orderByClause = [desc(favoriteCount), sql`${products.publishedAt} desc nulls last`, sql`${products.id} asc`];
+  } else if (listing === "hang-moi" && accessoryCatIds.length > 0) {
     orderByClause = [
       sql`case when ${products.primaryCategoryId} in (${sql.join(
         accessoryCatIds.map((id) => sql`${id}`),
@@ -519,31 +616,21 @@ publicCatalogRoutes.get("/products", async (c) => {
     ];
   }
 
-  const rows = await db
-    .select()
-    .from(products)
-    .where(and(...conditions))
-    .orderBy(...orderByClause)
-    .limit(listing === "sale" ? 200 : limit)
-    .offset(listing === "sale" ? 0 : offset);
+  const [rows, countRows] = await Promise.all([
+    db
+      .select()
+      .from(products)
+      .where(and(...conditions))
+      .orderBy(...orderByClause)
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(products)
+      .where(and(...conditions)),
+  ]);
 
-  if (listing === "sale") {
-    const mapped = [];
-    for (const p of rows) {
-      const m = await mapProduct(db, p);
-      if (m.has_sale) mapped.push(m);
-    }
-    const total = mapped.length;
-    const slice = mapped.slice(offset, offset + limit);
-    return c.json({ items: slice, page, limit, total });
-  }
-
-  const countRows = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(products)
-    .where(and(...conditions));
-  const items = [];
-  for (const p of rows) items.push(await mapProduct(db, p));
+  const items = await mapProductsBatch(db, rows);
   return c.json({ items, page, limit, total: countRows[0]?.count ?? 0,
     ...(facets ? { facets: {
       max_price_vnd: Math.max(0, ...facets.map((row) => row.maxPrice)),
@@ -607,6 +694,7 @@ publicCatalogRoutes.get("/featured-reviews", async (c) => {
     .from(productReviews)
     .where(eq(productReviews.status, "published"));
 
+  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   return c.json({
     summary: {
       count: summary[0]?.count ?? 155,
@@ -644,6 +732,9 @@ publicCatalogRoutes.get("/products/:id/reviews", async (c) => {
       rating: productReviews.rating,
       title: productReviews.title,
       comment: productReviews.comment,
+      photos: productReviews.photos,
+      variant_info: productReviews.variantInfo,
+      likes_count: productReviews.likesCount,
       shop_reply: productReviews.reply,
       replied_at: productReviews.repliedAt,
       created_at: productReviews.createdAt,
@@ -678,10 +769,151 @@ publicCatalogRoutes.get("/products/:id/reviews", async (c) => {
     },
     items: rows.map((r) => ({
       ...r,
+      photos: (r.photos as string[]) ?? [],
+      variant_info: r.variant_info ?? null,
+      likes_count: r.likes_count ?? 0,
       customer_name: r.customer_name || "Khách hàng",
       verified: true,
     })),
   });
+});
+
+publicCatalogRoutes.post("/products/:id/reviews", async (c) => {
+  const db = c.get("db");
+  const productId = c.req.param("id");
+  const body = await c.req.json().catch(() => ({}));
+  const rating = Math.max(1, Math.min(5, Number(body.rating) || 5));
+  const comment = String(body.comment || "").trim();
+  const customerName = String(body.customer_name || "Khách hàng").trim();
+  const title = body.title ? String(body.title).trim() : null;
+  const photos = Array.isArray(body.photos) ? body.photos.filter((p: unknown) => typeof p === "string") : [];
+  const variantInfo = body.variant_info ? String(body.variant_info).trim() : null;
+
+  if (!comment && photos.length === 0) {
+    throw new ApiError(400, "invalid_review", "Vui lòng nhập nội dung đánh giá");
+  }
+
+  // Find or create customer
+  let customer = (
+    await db
+      .select({ id: customers.id })
+      .from(customers)
+      .where(eq(customers.fullName, customerName))
+      .limit(1)
+  )[0];
+
+  if (!customer) {
+    const [created] = await db
+      .insert(customers)
+      .values({
+        fullName: customerName,
+        email: `guest.${Date.now()}.${Math.floor(Math.random() * 1000)}@customer.elane.vn`,
+      })
+      .returning({ id: customers.id });
+    customer = created;
+  }
+
+  // Create dummy order and order_item for foreign key constraints if needed
+  let orderId: string | undefined;
+  let orderItemId: string | undefined;
+
+  const existingOrder = (
+    await db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.customerId, customer.id))
+      .limit(1)
+  )[0];
+
+  if (existingOrder) {
+    orderId = existingOrder.id;
+  } else {
+    const [newOrder] = await db
+      .insert(orders)
+      .values({
+        orderNumber: `ELN-${Date.now().toString().slice(-6)}`,
+        customerId: customer.id,
+        status: "delivered",
+        currency: "VND",
+        subtotalVnd: 500000,
+        shippingVnd: 0,
+        discountVnd: 0,
+        grandTotalVnd: 500000,
+        paymentMethod: "cod",
+        recipientSnapshot: { full_name: customerName, phone: "0900000000" },
+        shippingAddressSnapshot: { address_line: "Việt Nam", city: "Hà Nội" },
+      })
+      .returning({ id: orders.id });
+    orderId = newOrder!.id;
+  }
+
+  // Find a variant of this product
+  const variant = (
+    await db
+      .select({ id: productVariants.id, sku: productVariants.sku })
+      .from(productVariants)
+      .where(eq(productVariants.productId, productId))
+      .limit(1)
+  )[0];
+
+  const [newOrderItem] = await db
+    .insert(orderItems)
+    .values({
+      orderId,
+      productId,
+      variantId: variant?.id || productId,
+      sku: variant?.sku || `SKU-${Date.now()}`,
+      productName: "Sản phẩm Élane",
+      colorLabel: "Tiêu chuẩn",
+      sizeLabel: "F",
+      unitPriceVnd: 500000,
+      qty: 1,
+      lineTotalVnd: 500000,
+    })
+    .returning({ id: orderItems.id });
+  orderItemId = newOrderItem!.id;
+
+  const [review] = await db
+    .insert(productReviews)
+    .values({
+      productId,
+      customerId: customer.id,
+      orderId,
+      orderItemId,
+      rating,
+      title,
+      comment,
+      photos,
+      variantInfo,
+      status: "published",
+    })
+    .returning();
+
+  return c.json({
+    id: review!.id,
+    rating: review!.rating,
+    title: review!.title,
+    comment: review!.comment,
+    photos: (review!.photos as string[]) ?? [],
+    variant_info: review!.variantInfo ?? null,
+    likes_count: review!.likesCount ?? 0,
+    customer_name: customerName,
+    verified: true,
+    created_at: review!.createdAt,
+    shop_reply: null,
+  }, 201);
+});
+
+publicCatalogRoutes.post("/reviews/:id/like", async (c) => {
+  const db = c.get("db");
+  const reviewId = c.req.param("id");
+  const [updated] = await db
+    .update(productReviews)
+    .set({ likesCount: sql`coalesce(${productReviews.likesCount}, 0) + 1` })
+    .where(eq(productReviews.id, reviewId))
+    .returning({ id: productReviews.id, likesCount: productReviews.likesCount });
+
+  return c.json({ id: updated?.id, likes_count: updated?.likesCount ?? 0 });
 });
 
 publicCatalogRoutes.get("/products/:slug", async (c) => {
@@ -694,16 +926,17 @@ publicCatalogRoutes.get("/products/:slug", async (c) => {
   const condition = isUuid
     ? or(eq(products.slug, slug), eq(products.id, slug))
     : eq(products.slug, slug);
-  const rows = await db
-    .select()
+  const [row] = await db
+    .select({ product: products, soldCount: sql`coalesce(${deliveredUnits}, 0)`.mapWith(Number) })
     .from(products)
     .where(and(condition, eq(products.status, "published")))
     .limit(1);
-  if (!rows[0]) throw new ApiError(404, "not_found", "Không tìm thấy sản phẩm");
-  const mapped = await mapProduct(db, rows[0]);
+  if (!row) throw new ApiError(404, "not_found", "Không tìm thấy sản phẩm");
+  const mapped = await mapProduct(db, row.product);
   // Public PDP: only colorways with images
   return c.json({
     ...mapped,
+    sold_count: row.soldCount,
     colorways: mapped.colorways.filter((c) => c.images.length > 0),
   });
 });
@@ -732,6 +965,7 @@ publicCatalogRoutes.get("/categories", async (c) => {
   const activeIds = new Set(rows.map((row) => row.id));
   const graph = withAdditionalParents(rows, (await db.select().from(categoryParents))
     .filter((link) => activeIds.has(link.parentId)));
+  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   return c.json({
     items: graph.map((r) => ({
       id: r.id,
@@ -748,6 +982,7 @@ publicCatalogRoutes.get("/categories", async (c) => {
 publicCatalogRoutes.get("/occasions", async (c) => {
   const db = c.get("db");
   const rows = await db.select().from(occasions);
+  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   return c.json({
     items: rows.map((r) => ({ code: r.code, slug: r.slug, name: r.name })),
   });
@@ -775,34 +1010,41 @@ publicCatalogRoutes.get("/collections", async (c) => {
   }
 
   const rows = await query;
-  const items = await Promise.all(
-    rows.map(async (row) => {
-      let coverImageUrl = row.coverImageUrl;
-      if (!coverImageUrl && row.coverAssetId) {
-        const [asset] = await db
-          .select({ objectKey: mediaAssets.objectKey })
-          .from(mediaAssets)
-          .where(eq(mediaAssets.id, row.coverAssetId))
-          .limit(1);
-        if (asset) coverImageUrl = mediaPublicUrl(asset.objectKey);
-      }
-      return {
-        id: row.id,
-        name: row.name,
-        slug: row.slug,
-        category: row.category,
-        cover_image_url: coverImageUrl,
-        hero_image_url:
-          row.heroImageUrl && row.heroImageUrl !== "null"
-            ? row.heroImageUrl
-            : null,
-        gallery_images: row.galleryImages ?? [],
-        sort_order: row.sortOrder,
-        is_featured: row.isFeatured,
-        view_count: row.viewCount ?? 0,
-      };
-    }),
-  );
+  const coverAssetIds = [
+    ...new Set(
+      rows
+        .filter((r) => !r.coverImageUrl && r.coverAssetId)
+        .map((r) => r.coverAssetId!),
+    ),
+  ];
+  const coverAssets = coverAssetIds.length
+    ? await db
+        .select({ id: mediaAssets.id, objectKey: mediaAssets.objectKey })
+        .from(mediaAssets)
+        .where(inArray(mediaAssets.id, coverAssetIds))
+    : [];
+  const assetById = new Map(coverAssets.map((a) => [a.id, mediaPublicUrl(a.objectKey)]));
+
+  const items = rows.map((row) => {
+    const coverImageUrl =
+      row.coverImageUrl || (row.coverAssetId ? assetById.get(row.coverAssetId) ?? null : null);
+    return {
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      category: row.category,
+      cover_image_url: coverImageUrl,
+      hero_image_url:
+        row.heroImageUrl && row.heroImageUrl !== "null"
+          ? row.heroImageUrl
+          : null,
+      gallery_images: row.galleryImages ?? [],
+      sort_order: row.sortOrder,
+      is_featured: row.isFeatured,
+      view_count: row.viewCount ?? 0,
+    };
+  });
+  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
   return c.json({
     items,
     categories: [
@@ -840,17 +1082,18 @@ publicCatalogRoutes.get("/collections/:slug", async (c) => {
     .from(collectionProducts)
     .where(eq(collectionProducts.collectionId, rows[0].id))
     .orderBy(collectionProducts.sortOrder);
-  const items = [];
-  for (const link of links) {
-    const p = await db
-      .select()
-      .from(products)
-      .where(
-        and(eq(products.id, link.productId), eq(products.status, "published")),
-      )
-      .limit(1);
-    if (p[0]) items.push(await mapProduct(db, p[0]));
-  }
+  const linkProductIds = links.map((l) => l.productId);
+  const pubProducts = linkProductIds.length
+    ? await db
+        .select()
+        .from(products)
+        .where(and(inArray(products.id, linkProductIds), eq(products.status, "published")))
+    : [];
+  const productById = new Map(pubProducts.map((p) => [p.id, p]));
+  const orderedProducts = linkProductIds
+    .map((id) => productById.get(id))
+    .filter((p): p is typeof products.$inferSelect => Boolean(p));
+  const items = await mapProductsBatch(db, orderedProducts);
   return c.json({
     id: rows[0].id,
     slug: rows[0].slug,
@@ -878,4 +1121,4 @@ publicCatalogRoutes.post("/collections/:slug/view", async (c) => {
   return c.json(row);
 });
 
-export { mapProduct };
+export { mapProduct, mapProductsBatch };

@@ -55,4 +55,10 @@ export const env = {
   openaiBaseUrl: process.env.OPENAI_BASE_URL ?? "",
   kieContentModel: process.env.KIE_CONTENT_MODEL ?? "deepseek-v4-1-flash",
   kieBaseUrl: process.env.KIE_BASE_URL ?? "https://api.kie.ai",
+  smtpHost: process.env.SMTP_HOST ?? "",
+  smtpPort: Number(process.env.SMTP_PORT ?? 587),
+  smtpSecure: process.env.SMTP_SECURE === "true",
+  smtpUser: process.env.SMTP_USER ?? "",
+  smtpPass: process.env.SMTP_PASS ?? "",
+  smtpFrom: process.env.SMTP_FROM ?? process.env.SMTP_USER ?? "ÉLANE <no-reply@elane.vn>",
 };

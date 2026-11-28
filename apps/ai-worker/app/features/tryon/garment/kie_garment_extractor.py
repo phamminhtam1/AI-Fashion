@@ -2,15 +2,13 @@ import hashlib
 import io
 import logging
 import os
-from pathlib import Path
 from typing import Optional
 import httpx
 from PIL import Image
 
 from ....config import settings
-from ..models.schemas import GarmentAssetResult, GarmentMetadata
+from ..models.schemas import GarmentAssetResult
 from ..providers.kie_provider import KieTryOnProvider
-from ....shared.storage.storage import StorageService
 from ....shared.storage.supabase_storage import SupabaseStorageService
 from .metadata import GarmentMetadataExtractor
 

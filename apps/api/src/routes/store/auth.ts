@@ -1,12 +1,21 @@
 import { Hono } from "hono";
 import { setCookie, deleteCookie, getCookie } from "hono/cookie";
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
-import { accounts, customers } from "@elane/db";
+import { accounts, accountSessions, customers, emailOtpChallenges, passwordResetTokens } from "@elane/db";
 import type { AppVars } from "../../middleware/auth.js";
 import { requireCustomer } from "../../middleware/auth.js";
 import { ApiError } from "../../lib/errors.js";
+import { sendAuthOtpEmail, sendPasswordResetOtpEmail } from "../../lib/mailer.js";
+import {
+  OTP_COOLDOWN_SECONDS,
+  OTP_MAX_ATTEMPTS,
+  OTP_TTL_MINUTES,
+  evaluateResetToken,
+  generateOtpCode,
+  hashOtpCode,
+} from "../../lib/password-reset.js";
 import {
   CUSTOMER_SESSION_COOKIE,
   cookieOptions,
@@ -54,7 +63,7 @@ storeAuthRoutes.post("/register", async (c) => {
       fullName: body.data.full_name.trim(),
       email,
       phone,
-      segment: "new",
+      segment: "white",
       status: "active",
     });
     return acc;
@@ -110,6 +119,8 @@ storeAuthRoutes.get("/me", async (c) => {
     full_name: u.fullName,
     email: u.email,
     phone: u.phone,
+    segment: u.segment || "white",
+    tier: (u.segment || "white").toUpperCase(),
   });
 });
 
@@ -143,4 +154,720 @@ storeAuthRoutes.patch("/me", requireCustomer, async (c) => {
     email: row.email,
     phone: row.phone,
   });
+});
+
+storeAuthRoutes.post("/forgot-password", async (c) => {
+  const body = z
+    .object({ email: z.string().trim().email() })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(400, "validation_error", "Vui lòng nhập địa chỉ email hợp lệ");
+  }
+
+  const db = c.get("db");
+  const email = body.data.email.trim().toLowerCase();
+  const now = new Date();
+
+  const latestToken = (
+    await db
+      .select({ createdAt: passwordResetTokens.createdAt })
+      .from(passwordResetTokens)
+      .where(eq(passwordResetTokens.email, email))
+      .orderBy(desc(passwordResetTokens.createdAt))
+      .limit(1)
+  )[0];
+
+  if (latestToken) {
+    const elapsedSec = Math.floor((now.getTime() - latestToken.createdAt.getTime()) / 1000);
+    if (elapsedSec < OTP_COOLDOWN_SECONDS) {
+      const waitSec = OTP_COOLDOWN_SECONDS - elapsedSec;
+      throw new ApiError(
+        429,
+        "rate_limited",
+        `Vui lòng đợi ${waitSec} giây trước khi yêu cầu gửi lại mã mới`,
+      );
+    }
+  }
+
+  const match = (
+    await db
+      .select({
+        accountId: accounts.id,
+        accountStatus: accounts.status,
+        customerStatus: customers.status,
+        fullName: customers.fullName,
+      })
+      .from(accounts)
+      .innerJoin(customers, eq(customers.accountId, accounts.id))
+      .where(eq(accounts.email, email))
+      .limit(1)
+  )[0];
+
+  if (!match || match.accountStatus !== "active" || match.customerStatus !== "active") {
+    return c.json({
+      ok: true,
+      cooldown_seconds: OTP_COOLDOWN_SECONDS,
+      delivery: "smtp" as const,
+    });
+  }
+
+  const code = generateOtpCode();
+  const codeHash = hashOtpCode(email, code);
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MINUTES * 60_000);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(passwordResetTokens)
+      .set({ usedAt: now })
+      .where(and(eq(passwordResetTokens.accountId, match.accountId), isNull(passwordResetTokens.usedAt)));
+
+    await tx.insert(passwordResetTokens).values({
+      accountId: match.accountId,
+      email,
+      codeHash,
+      expiresAt,
+      attempts: 0,
+    });
+  });
+
+  let delivery: "smtp" | "dev" = "smtp";
+  try {
+    const sent = await sendPasswordResetOtpEmail({
+      to: email,
+      fullName: match.fullName,
+      code,
+      expiresMinutes: OTP_TTL_MINUTES,
+    });
+    delivery = sent.mode;
+  } catch (err) {
+    console.error("[store/auth/forgot-password] Failed to send OTP email:", err);
+    throw new ApiError(
+      500,
+      "email_delivery_failed",
+      "Không thể gửi email xác thực lúc này. Vui lòng kiểm tra cấu hình SMTP hoặc thử lại sau.",
+    );
+  }
+
+  return c.json({
+    ok: true,
+    cooldown_seconds: OTP_COOLDOWN_SECONDS,
+    delivery,
+    ...(delivery === "dev" && process.env.NODE_ENV !== "production" ? { dev_otp: code } : {}),
+  });
+});
+
+storeAuthRoutes.post("/verify-reset-otp", async (c) => {
+  const body = z
+    .object({
+      email: z.string().trim().email(),
+      code: z.string().trim().regex(/^\d{6}$/, "Mã xác thực gồm 6 chữ số"),
+    })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(400, "validation_error", "Vui lòng nhập đầy đủ mã xác thực 6 chữ số");
+  }
+
+  const db = c.get("db");
+  const email = body.data.email.trim().toLowerCase();
+  const code = body.data.code.trim();
+  const now = new Date();
+
+  const tokenRow = (
+    await db
+      .select()
+      .from(passwordResetTokens)
+      .where(and(eq(passwordResetTokens.email, email), isNull(passwordResetTokens.usedAt)))
+      .orderBy(desc(passwordResetTokens.createdAt))
+      .limit(1)
+  )[0];
+
+  const evalRes = evaluateResetToken({ token: tokenRow, email, code, now });
+  if (!evalRes.ok) {
+    if (evalRes.reason === "mismatch" && tokenRow) {
+      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
+      await db
+        .update(passwordResetTokens)
+        .set({
+          attempts: evalRes.nextAttempts,
+          ...(locked ? { usedAt: now } : {}),
+        })
+        .where(eq(passwordResetTokens.id, tokenRow.id));
+      if (locked) {
+        throw new ApiError(
+          429,
+          "otp_locked",
+          "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+        );
+      }
+      throw new ApiError(
+        400,
+        "otp_invalid",
+        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+      );
+    }
+    if (evalRes.reason === "locked" && tokenRow) {
+      await db
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(eq(passwordResetTokens.id, tokenRow.id));
+      throw new ApiError(
+        429,
+        "otp_locked",
+        "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+      );
+    }
+    throw new ApiError(400, "otp_invalid", "Mã xác thực không hợp lệ hoặc đã hết hạn");
+  }
+
+  return c.json({ ok: true });
+});
+
+storeAuthRoutes.post("/reset-password", async (c) => {
+  const body = z
+    .object({
+      email: z.string().trim().email(),
+      code: z.string().trim().regex(/^\d{6}$/, "Mã xác thực gồm 6 chữ số"),
+      new_password: z.string().min(6, "Mật khẩu mới cần tối thiểu 6 ký tự").max(200),
+    })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(
+      400,
+      "validation_error",
+      body.error.issues[0]?.message ?? "Thông tin đặt lại mật khẩu không hợp lệ",
+    );
+  }
+
+  const db = c.get("db");
+  const email = body.data.email.trim().toLowerCase();
+  const code = body.data.code.trim();
+  const now = new Date();
+
+  const tokenRow = (
+    await db
+      .select()
+      .from(passwordResetTokens)
+      .where(and(eq(passwordResetTokens.email, email), isNull(passwordResetTokens.usedAt)))
+      .orderBy(desc(passwordResetTokens.createdAt))
+      .limit(1)
+  )[0];
+
+  const evalRes = evaluateResetToken({ token: tokenRow, email, code, now });
+  if (!evalRes.ok) {
+    if (evalRes.reason === "mismatch" && tokenRow) {
+      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
+      await db
+        .update(passwordResetTokens)
+        .set({
+          attempts: evalRes.nextAttempts,
+          ...(locked ? { usedAt: now } : {}),
+        })
+        .where(eq(passwordResetTokens.id, tokenRow.id));
+      if (locked) {
+        throw new ApiError(
+          429,
+          "otp_locked",
+          "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+        );
+      }
+      throw new ApiError(
+        400,
+        "otp_invalid",
+        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+      );
+    }
+    if (evalRes.reason === "locked" && tokenRow) {
+      await db
+        .update(passwordResetTokens)
+        .set({ usedAt: now })
+        .where(eq(passwordResetTokens.id, tokenRow.id));
+      throw new ApiError(
+        429,
+        "otp_locked",
+        "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+      );
+    }
+    throw new ApiError(400, "otp_invalid", "Mã xác thực không hợp lệ hoặc đã hết hạn");
+  }
+  if (!tokenRow) {
+    throw new ApiError(400, "otp_invalid", "Mã xác thực không hợp lệ hoặc đã hết hạn");
+  }
+
+  const passwordHash = await bcrypt.hash(body.data.new_password, 10);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(passwordResetTokens)
+      .set({ usedAt: now })
+      .where(eq(passwordResetTokens.id, tokenRow.id));
+
+    await tx
+      .update(accounts)
+      .set({ passwordHash, updatedAt: now })
+      .where(eq(accounts.id, tokenRow.accountId));
+
+    await tx
+      .update(accountSessions)
+      .set({ revokedAt: now })
+      .where(and(eq(accountSessions.accountId, tokenRow.accountId), isNull(accountSessions.revokedAt)));
+  });
+
+  return c.json({ ok: true });
+});
+
+storeAuthRoutes.post("/register/request-otp", async (c) => {
+  const body = z
+    .object({
+      full_name: z.string().trim().min(1).max(200),
+      email: z.string().trim().email(),
+      phone: z.string().trim().max(40).optional().nullable(),
+      password: z.string().min(6, "Mật khẩu cần tối thiểu 6 ký tự").max(200),
+    })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(
+      400,
+      "validation_error",
+      body.error.issues[0]?.message ?? "Thông tin đăng ký không hợp lệ",
+    );
+  }
+
+  const db = c.get("db");
+  const email = body.data.email.trim().toLowerCase();
+  const now = new Date();
+
+  const existing = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.email, email))
+    .limit(1);
+  if (existing[0]) {
+    throw new ApiError(409, "conflict", "Email đã được sử dụng");
+  }
+
+  const latest = (
+    await db
+      .select({ createdAt: emailOtpChallenges.createdAt })
+      .from(emailOtpChallenges)
+      .where(and(eq(emailOtpChallenges.purpose, "register"), eq(emailOtpChallenges.email, email)))
+      .orderBy(desc(emailOtpChallenges.createdAt))
+      .limit(1)
+  )[0];
+
+  if (latest) {
+    const elapsedSec = Math.floor((now.getTime() - latest.createdAt.getTime()) / 1000);
+    if (elapsedSec < OTP_COOLDOWN_SECONDS) {
+      const waitSec = OTP_COOLDOWN_SECONDS - elapsedSec;
+      throw new ApiError(
+        429,
+        "rate_limited",
+        `Vui lòng đợi ${waitSec} giây trước khi yêu cầu gửi lại mã mới`,
+      );
+    }
+  }
+
+  const passwordHash = await bcrypt.hash(body.data.password, 10);
+  const fullName = body.data.full_name.trim();
+  const phone = body.data.phone?.trim() || null;
+  const code = generateOtpCode();
+  const codeHash = hashOtpCode(email, code, "register");
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MINUTES * 60_000);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(emailOtpChallenges)
+      .set({ usedAt: now })
+      .where(
+        and(
+          eq(emailOtpChallenges.purpose, "register"),
+          eq(emailOtpChallenges.email, email),
+          isNull(emailOtpChallenges.usedAt),
+        ),
+      );
+
+    await tx.insert(emailOtpChallenges).values({
+      purpose: "register",
+      email,
+      accountId: null,
+      payload: { fullName, phone, passwordHash },
+      codeHash,
+      expiresAt,
+      attempts: 0,
+    });
+  });
+
+  let delivery: "smtp" | "dev" = "smtp";
+  try {
+    const sent = await sendAuthOtpEmail({
+      purpose: "register",
+      to: email,
+      fullName,
+      code,
+      expiresMinutes: OTP_TTL_MINUTES,
+    });
+    delivery = sent.mode;
+  } catch (err) {
+    console.error("[store/auth/register/request-otp] Failed to send OTP email:", err);
+    throw new ApiError(
+      500,
+      "email_delivery_failed",
+      "Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.",
+    );
+  }
+
+  return c.json({
+    ok: true,
+    cooldown_seconds: OTP_COOLDOWN_SECONDS,
+    delivery,
+    ...(delivery === "dev" && process.env.NODE_ENV !== "production" ? { dev_otp: code } : {}),
+  });
+});
+
+storeAuthRoutes.post("/register/verify-otp", async (c) => {
+  const body = z
+    .object({
+      email: z.string().trim().email(),
+      code: z.string().trim().regex(/^\d{6}$/, "Mã xác thực gồm 6 chữ số"),
+    })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(400, "validation_error", "Vui lòng nhập đầy đủ mã xác thực 6 chữ số");
+  }
+
+  const db = c.get("db");
+  const email = body.data.email.trim().toLowerCase();
+  const code = body.data.code.trim();
+  const now = new Date();
+
+  const challenge = (
+    await db
+      .select()
+      .from(emailOtpChallenges)
+      .where(
+        and(
+          eq(emailOtpChallenges.purpose, "register"),
+          eq(emailOtpChallenges.email, email),
+          isNull(emailOtpChallenges.usedAt),
+        ),
+      )
+      .orderBy(desc(emailOtpChallenges.createdAt))
+      .limit(1)
+  )[0];
+
+  const evalRes = evaluateResetToken({
+    token: challenge,
+    email,
+    code,
+    purpose: "register",
+    now,
+  });
+
+  if (!evalRes.ok) {
+    if (evalRes.reason === "mismatch" && challenge) {
+      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
+      await db
+        .update(emailOtpChallenges)
+        .set({
+          attempts: evalRes.nextAttempts,
+          ...(locked ? { usedAt: now } : {}),
+        })
+        .where(eq(emailOtpChallenges.id, challenge.id));
+      if (locked) {
+        throw new ApiError(
+          429,
+          "otp_locked",
+          "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+        );
+      }
+      throw new ApiError(
+        400,
+        "otp_invalid",
+        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+      );
+    }
+    if (evalRes.reason === "locked" && challenge) {
+      await db
+        .update(emailOtpChallenges)
+        .set({ usedAt: now })
+        .where(eq(emailOtpChallenges.id, challenge.id));
+      throw new ApiError(
+        429,
+        "otp_locked",
+        "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+      );
+    }
+    throw new ApiError(400, "otp_invalid", "Mã xác thực không hợp lệ hoặc đã hết hạn");
+  }
+
+  if (!challenge?.payload?.fullName || !challenge.payload.passwordHash) {
+    throw new ApiError(400, "otp_invalid", "Phiên đăng ký không hợp lệ, vui lòng thử lại");
+  }
+
+  const existing = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.email, email))
+    .limit(1);
+  if (existing[0]) {
+    throw new ApiError(409, "conflict", "Email đã được sử dụng");
+  }
+
+  const { fullName, phone = null, passwordHash } = challenge.payload;
+
+  const account = await db.transaction(async (tx) => {
+    await tx
+      .update(emailOtpChallenges)
+      .set({ usedAt: now })
+      .where(eq(emailOtpChallenges.id, challenge.id));
+
+    const [acc] = await tx
+      .insert(accounts)
+      .values({
+        authSubject: `email:${email}`,
+        email,
+        phone,
+        passwordHash,
+        status: "active",
+      })
+      .returning();
+    if (!acc) throw new ApiError(500, "internal_error", "Không tạo được tài khoản");
+
+    await tx.insert(customers).values({
+      accountId: acc.id,
+      fullName,
+      email,
+      phone,
+      segment: "white",
+      status: "active",
+    });
+
+    return acc;
+  });
+
+  const { token, expiresAt } = await createSession(db, account.id);
+  await db
+    .update(accounts)
+    .set({ lastLoginAt: now, updatedAt: now })
+    .where(eq(accounts.id, account.id));
+  setCookie(c, CUSTOMER_SESSION_COOKIE, token, cookieOptions(expiresAt));
+  return c.json({ ok: true, full_name: fullName });
+});
+
+storeAuthRoutes.post("/login/request-otp", async (c) => {
+  const body = z
+    .object({ email: z.string().trim().email(), password: z.string().min(1) })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(400, "validation_error", "Email/mật khẩu không hợp lệ");
+  }
+
+  const db = c.get("db");
+  const email = body.data.email.trim().toLowerCase();
+  const now = new Date();
+
+  const account = (
+    await db.select().from(accounts).where(eq(accounts.email, email)).limit(1)
+  )[0];
+  if (!account?.passwordHash) {
+    throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
+  }
+  if (account.status !== "active") {
+    throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
+  }
+  const ok = await bcrypt.compare(body.data.password, account.passwordHash);
+  if (!ok) {
+    throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
+  }
+
+  const cust = (
+    await db.select().from(customers).where(eq(customers.accountId, account.id)).limit(1)
+  )[0];
+  if (!cust) {
+    throw new ApiError(403, "forbidden", "Tài khoản không phải khách hàng cửa hàng");
+  }
+  if (cust.status !== "active") {
+    throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
+  }
+
+  const latest = (
+    await db
+      .select({ createdAt: emailOtpChallenges.createdAt })
+      .from(emailOtpChallenges)
+      .where(and(eq(emailOtpChallenges.purpose, "login"), eq(emailOtpChallenges.email, email)))
+      .orderBy(desc(emailOtpChallenges.createdAt))
+      .limit(1)
+  )[0];
+
+  if (latest) {
+    const elapsedSec = Math.floor((now.getTime() - latest.createdAt.getTime()) / 1000);
+    if (elapsedSec < OTP_COOLDOWN_SECONDS) {
+      const waitSec = OTP_COOLDOWN_SECONDS - elapsedSec;
+      throw new ApiError(
+        429,
+        "rate_limited",
+        `Vui lòng đợi ${waitSec} giây trước khi yêu cầu gửi lại mã mới`,
+      );
+    }
+  }
+
+  const code = generateOtpCode();
+  const codeHash = hashOtpCode(email, code, "login");
+  const expiresAt = new Date(now.getTime() + OTP_TTL_MINUTES * 60_000);
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(emailOtpChallenges)
+      .set({ usedAt: now })
+      .where(
+        and(
+          eq(emailOtpChallenges.purpose, "login"),
+          eq(emailOtpChallenges.email, email),
+          isNull(emailOtpChallenges.usedAt),
+        ),
+      );
+
+    await tx.insert(emailOtpChallenges).values({
+      purpose: "login",
+      email,
+      accountId: account.id,
+      payload: null,
+      codeHash,
+      expiresAt,
+      attempts: 0,
+    });
+  });
+
+  let delivery: "smtp" | "dev" = "smtp";
+  try {
+    const sent = await sendAuthOtpEmail({
+      purpose: "login",
+      to: email,
+      fullName: cust.fullName,
+      code,
+      expiresMinutes: OTP_TTL_MINUTES,
+    });
+    delivery = sent.mode;
+  } catch (err) {
+    console.error("[store/auth/login/request-otp] Failed to send OTP email:", err);
+    throw new ApiError(
+      500,
+      "email_delivery_failed",
+      "Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.",
+    );
+  }
+
+  return c.json({
+    ok: true,
+    cooldown_seconds: OTP_COOLDOWN_SECONDS,
+    delivery,
+    ...(delivery === "dev" && process.env.NODE_ENV !== "production" ? { dev_otp: code } : {}),
+  });
+});
+
+storeAuthRoutes.post("/login/verify-otp", async (c) => {
+  const body = z
+    .object({
+      email: z.string().trim().email(),
+      code: z.string().trim().regex(/^\d{6}$/, "Mã xác thực gồm 6 chữ số"),
+    })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(400, "validation_error", "Vui lòng nhập đầy đủ mã xác thực 6 chữ số");
+  }
+
+  const db = c.get("db");
+  const email = body.data.email.trim().toLowerCase();
+  const code = body.data.code.trim();
+  const now = new Date();
+
+  const challenge = (
+    await db
+      .select()
+      .from(emailOtpChallenges)
+      .where(
+        and(
+          eq(emailOtpChallenges.purpose, "login"),
+          eq(emailOtpChallenges.email, email),
+          isNull(emailOtpChallenges.usedAt),
+        ),
+      )
+      .orderBy(desc(emailOtpChallenges.createdAt))
+      .limit(1)
+  )[0];
+
+  const evalRes = evaluateResetToken({
+    token: challenge,
+    email,
+    code,
+    purpose: "login",
+    now,
+  });
+
+  if (!evalRes.ok) {
+    if (evalRes.reason === "mismatch" && challenge) {
+      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
+      await db
+        .update(emailOtpChallenges)
+        .set({
+          attempts: evalRes.nextAttempts,
+          ...(locked ? { usedAt: now } : {}),
+        })
+        .where(eq(emailOtpChallenges.id, challenge.id));
+      if (locked) {
+        throw new ApiError(
+          429,
+          "otp_locked",
+          "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+        );
+      }
+      throw new ApiError(
+        400,
+        "otp_invalid",
+        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+      );
+    }
+    if (evalRes.reason === "locked" && challenge) {
+      await db
+        .update(emailOtpChallenges)
+        .set({ usedAt: now })
+        .where(eq(emailOtpChallenges.id, challenge.id));
+      throw new ApiError(
+        429,
+        "otp_locked",
+        "Bạn đã nhập sai quá 5 lần. Vui lòng yêu cầu gửi lại mã mới.",
+      );
+    }
+    throw new ApiError(400, "otp_invalid", "Mã xác thực không hợp lệ hoặc đã hết hạn");
+  }
+
+  if (!challenge?.accountId) {
+    throw new ApiError(400, "otp_invalid", "Phiên đăng nhập không hợp lệ, vui lòng thử lại");
+  }
+
+  const account = (
+    await db.select().from(accounts).where(eq(accounts.id, challenge.accountId)).limit(1)
+  )[0];
+  if (!account || account.status !== "active") {
+    throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
+  }
+
+  const cust = (
+    await db.select().from(customers).where(eq(customers.accountId, account.id)).limit(1)
+  )[0];
+  if (!cust || cust.status !== "active") {
+    throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
+  }
+
+  await db
+    .update(emailOtpChallenges)
+    .set({ usedAt: now })
+    .where(eq(emailOtpChallenges.id, challenge.id));
+
+  const { token, expiresAt } = await createSession(db, account.id);
+  await db
+    .update(accounts)
+    .set({ lastLoginAt: now, updatedAt: now })
+    .where(eq(accounts.id, account.id));
+  setCookie(c, CUSTOMER_SESSION_COOKIE, token, cookieOptions(expiresAt));
+  return c.json({ ok: true });
 });

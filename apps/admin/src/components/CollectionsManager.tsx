@@ -10,17 +10,24 @@ import {
 } from "react";
 import {
   Archive,
-  ArrowLeft,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Check,
   CheckCircle2,
-  Circle,
   ChevronDown,
   ChevronRight,
+  Circle,
+  ExternalLink,
+  Eye,
+  EyeOff,
   ImagePlus,
+  Images,
   Layers3,
+  LayoutGrid,
+  List,
   Loader2,
+  Package,
   Pencil,
   Plus,
   Search,
@@ -33,7 +40,6 @@ import { useLocation, useNavigate } from "@tanstack/react-router";
 import { AdminPageHeader } from "@/components/AdminPageHeader";
 import { useConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -45,6 +51,8 @@ import {
 } from "@/lib/api";
 import { adminErrorMessage } from "@/lib/admin-language";
 import { resolveAdminPath } from "@/lib/routes";
+import { cn } from "@/lib/utils";
+import { DotPill, MetricCard, SelectBox, type Tone } from "./inventory/inventory-utils";
 
 type GalleryImage = { url: string; layout: "half" | "wide" };
 type ProductCategoryNode = {
@@ -75,12 +83,7 @@ const EMPTY_FORM: CollectionForm = {
   is_featured: false,
   status: "draft",
 };
-const FILTERS = [
-  { id: "all", label: "Tất cả" },
-  { id: "published", label: "Đã xuất bản" },
-  { id: "draft", label: "Bản nháp" },
-  { id: "archived", label: "Đã lưu trữ" },
-] as const;
+type StatusFilter = "all" | "published" | "draft" | "archived";
 const CATEGORIES = ["ÁO", "ĐẦM", "CHÂN VÁY", "QUẦN", "SPECIAL RUNWAY COLLECTION", "PHỤ KIỆN"];
 
 function slugify(value: string) {
@@ -94,9 +97,15 @@ function slugify(value: string) {
 }
 
 function statusLabel(status: string) {
-  if (status === "published") return "Đã xuất bản";
+  if (status === "published") return "Đang xuất bản";
   if (status === "archived") return "Đã lưu trữ";
   return "Bản nháp";
+}
+
+function statusTone(status: string): Tone {
+  if (status === "published") return "green";
+  if (status === "archived") return "grey";
+  return "amber";
 }
 
 const COLLECTION_STATUS_STYLES = {
@@ -152,7 +161,8 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
   const [uploading, setUploading] = useState<"cover" | "hero" | "gallery" | null>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [editing, setEditing] = useState<AdminCollection | null>(null);
   const [form, setForm] = useState<CollectionForm>(EMPTY_FORM);
   const [slugTouched, setSlugTouched] = useState(false);
@@ -560,7 +570,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                       return next;
                     });
                   }}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-xs text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53]/40"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-xs text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/40"
                 >
                   <ChevronRight
                     className={`size-4 transition-transform duration-300 ease-in-out ${expanded ? "rotate-90" : ""}`}
@@ -582,7 +592,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                   setProductCategoryId(category.id);
                   setProductCategoryPickerOpen(false);
                 }}
-                className={`h-8 min-w-0 flex-1 truncate rounded-xs px-2 text-left text-sm transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53]/40 ${selected ? "bg-slate-100 font-medium text-slate-900" : "text-slate-700"}`}
+                className={`h-8 min-w-0 flex-1 truncate rounded-xs px-2 text-left text-sm transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/40 ${selected ? "bg-slate-100 font-medium text-slate-900" : "text-slate-700"}`}
               >
                 {category.name}
               </button>
@@ -608,296 +618,523 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
     <div className="space-y-5 pb-8">
       {!editorOpen && (
         <>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <AdminPageHeader
               title="Bộ sưu tập"
-              description="Sắp xếp ảnh album, sản phẩm và trạng thái hiển thị trên storefront."
+              description="Quản lý lookbook thời trang, danh sách sản phẩm liên kết và thứ tự hiển thị trên Storefront."
             />
-            {canWrite && (
-              <Button className="h-9 self-start px-3.5 sm:self-auto" onClick={openCreate}>
-                <Plus className="size-4" />
-                Tạo bộ sưu tập
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Button
+                variant="outline"
+                asChild
+                className="h-9 gap-1.5 rounded-xs border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              >
+                <a
+                  href={`${STOREFRONT_URL.replace(/\/$/, "")}/bo-suu-tap`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink className="size-3.5 text-slate-500" />
+                  <span>Xem Storefront</span>
+                </a>
               </Button>
-            )}
+              {canWrite && (
+                <Button
+                  className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-semibold text-white hover:bg-[#323236] cursor-pointer"
+                  onClick={openCreate}
+                >
+                  <Plus className="size-4" />
+                  <span>Tạo bộ sưu tập</span>
+                </Button>
+              )}
+            </div>
           </div>
 
           <section
             aria-label="Tổng quan bộ sưu tập"
-            role="tablist"
-            className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+            className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
           >
-            {[
-              {
-                label: "Tổng bộ sưu tập",
-                filter: "all",
-                value: counts.all,
-                hint: "Trong thư viện",
-                icon: Layers3,
-                iconColor: "text-[#243B53]",
-                dotColor: "bg-[#243B53]",
-                valueColor: "text-[#243B53]",
-                active: "border-[#243B53]/35 bg-[#243B53]/5 ring-1 ring-[#243B53]/10",
-                hover: "hover:border-[#243B53]/30 hover:bg-slate-50/40",
-              },
-              {
-                label: "Đang xuất bản",
-                filter: "published",
-                value: counts.published,
-                hint: "Đang hiển thị storefront",
-                icon: CheckCircle2,
-                iconColor: "text-emerald-600",
-                dotColor: "bg-emerald-500",
-                valueColor: "text-emerald-700",
-                active: "border-emerald-300 bg-emerald-50/50 ring-1 ring-emerald-100",
-                hover: "hover:border-emerald-200 hover:bg-emerald-50/30",
-              },
-              {
-                label: "Bản nháp",
-                filter: "draft",
-                value: counts.draft,
-                hint: "Chưa xuất bản",
-                icon: Pencil,
-                iconColor: "text-amber-600",
-                dotColor: "bg-amber-500",
-                valueColor: "text-amber-700",
-                active: "border-amber-300 bg-amber-50/60 ring-1 ring-amber-100",
-                hover: "hover:border-amber-200 hover:bg-amber-50/30",
-              },
-              {
-                label: "Đã lưu trữ",
-                filter: "archived",
-                value: counts.archived,
-                hint: "Đang ẩn khỏi storefront",
-                icon: Archive,
-                iconColor: "text-sky-600",
-                dotColor: "bg-sky-500",
-                valueColor: "text-sky-700",
-                active: "border-sky-300 bg-sky-50/60 ring-1 ring-sky-100",
-                hover: "hover:border-sky-200 hover:bg-sky-50/30",
-              },
-            ].map(
-              ({
-                label,
-                filter,
-                value,
-                hint,
-                icon: Icon,
-                iconColor,
-                dotColor,
-                valueColor,
-                active,
-                hover,
-              }) => (
-                <button
-                  key={label}
-                  type="button"
-                  role="tab"
-                  aria-selected={statusFilter === filter}
-                  onClick={() => setStatusFilter(filter)}
-                  className={`collection-summary-card group w-full rounded-xs border px-4 py-4 text-left hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2 ${statusFilter === filter ? active : `border-slate-200 bg-white ${hover}`}`}
-                >
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-slate-600">{label}</span>
-                    <Icon className={`size-4 shrink-0 ${iconColor}`} aria-hidden="true" />
-                  </span>
-                  <span
-                    className={`mt-3 block text-[26px] font-semibold leading-none tracking-tight tabular-nums ${valueColor}`}
-                  >
-                    {value}
-                  </span>
-                  <span className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                    <span className={`size-1.5 rounded-full ${dotColor}`} aria-hidden="true" />
-                    <span>{hint}</span>
-                  </span>
-                </button>
-              ),
-            )}
+            <MetricCard
+              icon={<Layers3 className="size-4" />}
+              label="Tổng bộ sưu tập"
+              value={String(counts.all)}
+              note="Tất cả lookbook trong thư viện"
+              variant="tile"
+              tone="brand"
+              active={statusFilter === "all"}
+              onClick={() => setStatusFilter("all")}
+            />
+            <MetricCard
+              icon={<CheckCircle2 className="size-4" />}
+              label="Đang xuất bản"
+              value={String(counts.published)}
+              note="Đang hiển thị trên Storefront"
+              variant="tile"
+              tone="success"
+              active={statusFilter === "published"}
+              onClick={() => setStatusFilter("published")}
+            />
+            <MetricCard
+              icon={<Pencil className="size-4" />}
+              label="Bản nháp"
+              value={String(counts.draft)}
+              note="Chưa xuất bản lên web"
+              variant="tile"
+              tone="warning"
+              active={statusFilter === "draft"}
+              onClick={() => setStatusFilter("draft")}
+            />
+            <MetricCard
+              icon={<Archive className="size-4" />}
+              label="Đã lưu trữ"
+              value={String(counts.archived)}
+              note="Đang ẩn khỏi Storefront"
+              variant="tile"
+              tone="neutral"
+              active={statusFilter === "archived"}
+              onClick={() => setStatusFilter("archived")}
+            />
           </section>
 
-          <section className="overflow-hidden rounded-xs border border-border bg-card">
-            <div className="flex flex-col gap-3  px-3 pt-2 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-              <div className="flex max-w-full gap-1 overflow-x-auto">
-                {FILTERS.map((filter) => (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    onClick={() => setStatusFilter(filter.id)}
-                    className={`min-h-10 shrink-0 border-b-2 px-2.5 text-xs font-medium transition-colors sm:px-3 ${statusFilter === filter.id ? "border-[#243B53] text-[#243B53]" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-                  >
-                    {filter.label}
-                    <span className="ml-1.5 tabular-nums text-muted-foreground">
-                      {counts[filter.id]}
-                    </span>
-                  </button>
-                ))}
+          <section className="glass-surface overflow-hidden rounded-2xl">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] px-4 py-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all", label: "Tất cả" },
+                  ...categories.map((category) => ({ id: category, label: category })),
+                ].map((tab) => {
+                  const activeTab = categoryFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCategoryFilter(tab.id)}
+                      className={cn(
+                        "rounded-xs px-3 py-1.5 text-sm font-medium transition-colors cursor-pointer",
+                        activeTab
+                          ? "bg-[#1d1d1f] text-white"
+                          : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900",
+                      )}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="flex w-full flex-col gap-2 pb-3 sm:w-auto sm:flex-row sm:pb-0">
-                <label className="relative flex-1 sm:min-w-[230px]">
-                  <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-60">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-400" />
                   <Input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Tìm theo tên hoặc slug"
-                    className="h-9 rounded-xs pl-9"
+                    placeholder="Tìm tên bộ sưu tập, slug…"
+                    className="h-9 rounded-xs border-slate-200 bg-white pl-8.5 text-sm font-medium"
                   />
-                </label>
-                <select
-                  value={categoryFilter}
-                  onChange={(event) => setCategoryFilter(event.target.value)}
-                  className="h-9 rounded-xs border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                </div>
+                <SelectBox
+                  label="Trạng thái bộ sưu tập"
+                  value={statusFilter}
+                  onChange={(value) => setStatusFilter(value as StatusFilter)}
+                  className="w-44"
+                  options={[
+                    { value: "all", label: `Mọi trạng thái (${counts.all})` },
+                    { value: "published", label: `Đang xuất bản (${counts.published})` },
+                    { value: "draft", label: `Bản nháp (${counts.draft})` },
+                    { value: "archived", label: `Đã lưu trữ (${counts.archived})` },
+                  ]}
+                />
+                <div
+                  role="group"
+                  aria-label="Kiểu hiển thị"
+                  className="inline-flex h-9 items-center rounded-xs border border-slate-200 bg-slate-50/70 p-0.5"
                 >
-                  <option value="all">Tất cả nhóm</option>
-                  {categories.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
+                  <button
+                    type="button"
+                    aria-label="Hiển thị dạng lưới"
+                    aria-pressed={viewMode === "grid"}
+                    onClick={() => setViewMode("grid")}
+                    className={cn(
+                      "grid size-7.5 place-items-center rounded-xs transition-colors cursor-pointer",
+                      viewMode === "grid"
+                        ? "bg-white text-[#1d1d1f] shadow-xs"
+                        : "text-slate-400 hover:text-slate-700",
+                    )}
+                  >
+                    <LayoutGrid className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Hiển thị dạng bảng"
+                    aria-pressed={viewMode === "list"}
+                    onClick={() => setViewMode("list")}
+                    className={cn(
+                      "grid size-7.5 place-items-center rounded-xs transition-colors cursor-pointer",
+                      viewMode === "list"
+                        ? "bg-white text-[#1d1d1f] shadow-xs"
+                        : "text-slate-400 hover:text-slate-700",
+                    )}
+                  >
+                    <List className="size-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
             {loading ? (
-              <div className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:gap-4 sm:p-4 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {Array.from({ length: 4 }).map((_, index) => (
-                  <div key={index} className="space-y-3">
+                  <div
+                    key={index}
+                    className="overflow-hidden rounded-sm border border-slate-200/80 bg-white"
+                  >
                     <div className="aspect-[4/5] animate-pulse bg-slate-100" />
-                    <div className="h-4 w-2/3 animate-pulse bg-slate-100" />
-                    <div className="h-3 w-1/2 animate-pulse bg-slate-100" />
+                    <div className="space-y-2.5 p-4">
+                      <div className="h-3.5 w-1/3 animate-pulse rounded-xs bg-slate-100" />
+                      <div className="h-4.5 w-3/4 animate-pulse rounded-xs bg-slate-100" />
+                      <div className="h-3.5 w-1/2 animate-pulse rounded-xs bg-slate-100" />
+                    </div>
                   </div>
                 ))}
               </div>
             ) : filtered.length ? (
-              <div className="grid grid-cols-2 gap-3 p-3 sm:grid-cols-3 sm:gap-4 sm:p-4 xl:grid-cols-4">
-                {filtered.map((item) => (
-                  <article
-                    key={item.id}
-                    className="group min-w-0 overflow-hidden rounded-xs border border-border bg-background"
-                  >
-                    <div className="relative aspect-[4/5] overflow-hidden bg-secondary/50">
-                      {item.cover_image_url ? (
-                        <img
-                          src={imageSrc(item.cover_image_url)}
-                          alt={item.name}
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <div className="grid size-full place-items-center text-muted-foreground">
-                          <ImagePlus className="size-7" />
-                        </div>
-                      )}
-                      <Badge
-                        className={`absolute left-2 top-2 h-6 rounded-xs border-0 px-2 text-[11px] font-medium shadow-none ${item.status === "published" ? "bg-emerald-50 text-emerald-800" : item.status === "archived" ? "bg-slate-100 text-slate-700" : "bg-amber-50 text-amber-800"}`}
+              viewMode === "grid" ? (
+                <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {filtered.map((item) => {
+                    const storefrontLink = `${STOREFRONT_URL.replace(/\/$/, "")}/bo-suu-tap/${item.slug}`;
+                    return (
+                      <article
+                        key={item.id}
+                        className="group flex min-w-0 flex-col overflow-hidden rounded-sm border border-slate-200/90 bg-white transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md"
                       >
-                        {statusLabel(item.status)}
-                      </Badge>
-                      {item.is_featured && (
-                        <span
-                          className="absolute right-2 top-2 grid size-7 place-items-center rounded-xs border border-border/70 bg-white text-[#243B53]"
-                          title="Banner chính"
+                        <div className="relative aspect-[4/5] overflow-hidden bg-slate-100">
+                          {item.cover_image_url ? (
+                            <img
+                              src={imageSrc(item.cover_image_url)}
+                              alt={item.name}
+                              loading="lazy"
+                              className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                            />
+                          ) : (
+                            <div className="grid size-full place-items-center text-slate-400">
+                              <ImagePlus className="size-8" />
+                            </div>
+                          )}
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/60 via-slate-950/15 to-transparent"
+                          />
+                          <div className="absolute left-2.5 top-2.5">
+                            <DotPill tone={statusTone(item.status)}>
+                              {statusLabel(item.status)}
+                            </DotPill>
+                          </div>
+                          <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+                            {item.is_featured && (
+                              <span
+                                className="inline-flex h-6 items-center gap-1 rounded-full bg-white/95 px-2.5 text-xs font-semibold text-[#1d1d1f] shadow-xs"
+                                title="Bộ sưu tập nổi bật đầu trang"
+                              >
+                                <Star className="size-3 fill-current" />
+                                <span>Nổi bật</span>
+                              </span>
+                            )}
+                            {item.status === "published" && (
+                              <a
+                                href={storefrontLink}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Xem ${item.name} trên Storefront`}
+                                title="Mở trên Storefront"
+                                className="grid size-7 place-items-center rounded-full bg-white/95 text-slate-700 opacity-0 shadow-xs transition-opacity duration-200 hover:text-[#1d1d1f] group-hover:opacity-100 focus:opacity-100"
+                              >
+                                <ExternalLink className="size-3.5" />
+                              </a>
+                            )}
+                          </div>
+                          <div className="absolute inset-x-3 bottom-2.5 flex items-center justify-between text-xs font-medium text-white/95">
+                            <span className="tabular-nums font-semibold">
+                              #{String(item.sort_order + 1).padStart(2, "0")}
+                            </span>
+                            <span className="inline-flex items-center gap-1 tabular-nums">
+                              <Eye className="size-3.5" />
+                              {Number(item.view_count ?? 0).toLocaleString("vi-VN")}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-1 flex-col justify-between gap-3 p-4">
+                          <div className="min-w-0 space-y-1">
+                            <p className="truncate text-xs font-semibold uppercase tracking-wide text-slate-500">
+                              {item.category}
+                            </p>
+                            <h2 className="truncate text-base font-semibold text-slate-900">
+                              {item.name}
+                            </h2>
+                            <p className="truncate font-mono text-xs text-slate-400">
+                              /{item.slug}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-4 text-sm text-slate-600 tabular-nums">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Package className="size-3.5 text-slate-400" />
+                              {item.product_count} sản phẩm
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                              <Images className="size-3.5 text-slate-400" />
+                              {item.gallery_images?.length ?? 0} ảnh
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                            <div className="flex items-center gap-1.5">
+                              {canWrite && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 gap-1.5 rounded-xs border-slate-200 bg-white px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                  onClick={() => openEdit(item)}
+                                >
+                                  <Pencil className="size-3.5" />
+                                  <span>Chỉnh sửa</span>
+                                </Button>
+                              )}
+                              {canWrite && item.status !== "archived" && (
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="size-8 rounded-xs text-slate-500 hover:text-[#1d1d1f] cursor-pointer"
+                                  title={
+                                    item.status === "published" ? "Chuyển thành bản nháp" : "Xuất bản"
+                                  }
+                                  aria-label={
+                                    item.status === "published" ? "Chuyển thành bản nháp" : "Xuất bản"
+                                  }
+                                  onClick={() => void togglePublish(item)}
+                                >
+                                  {item.status === "published" ? (
+                                    <Eye className="size-4 text-emerald-600" />
+                                  ) : (
+                                    <EyeOff className="size-4 text-slate-400" />
+                                  )}
+                                </Button>
+                              )}
+                            </div>
+
+                            {canWrite && (
+                              <div className="flex items-center gap-0.5">
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="size-8 rounded-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+                                  aria-label="Đưa lên"
+                                  title="Đưa lên"
+                                  onClick={() => void move(item, -1)}
+                                >
+                                  <ArrowUp className="size-3.5" />
+                                </Button>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="size-8 rounded-xs text-slate-500 hover:text-slate-900 cursor-pointer"
+                                  aria-label="Đưa xuống"
+                                  title="Đưa xuống"
+                                  onClick={() => void move(item, 1)}
+                                >
+                                  <ArrowDown className="size-3.5" />
+                                </Button>
+                                {item.status !== "archived" && (
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-8 rounded-xs text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                    aria-label="Lưu trữ"
+                                    title="Lưu trữ"
+                                    onClick={() => void archive(item)}
+                                  >
+                                    <Archive className="size-3.5" />
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="admin-data-table w-full table-fixed border-collapse text-left text-sm">
+                    <colgroup>
+                      <col className="w-[36%]" />
+                      <col className="w-[18%]" />
+                      <col className="w-[18%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[14%]" />
+                    </colgroup>
+                    <thead>
+                      <tr className="border-b border-slate-200/80 bg-slate-50/70 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <th>Bộ sưu tập</th>
+                        <th>Nhóm lọc</th>
+                        <th>Nội dung & Lượt xem</th>
+                        <th>Trạng thái</th>
+                        <th className="text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filtered.map((item) => (
+                        <tr
+                          key={item.id}
+                          className="group transition-colors hover:bg-slate-50/70"
                         >
-                          <Star className="size-3.5 fill-current" />
-                        </span>
-                      )}
-                    </div>
-                    <div className="space-y-2.5 p-3">
-                      <div className="flex min-w-0 items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h2 className="truncate text-sm font-semibold text-foreground">
-                            {item.name}
-                          </h2>
-                          <p className="mt-1 truncate text-xs text-muted-foreground">
-                            {item.category} <span aria-hidden="true">·</span> /{item.slug}
-                          </p>
-                        </div>
-                        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                          #{item.sort_order + 1}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 border-t border-border/70 pt-2 text-xs text-muted-foreground">
-                        <span>{item.product_count} sản phẩm</span>
-                        <span>{item.gallery_images?.length ?? 0} ảnh album</span>
-                        <span>{Number(item.view_count ?? 0).toLocaleString("vi-VN")} lượt xem</span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        {canWrite && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-2.5 text-xs"
-                            onClick={() => openEdit(item)}
-                          >
-                            <Pencil className="size-3.5" />
-                            Sửa
-                          </Button>
-                        )}
-                        {canWrite && item.status !== "archived" && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-2.5 text-xs"
-                            onClick={() => void togglePublish(item)}
-                          >
-                            {item.status === "published" ? "Ẩn" : "Xuất bản"}
-                          </Button>
-                        )}
-                        {canWrite && item.status !== "archived" && (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="ml-auto size-8 text-muted-foreground hover:text-destructive"
-                            aria-label="Lưu trữ"
-                            onClick={() => void archive(item)}
-                          >
-                            <Archive className="size-4" />
-                          </Button>
-                        )}
-                        <div className="ml-auto flex gap-0.5">
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-8"
-                            aria-label="Đưa lên"
-                            onClick={() => void move(item, -1)}
-                          >
-                            <ArrowUp className="size-3.5" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="size-8"
-                            aria-label="Đưa xuống"
-                            onClick={() => void move(item, 1)}
-                          >
-                            <ArrowDown className="size-3.5" />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                ))}
-              </div>
+                          <td className="px-4 py-3 align-middle">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="size-14 shrink-0 overflow-hidden rounded-xs border border-slate-200 bg-slate-100">
+                                {item.cover_image_url ? (
+                                  <img
+                                    src={imageSrc(item.cover_image_url)}
+                                    alt={item.name}
+                                    className="size-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="grid size-full place-items-center text-slate-400">
+                                    <ImagePlus className="size-5" />
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex items-center gap-1.5">
+                                  <p className="truncate font-semibold text-slate-900">
+                                    {item.name}
+                                  </p>
+                                  {item.is_featured && (
+                                    <span title="Nổi bật" className="shrink-0">
+                                      <Star className="size-3.5 fill-amber-400 text-amber-500" />
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="truncate font-mono text-xs text-slate-400">
+                                  /{item.slug} · #{String(item.sort_order + 1).padStart(2, "0")}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 align-middle">
+                            <span className="inline-block max-w-full truncate rounded-xs border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                              {item.category}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 align-middle text-sm text-slate-600 tabular-nums">
+                            <p>{item.product_count} sản phẩm · {item.gallery_images?.length ?? 0} ảnh</p>
+                            <p className="text-xs text-slate-400">
+                              {Number(item.view_count ?? 0).toLocaleString("vi-VN")} lượt xem
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 align-middle">
+                            <DotPill tone={statusTone(item.status)}>
+                              {statusLabel(item.status)}
+                            </DotPill>
+                          </td>
+                          <td className="px-4 py-3 align-middle">
+                            <div className="flex items-center justify-end gap-1">
+                              {canWrite && (
+                                <>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-8 rounded-xs text-slate-500 hover:text-slate-900"
+                                    aria-label="Đưa lên"
+                                    onClick={() => void move(item, -1)}
+                                  >
+                                    <ArrowUp className="size-3.5" />
+                                  </Button>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-8 rounded-xs text-slate-500 hover:text-slate-900"
+                                    aria-label="Đưa xuống"
+                                    onClick={() => void move(item, 1)}
+                                  >
+                                    <ArrowDown className="size-3.5" />
+                                  </Button>
+                                  {item.status !== "archived" && (
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="size-8 rounded-xs text-slate-500 hover:text-[#1d1d1f]"
+                                      aria-label={item.status === "published" ? "Ẩn" : "Xuất bản"}
+                                      onClick={() => void togglePublish(item)}
+                                    >
+                                      {item.status === "published" ? (
+                                        <Eye className="size-3.5 text-emerald-600" />
+                                      ) : (
+                                        <EyeOff className="size-3.5 text-slate-400" />
+                                      )}
+                                    </Button>
+                                  )}
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="size-8 rounded-xs text-slate-500 hover:text-slate-900"
+                                    aria-label="Chỉnh sửa"
+                                    onClick={() => openEdit(item)}
+                                  >
+                                    <Pencil className="size-3.5" />
+                                  </Button>
+                                  {item.status !== "archived" && (
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="size-8 rounded-xs text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                      aria-label="Lưu trữ"
+                                      onClick={() => void archive(item)}
+                                    >
+                                      <Archive className="size-3.5" />
+                                    </Button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
             ) : (
-              <div className="m-4 border border-dashed border-border px-4 py-14 text-center">
-                <ImagePlus className="mx-auto size-7 text-muted-foreground/60" />
-                <p className="mt-3 font-medium text-foreground">
-                  {items.length ? "Không có kết quả phù hợp" : "Chưa có bộ sưu tập"}
+              <div className="px-6 py-14 text-center">
+                <div className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-slate-100 text-slate-500">
+                  <ImagePlus className="size-5" />
+                </div>
+                <p className="text-base font-semibold text-slate-900">
+                  {items.length ? "Không có bộ sưu tập phù hợp" : "Chưa có bộ sưu tập"}
                 </p>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
                   {items.length
-                    ? "Thử từ khóa hoặc nhóm khác."
-                    : "Tạo mục đầu tiên để hiển thị trên storefront."}
+                    ? "Thử xóa từ khóa tìm kiếm hoặc chọn lại nhóm bộ sưu tập."
+                    : "Tạo bộ sưu tập đầu tiên để sắp xếp lookbook và sản phẩm trên Storefront."}
                 </p>
                 {!items.length && canWrite && (
-                  <Button className="mt-4" onClick={openCreate}>
-                    <Plus className="mr-2 size-4" />
-                    Tạo bộ sưu tập
+                  <Button
+                    className="mt-4 h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-semibold text-white hover:bg-[#323236]"
+                    onClick={openCreate}
+                  >
+                    <Plus className="size-4" />
+                    <span>Tạo bộ sưu tập</span>
                   </Button>
                 )}
               </div>
             )}
-            <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-              Đang hiển thị {filtered.length} trên {items.length} bộ sưu tập
-            </p>
+
+            <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm text-slate-500">
+              <span>
+                Đang hiển thị <strong className="font-semibold text-slate-800">{filtered.length}</strong>{" "}
+                trên {items.length} bộ sưu tập
+              </span>
+            </div>
           </section>
         </>
       )}
@@ -933,10 +1170,27 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                   />
                 </div>
                 <div className="flex shrink-0 items-center gap-2 pl-12 sm:pl-0">
+                  {editing && editing.status === "published" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      asChild
+                      className="h-9 gap-1.5 rounded-xs border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <a
+                        href={`${STOREFRONT_URL.replace(/\/$/, "")}/bo-suu-tap/${editing.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <ExternalLink className="size-3.5 text-slate-500" />
+                        <span>Xem trang</span>
+                      </a>
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-9 bg-white px-4"
+                    className="h-9 rounded-xs bg-white px-4"
                     onClick={backToList}
                   >
                     Hủy
@@ -945,7 +1199,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                     type="submit"
                     form="collection-editor-form"
                     disabled={saving || uploading !== null}
-                    className="h-9 bg-[#243B53] px-4 text-white hover:bg-[#1B2E42]"
+                    className="h-9 rounded-xs bg-[#1d1d1f] px-4 text-white hover:bg-[#323236]"
                   >
                     {saving ? (
                       <Loader2 className="mr-2 size-4 animate-spin" />
@@ -959,19 +1213,14 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
 
               <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(320px,0.95fr)] 2xl:gap-5">
                 <form id="collection-editor-form" onSubmit={save} className="min-w-0 space-y-4">
-                  <section className="rounded-xs border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
-                    <div className="mb-5 flex items-start justify-between gap-3">
-                      <div>
-                        <h2 className="text-slate-950 admin-section-title">Thông tin bộ sưu tập</h2>
-                        <p className="mt-1 text-xs text-slate-500">
-                          Thông tin hiển thị trên trang bộ sưu tập của storefront.
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-xs border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-500">
-                        01 · Nội dung
-                      </span>
+                  <section className="glass-surface rounded-2xl p-5">
+                    <div className="mb-4">
+                      <h2 className="text-slate-950 admin-section-title">Thông tin bộ sưu tập</h2>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Thiết lập tên hiển thị, đường dẫn tĩnh và nhóm phân loại trên Storefront.
+                      </p>
                     </div>
-                    <div className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2">
+                    <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
                       <label className="space-y-1.5 text-sm font-semibold text-slate-700">
                         Tên bộ sưu tập <span className="text-rose-600">*</span>
                         <Input
@@ -993,23 +1242,21 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                             setField("slug", slugify(event.target.value));
                           }}
                           placeholder="Tự động tạo từ tên..."
-                          className="h-9 rounded-xs border-slate-200 px-3 text-sm font-normal placeholder:text-slate-400"
+                          className="h-9 rounded-xs border-slate-200 px-3 font-mono text-sm font-normal placeholder:font-sans placeholder:text-slate-400"
                         />
                       </label>
-                      <label className="space-y-1.5 text-sm font-semibold text-slate-700">
-                        Nhóm lọc
-                        <select
+                      <div className="space-y-1.5">
+                        <span className="block text-sm font-semibold text-slate-700">Nhóm lọc</span>
+                        <SelectBox
+                          label="Nhóm lọc"
                           value={form.category}
-                          onChange={(event) => setField("category", event.target.value)}
-                          className="h-9 w-full rounded-xs border border-slate-200 bg-white px-3 text-sm font-normal text-slate-700 outline-none focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
-                        >
-                          {categories.map((category) => (
-                            <option key={category} value={category}>
-                              {category}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                          onChange={(value) => setField("category", value)}
+                          options={categories.map((category) => ({
+                            value: category,
+                            label: category,
+                          }))}
+                        />
+                      </div>
                       <label className="space-y-1.5 text-sm font-semibold text-slate-700">
                         Thứ tự hiển thị
                         <Input
@@ -1017,29 +1264,37 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                           min="0"
                           value={form.sort_order}
                           onChange={(event) => setField("sort_order", event.target.value)}
-                          className="h-9 rounded-xs border-slate-200 px-3 text-sm font-normal"
+                          className="h-9 rounded-xs border-slate-200 px-3 text-sm font-normal tabular-nums"
                         />
                       </label>
                     </div>
-                    <p className="mt-3 text-xs text-slate-400">
-                      Slug dùng cho đường dẫn bộ sưu tập. Nhóm lọc giúp phân loại trên storefront.
-                    </p>
                   </section>
 
-                  <section className="rounded-xs border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
-                    <div className="mb-4 flex items-start justify-between gap-3">
+                  <section className="glass-surface rounded-2xl p-5">
+                    <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <h2 className="text-slate-950 admin-section-title">
                           Sản phẩm trong bộ sưu tập{" "}
-                          <span className="text-[#243B53]">({selectedProductIds.length})</span>
+                          <span className="text-[#1d1d1f]">({selectedProductIds.length})</span>
                         </h2>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 text-sm text-slate-500">
                           Chỉ chọn sản phẩm đang xuất bản để hiển thị trong album.
                         </p>
                       </div>
-                      <span className="shrink-0 pt-1 text-xs text-[#243B53]">
-                        {products.length} / {productTotal}
-                      </span>
+                      <div className="flex items-center gap-3 pt-0.5">
+                        {selectedProductIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedProductIds([])}
+                            className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                          >
+                            Bỏ chọn tất cả
+                          </button>
+                        )}
+                        <span className="text-xs font-medium text-[#1d1d1f] tabular-nums">
+                          {products.length} / {productTotal}
+                        </span>
+                      </div>
                     </div>
                     <div className="mb-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_150px_130px]">
                       <label className="relative min-w-0">
@@ -1060,7 +1315,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                             variant="outline"
                             size="sm"
                             aria-label="Lọc sản phẩm theo danh mục"
-                            className={`h-9 min-w-0 justify-between gap-1.5 rounded-xs border-slate-200 bg-white px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 ${productCategoryId ? "border-[#243B53] bg-[#EAF0F6] text-[#243B53]" : ""}`}
+                            className={`h-9 min-w-0 justify-between gap-1.5 rounded-xs border-slate-200 bg-white px-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 ${productCategoryId ? "border-[#1d1d1f] bg-[#f2f2f5] text-[#1d1d1f]" : ""}`}
                           >
                             <span className="truncate">
                               {productCategoryId
@@ -1134,7 +1389,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                               return (
                                 <label
                                   key={product.id}
-                                  className={`group relative min-w-0 cursor-pointer overflow-hidden rounded-md border bg-white text-left transition-colors ${checked ? "border-[#243B53] ring-1 ring-[#243B53]" : "border-slate-200 hover:border-slate-300"}`}
+                                  className={`group relative min-w-0 cursor-pointer overflow-hidden rounded-md border bg-white text-left transition-colors ${checked ? "border-[#1d1d1f] ring-1 ring-[#1d1d1f]" : "border-slate-200 hover:border-slate-300"}`}
                                 >
                                   <input
                                     type="checkbox"
@@ -1163,19 +1418,19 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                                       </div>
                                     )}
                                     <span
-                                      className={`absolute right-2 top-2 grid size-5 place-items-center rounded border transition-colors ${checked ? "border-[#243B53] bg-[#243B53] text-white" : "border-slate-300 bg-white/95 text-transparent"}`}
+                                      className={`absolute right-2 top-2 grid size-5 place-items-center rounded border transition-colors ${checked ? "border-[#1d1d1f] bg-[#1d1d1f] text-white" : "border-slate-300 bg-white/95 text-transparent"}`}
                                     >
                                       <Check className="size-3.5" strokeWidth={3} />
                                     </span>
                                   </div>
                                   <div className="min-w-0 px-2.5 py-2">
-                                    <p className="line-clamp-1 text-xs font-semibold text-slate-800">
+                                    <p className="line-clamp-1 text-sm font-semibold text-slate-900">
                                       {product.name}
                                     </p>
-                                    <p className="mt-1 truncate text-xs text-slate-400">
+                                    <p className="mt-0.5 truncate font-mono text-xs text-slate-400">
                                       {product.variants[0]?.sku ?? product.slug}
                                     </p>
-                                    <p className="mt-1 text-xs font-semibold tabular-nums text-slate-900">
+                                    <p className="mt-1 text-sm font-semibold tabular-nums text-[#1d1d1f]">
                                       {product.price_vnd.toLocaleString("vi-VN")}₫
                                     </p>
                                   </div>
@@ -1209,7 +1464,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                     </div>
                   </section>
 
-                  <section className="rounded-xs border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
+                  <section className="glass-surface rounded-2xl p-4 sm:p-5">
                     <div className="mb-4 flex items-center justify-between gap-3">
                       <div>
                         <h2 className="text-slate-950 admin-section-title">
@@ -1308,34 +1563,26 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                         ))}
                       </div>
                     ) : (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {[
-                          ["Tải ảnh lên", "JPG · PNG · WEBP · GIF", "one"],
-                          ["Thêm nhiều ảnh", "Chọn nhiều ảnh cùng lúc", "many"],
-                        ].map(([title, note, key]) => (
-                          <button
-                            key={key}
-                            type="button"
-                            onClick={() => galleryInputRef.current?.click()}
-                            className="grid min-h-32 place-items-center rounded-xs border border-dashed border-[#AFC2D4] bg-[#EAF0F6]/30 px-4 text-center transition-colors hover:border-[#243B53] hover:bg-[#EAF0F6]"
-                          >
-                            <span>
-                              <ImagePlus className="mx-auto size-5 text-[#243B53]" />
-                              <span className="mt-2 block text-xs font-semibold text-[#243B53]">
-                                {title}
-                              </span>
-                              <span className="mt-1 block text-xs text-slate-400">{note}</span>
-                            </span>
-                          </button>
-                        ))}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => galleryInputRef.current?.click()}
+                        className="flex min-h-36 w-full flex-col items-center justify-center rounded-xs border border-dashed border-[#c7ccd4] bg-[#f2f2f5]/25 px-6 py-8 text-center transition-colors hover:border-[#1d1d1f] hover:bg-[#f2f2f5]/60 cursor-pointer"
+                      >
+                        <ImagePlus className="size-6 text-[#1d1d1f]" />
+                        <span className="mt-2.5 text-sm font-semibold text-[#1d1d1f]">
+                          Tải ảnh album lên
+                        </span>
+                        <span className="mt-1 text-xs text-slate-500">
+                          Chọn một hoặc nhiều ảnh cùng lúc · Hỗ trợ JPG, PNG, WEBP, GIF
+                        </span>
+                      </button>
                     )}
                     <p className="mt-3 text-xs text-slate-400">
                       Kéo hoặc dùng nút lên/xuống để đổi thứ tự hiển thị trên storefront.
                     </p>
                   </section>
 
-                  <section className="rounded-xs border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
+                  <section className="glass-surface rounded-2xl p-4 sm:p-5">
                     <div className="mb-5">
                       <h2 className="text-slate-950 admin-section-title">
                         Poster & Banner đầu trang
@@ -1349,7 +1596,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                         type="button"
                         onClick={() => coverInputRef.current?.click()}
                         disabled={uploading === "cover"}
-                        className="relative aspect-[4/5] w-full overflow-hidden rounded-xs border border-dashed border-[#AFC2D4] bg-[#EAF0F6]/30 text-[#243B53] hover:border-[#243B53] sm:w-[168px]"
+                        className="relative aspect-[4/5] w-full overflow-hidden rounded-xs border border-dashed border-[#c7ccd4] bg-[#f2f2f5]/30 text-[#1d1d1f] hover:border-[#1d1d1f] sm:w-[168px]"
                       >
                         {form.cover_image_url ? (
                           <img
@@ -1399,38 +1646,19 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                       </div>
                     </div>
                     <div className="mt-5 border-t border-slate-100 pt-4">
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <p className="text-xs font-semibold text-slate-800">
-                            Dùng bộ sưu tập làm banner đầu trang
-                          </p>
-                          <p className="mt-1 text-xs text-slate-400">
-                            Mỗi thời điểm chỉ có một bộ sưu tập được chọn làm banner.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={form.is_featured}
-                          aria-label="Dùng bộ sưu tập làm banner đầu trang"
-                          onClick={() => setField("is_featured", !form.is_featured)}
-                          className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${form.is_featured ? "bg-[#243B53]" : "bg-slate-300"}`}
-                        >
-                          <span
-                            className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-transform ${form.is_featured ? "translate-x-5" : ""}`}
-                          />
-                        </button>
-                      </div>
-                      {form.is_featured && (
-                        <div className="mt-4 space-y-2">
-                          <label className="text-sm font-semibold text-slate-700">
-                            Ảnh banner ngang
-                          </label>
+                      {form.is_featured ? (
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-sm font-semibold text-slate-700">
+                              Ảnh banner ngang (Bộ sưu tập nổi bật)
+                            </label>
+                            <span className="text-xs text-slate-400">Tỷ lệ khuyến nghị 2.8:1</span>
+                          </div>
                           <button
                             type="button"
                             onClick={() => heroInputRef.current?.click()}
                             disabled={uploading === "hero"}
-                            className="relative block aspect-[2.8/1] w-full overflow-hidden rounded-xs border border-dashed border-[#AFC2D4] bg-[#EAF0F6]/30 text-[#243B53] hover:border-[#243B53]"
+                            className="relative block aspect-[2.8/1] w-full overflow-hidden rounded-xs border border-dashed border-[#c7ccd4] bg-[#f2f2f5]/30 text-[#1d1d1f] hover:border-[#1d1d1f] cursor-pointer"
                           >
                             {form.hero_image_url || form.cover_image_url ? (
                               <img
@@ -1454,20 +1682,26 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                               </span>
                             )}
                           </button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            disabled={uploading === "hero"}
-                            onClick={() => heroInputRef.current?.click()}
-                            className="h-9 bg-white"
-                          >
-                            <Upload className="mr-2 size-3.5" />
-                            {form.hero_image_url ? "Thay ảnh banner" : "Tải ảnh banner"}
-                          </Button>
-                          <p className="text-xs text-slate-400">
-                            Nếu không chọn ảnh riêng, hệ thống dùng ảnh poster.
-                          </p>
+                          <div className="flex items-center gap-3">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={uploading === "hero"}
+                              onClick={() => heroInputRef.current?.click()}
+                              className="h-9 rounded-xs bg-white cursor-pointer"
+                            >
+                              <Upload className="mr-2 size-3.5" />
+                              {form.hero_image_url ? "Thay ảnh banner" : "Tải ảnh banner"}
+                            </Button>
+                            <p className="text-xs text-slate-400">
+                              Nếu không chọn ảnh riêng, hệ thống dùng ảnh poster.
+                            </p>
+                          </div>
                         </div>
+                      ) : (
+                        <p className="text-xs text-slate-500">
+                          Bật <strong className="font-semibold text-slate-700">Bộ sưu tập nổi bật</strong> ở bảng bên phải nếu muốn gán ảnh banner ngang riêng cho bộ sưu tập này.
+                        </p>
                       )}
                     </div>
                     <input
@@ -1504,7 +1738,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                     <Button
                       type="submit"
                       disabled={saving || uploading !== null}
-                      className="bg-[#243B53] text-white hover:bg-[#1B2E42]"
+                      className="bg-[#1d1d1f] text-white hover:bg-[#323236]"
                     >
                       {saving ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Tạo bộ sưu tập"}
                     </Button>
@@ -1512,7 +1746,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                 </form>
 
                 <aside className="space-y-4 xl:sticky xl:top-16">
-                  <section className="rounded-xs border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
+                  <section className="glass-surface rounded-2xl p-4 sm:p-5">
                     <div>
                       <h2 className="text-slate-950 admin-section-title">Xuất bản & hiển thị</h2>
                       <p className="mt-1 text-xs text-slate-500">
@@ -1527,7 +1761,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                             type="button"
                             role="combobox"
                             aria-label="Trạng thái bộ sưu tập"
-                            className={`mt-2 flex h-9 w-full items-center justify-between rounded-xs border px-3 text-sm font-normal outline-none transition-colors focus:ring-2 focus:ring-[#243B53]/15 ${COLLECTION_STATUS_STYLES[form.status].trigger}`}
+                            className={`mt-2 flex h-9 w-full items-center justify-between rounded-xs border px-3 text-sm font-normal outline-none transition-colors focus:ring-2 focus:ring-[#1d1d1f]/15 ${COLLECTION_STATUS_STYLES[form.status].trigger}`}
                           >
                             <span className="flex items-center gap-2">
                               <span className={`size-2 rounded-full ${COLLECTION_STATUS_STYLES[form.status].dot}`} />
@@ -1577,7 +1811,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                         aria-checked={form.is_featured}
                         aria-label="Bật bộ sưu tập nổi bật"
                         onClick={() => setField("is_featured", !form.is_featured)}
-                        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${form.is_featured ? "bg-[#243B53]" : "bg-slate-300"}`}
+                        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${form.is_featured ? "bg-[#1d1d1f]" : "bg-slate-300"}`}
                       >
                         <span
                           className={`absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-transform ${form.is_featured ? "translate-x-5" : ""}`}
@@ -1599,14 +1833,14 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                         </p>
                       </div>
                     </div>
-                    <p className="mt-4 rounded-xs bg-[#EAF0F6] px-3 py-2.5 text-xs leading-relaxed text-[#243B53]">
+                    <p className="mt-4 rounded-xs bg-[#f2f2f5] px-3 py-2.5 text-xs leading-relaxed text-[#1d1d1f]">
                       {form.status === "published"
                         ? "Các thay đổi sẽ hiển thị trên storefront sau khi bạn lưu."
                         : "Bộ sưu tập sẽ được lưu ở trạng thái bản nháp cho đến khi bạn chọn Xuất bản."}
                     </p>
                   </section>
 
-                  <section className="rounded-xs border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
+                  <section className="glass-surface rounded-2xl p-4 sm:p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h2 className="text-slate-950 admin-section-title">Xem trước storefront</h2>
@@ -1618,27 +1852,38 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                         Desktop
                       </span>
                     </div>
-                    <div className="mt-3 overflow-hidden rounded-md bg-slate-100">
+                    <div className="relative mt-3 overflow-hidden rounded-xs bg-slate-100">
                       {form.hero_image_url || form.cover_image_url ? (
-                        <img
-                          src={imageSrc(form.hero_image_url || form.cover_image_url)}
-                          alt="Xem trước bộ sưu tập"
-                          className="aspect-[1.72/1] w-full object-cover"
-                        />
+                        <>
+                          <img
+                            src={imageSrc(form.hero_image_url || form.cover_image_url)}
+                            alt="Xem trước bộ sưu tập"
+                            className="aspect-[1.65/1] w-full object-cover"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent"
+                          />
+                          <div className="absolute inset-x-3.5 bottom-3 text-white">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-white/80">
+                              {form.category}
+                            </p>
+                            <p className="mt-0.5 truncate text-base font-semibold leading-tight">
+                              {form.name || "Tên bộ sưu tập"}
+                            </p>
+                            <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium tracking-wider text-white/90">
+                              XEM BỘ SƯU TẬP →
+                            </p>
+                          </div>
+                        </>
                       ) : (
-                        <div className="grid aspect-[1.72/1] place-items-center border border-dashed border-slate-300 text-xs text-slate-400">
-                          <ImagePlus className="mr-2 inline size-4" />
-                          Ảnh xem trước sẽ xuất hiện ở đây
+                        <div className="grid aspect-[1.65/1] place-items-center border border-dashed border-slate-300 text-xs text-slate-400">
+                          <span className="inline-flex items-center">
+                            <ImagePlus className="mr-2 size-4" />
+                            Ảnh xem trước sẽ xuất hiện ở đây
+                          </span>
                         </div>
                       )}
-                    </div>
-                    <div className="mt-3">
-                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#243B53]">
-                        É L A N E&nbsp; / &nbsp;C O L L E C T I O N
-                      </p>
-                      <h3 className="mt-1 font-sans text-lg font-semibold leading-snug text-slate-900">
-                        {form.name || "Tên bộ sưu tập"}
-                      </h3>
                     </div>
                     {form.gallery_images.length > 0 && (
                       <div className="mt-3 flex gap-2">
@@ -1674,7 +1919,7 @@ export function CollectionsManager({ permissions = [] }: { permissions?: string[
                     </div>
                   </section>
 
-                  <section className="rounded-xs border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5">
+                  <section className="glass-surface rounded-2xl p-4 sm:p-5">
                     <div>
                       <h2 className="text-slate-950 admin-section-title">Kiểm tra trước khi lưu</h2>
                       <p className="mt-1 text-xs text-slate-500">

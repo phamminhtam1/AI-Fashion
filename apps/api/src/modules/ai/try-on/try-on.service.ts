@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import path from "node:path";
 import { env } from "../../../env.js";
 import { ApiError } from "../../../lib/errors.js";
 import { mediaPublicUrl, uploadMediaObject } from "../../../lib/media-storage.js";

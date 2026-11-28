@@ -119,13 +119,13 @@ function stateOf(c: DiscountCode): PromoState {
   return "running";
 }
 
-const STATE_UI: Record<PromoState, { label: string; pill: string; dot: string }> = {
-  running: { label: "Đang diễn ra", pill: "bg-emerald-500/10 text-emerald-700", dot: "bg-emerald-500" },
-  upcoming: { label: "Sắp diễn ra", pill: "bg-blue-500/10 text-blue-700", dot: "bg-blue-500" },
-  ended: { label: "Đã kết thúc", pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
-  disabled: { label: "Đã tắt", pill: "bg-muted text-muted-foreground", dot: "bg-muted-foreground/60" },
-  draft: { label: "Đang nháp", pill: "bg-amber-500/10 text-amber-700", dot: "bg-amber-500" },
-  paused: { label: "Tạm dừng", pill: "bg-orange-500/10 text-orange-700", dot: "bg-orange-500" },
+const STATE_UI: Record<PromoState, { label: string; badge: string }> = {
+  running: { label: "Đang diễn ra", badge: "liquid-badge-green" },
+  upcoming: { label: "Sắp diễn ra", badge: "liquid-badge-blue" },
+  ended: { label: "Đã kết thúc", badge: "liquid-badge-neutral" },
+  disabled: { label: "Đã tắt", badge: "liquid-badge-neutral" },
+  draft: { label: "Đang nháp", badge: "liquid-badge-amber" },
+  paused: { label: "Tạm dừng", badge: "liquid-badge-indigo" },
 };
 
 type PromoTab = "all" | "running" | "upcoming" | "ended";
@@ -376,8 +376,8 @@ const KIND_OPTIONS: Array<{
       id: "percent",
       title: "Giảm giá theo %",
       desc: "Giảm giá theo phần trăm giá trị đơn hàng",
-      icon: <Percent className="size-5 text-[#1B2E42]" />,
-      tint: "bg-[#243B53]/10",
+      icon: <Percent className="size-5 text-[#323236]" />,
+      tint: "bg-[#1d1d1f]/10",
     },
     {
       id: "fixed",
@@ -500,7 +500,7 @@ function PCard({
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-xs border border-slate-200 bg-white p-4 shadow-xs", className)}>
+    <section className={cn("glass-surface rounded-2xl p-5", className)}>
       <h2 className="admin-section-title flex items-center gap-2.5 text-slate-900">
         {icon && <span className="text-muted-foreground">{icon}</span>}
         {title}
@@ -727,7 +727,6 @@ function PromotionForm({
     editing?.applied_category_ids ?? [],
   );
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [customerGroup, setCustomerGroup] = useState<CustomerGroup>(
     (d?.customer_group as CustomerGroup) ?? "all",
   );
@@ -783,7 +782,6 @@ function PromotionForm({
       toast.error("Ảnh tối đa 2MB");
       return;
     }
-    setUploadingBanner(true);
     try {
       const res = await adminApi.uploadDiscountCodeImage(file);
       setBanner(res.url);
@@ -792,8 +790,6 @@ function PromotionForm({
       const reader = new FileReader();
       reader.onload = () => setBanner(String(reader.result));
       reader.readAsDataURL(file);
-    } finally {
-      setUploadingBanner(false);
     }
   }
 
@@ -826,7 +822,7 @@ function PromotionForm({
       starts_at: starts,
       ends_at: ends,
       max_discount_vnd: kind === "percent" ? (form.max_discount_vnd ?? null) : null,
-      status: statusUi,
+      status: statusUi === "ended" ? "disabled" : statusUi,
       description: description.trim() || null,
       image_url: banner,
       banner_url: banner,
@@ -901,7 +897,7 @@ function PromotionForm({
               Xem trước
             </Button>
           )}
-          <Button className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white hover:bg-[#1B2E42]" disabled={saving} onClick={() => void submit()}>
+          <Button className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white hover:bg-[#323236]" disabled={saving} onClick={() => void submit()}>
             {editing && <Save className="size-4" />}
             {saving ? "Đang lưu…" : editing ? "Lưu thay đổi" : "Lưu khuyến mãi"}
           </Button>
@@ -1542,7 +1538,7 @@ export function DiscountCodesManager({ permissions = [] }: { permissions?: strin
 
   const closeDialog = useCallback(() => {
     setOpen(false);
-    navigate({ to: "/khuyenmai" });
+    navigate({ to: "/khuyenmai" as unknown as "/" });
   }, [navigate]);
 
   useEffect(() => {
@@ -1575,7 +1571,7 @@ export function DiscountCodesManager({ permissions = [] }: { permissions?: strin
   }, [location.pathname, items, loading, openCreateInternal, openEditInternal]);
 
   function openCreate() {
-    navigate({ to: "/khuyenmai/them" });
+    navigate({ to: "/khuyenmai/them" as unknown as "/" });
   }
 
   function openEdit(c: DiscountCode) {
@@ -1691,7 +1687,7 @@ export function DiscountCodesManager({ permissions = [] }: { permissions?: strin
               </p>
             </div>
           </div>
-          {canWrite && <Button asChild className="h-9 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white hover:bg-[#1B2E42]">
+          {canWrite && <Button asChild className="h-9 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white hover:bg-[#323236]">
             <a
               href="/khuyenmai/them"
               onClick={(e) => {
@@ -1704,9 +1700,9 @@ export function DiscountCodesManager({ permissions = [] }: { permissions?: strin
           </Button>}
         </div>
 
-        <section className="overflow-hidden rounded-xl border border-border bg-card">
+        <section className="glass-surface overflow-hidden rounded-2xl">
           {/* Tabs */}
-          <div role="tablist" aria-label="Lọc khuyến mãi" className="flex gap-6 border-b border-border px-5 pt-3">
+          <div role="tablist" aria-label="Lọc khuyến mãi" className="flex gap-6 border-b border-black/[0.06] px-5 pt-3">
             {(
               [
                 ["all", "Tất cả"],
@@ -2018,13 +2014,8 @@ export function DiscountCodesManager({ permissions = [] }: { permissions?: strin
                             <p>{end ?? "Không hết hạn"}</p>
                           </td>
                           <td className="px-4 py-4">
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium",
-                                ui.pill,
-                              )}
-                            >
-                              <span className={cn("size-1.5 rounded-full", ui.dot)} />
+                            <span className={cn("liquid-badge", ui.badge)}>
+                              <span className="liquid-badge-dot" />
                               {ui.label}
                             </span>
                           </td>

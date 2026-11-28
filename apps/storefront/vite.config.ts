@@ -11,6 +11,10 @@ export default defineConfig({
     server: {
       port: 8090,
       strictPort: true,
+      proxy: {
+        "/api/v1": process.env["API_INTERNAL_URL"] || "http://localhost:3001",
+        "/media": process.env["API_INTERNAL_URL"] || "http://localhost:3001",
+      },
       watch: {
         usePolling: true,
         interval: 1000,

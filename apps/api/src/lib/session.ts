@@ -61,6 +61,7 @@ export type CustomerUser = {
   email: string | null;
   fullName: string;
   phone: string | null;
+  segment: string;
   status: string;
 };
 
@@ -122,6 +123,7 @@ export async function resolveCustomerSession(
       customerId: customers.id,
       fullName: customers.fullName,
       phone: customers.phone,
+      segment: customers.segment,
       customerStatus: customers.status,
       expiresAt: accountSessions.expiresAt,
       revokedAt: accountSessions.revokedAt,
@@ -144,6 +146,7 @@ export async function resolveCustomerSession(
     email: row.email,
     fullName: row.fullName,
     phone: row.phone,
+    segment: row.segment || "white",
     status: row.accountStatus,
   };
 }

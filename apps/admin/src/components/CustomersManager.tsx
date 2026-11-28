@@ -24,7 +24,6 @@ import {
   SlidersHorizontal,
   TrendingUp,
   Unlock,
-  UserPlus,
   Users,
   X,
 } from "lucide-react";
@@ -50,21 +49,24 @@ import {
 // ─── Constants & helpers ──────────────────────────────────────────────────────
 
 const SEGMENT_LABEL: Record<CustomerSegment, string> = {
-  vip: "VIP",
-  loyal: "Thường",
-  new: "Mới",
+  white: "WHITE",
+  silver: "SILVER",
+  golden: "GOLDEN",
+  platinum: "PLATINUM",
+  black: "BLACK",
 };
 
 const SEGMENT_CLASS: Record<CustomerSegment, string> = {
-  vip: "bg-[#243B53]/10 text-[#243B53] border-[#243B53]/20 dark:bg-[#243B53]/20 dark:text-[#d6c7ff] dark:border-[#243B53]/40",
-  loyal:
-    "bg-blue-50 text-blue-700 border-blue-200/60 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60",
-  new: "bg-emerald-50 text-emerald-700 border-emerald-200/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60",
+  white: "bg-stone-100 text-stone-700 border-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:border-stone-700",
+  silver: "bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600",
+  golden: "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700",
+  platinum: "bg-sky-50 text-sky-800 border-sky-300 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-700",
+  black: "bg-zinc-900 text-zinc-100 border-black dark:bg-black dark:text-white dark:border-zinc-800",
 };
 
 const AVATAR_TINTS = [
   "bg-blue-50 text-blue-700 border-blue-200/60",
-  "bg-[#243B53]/8 text-[#243B53] border-[#243B53]/20",
+  "bg-[#1d1d1f]/8 text-[#1d1d1f] border-[#1d1d1f]/20",
   "bg-emerald-50 text-emerald-700 border-emerald-200/60",
   "bg-amber-50 text-amber-700 border-amber-200/60",
   "bg-rose-50 text-rose-700 border-rose-200/60",
@@ -136,35 +138,17 @@ function orderState(o: CustomerOrderSummary): { tone: "green" | "amber" | "red";
     : { tone: "amber", label: "Chờ thanh toán" };
 }
 
-const TONE: Record<"green" | "amber" | "red" | "grey", { pill: string; dot: string }> = {
-  green: {
-    pill: "bg-emerald-50 text-emerald-700 border-emerald-200/60 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60",
-    dot: "bg-emerald-500",
-  },
-  amber: {
-    pill: "bg-amber-50 text-amber-700 border-amber-200/60 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60",
-    dot: "bg-amber-500",
-  },
-  red: {
-    pill: "bg-rose-50 text-rose-700 border-rose-200/60 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60",
-    dot: "bg-rose-500",
-  },
-  grey: {
-    pill: "bg-muted text-muted-foreground border-border/60",
-    dot: "bg-muted-foreground/60",
-  },
+const BADGE_TONE: Record<"green" | "amber" | "red" | "grey", string> = {
+  green: "liquid-badge-green",
+  amber: "liquid-badge-amber",
+  red: "liquid-badge-red",
+  grey: "liquid-badge-neutral",
 };
 
-function DotPill({ tone, children }: { tone: keyof typeof TONE; children: React.ReactNode }) {
-  const t = TONE[tone];
+function DotPill({ tone, children }: { tone: keyof typeof BADGE_TONE; children: React.ReactNode }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-xs border px-2 py-0.5 text-xs font-semibold",
-        t.pill,
-      )}
-    >
-      <span className={cn("size-1.5 rounded-full shrink-0", t.dot)} />
+    <span className={cn("liquid-badge", BADGE_TONE[tone])}>
+      <span className="liquid-badge-dot" />
       {children}
     </span>
   );
@@ -174,8 +158,8 @@ function SegmentPill({ segment }: { segment: CustomerSegment }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center whitespace-nowrap rounded-xs border px-2 py-0.5 text-xs font-semibold",
-        SEGMENT_CLASS[segment] ?? "bg-muted text-muted-foreground border-border/60",
+        "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        SEGMENT_CLASS[segment] ?? "bg-white/75 text-[#6e6e73] border-black/[0.08]",
       )}
     >
       {SEGMENT_LABEL[segment] ?? segment}
@@ -189,24 +173,24 @@ function Avatar({ c, className }: { c: CustomerExtra; className?: string }) {
     <img
       src={c.avatar_url}
       alt={c.full_name}
-      className={cn("size-8.5 shrink-0 rounded-xs border border-border/60 object-cover", className)}
+      className={cn("size-8.5 shrink-0 rounded-xl border border-black/[0.06] object-cover", className)}
     />
   ) : (
     <span
       className={cn(
-        "grid size-8.5 shrink-0 place-items-center rounded-xs border text-sm font-semibold",
+        "grid size-8.5 shrink-0 place-items-center rounded-xl border text-sm font-semibold",
         tint,
         className,
       )}
     >
       {c.full_name
         ? c.full_name
-            .trim()
-            .split(/\s+/)
-            .slice(-2)
-            .map((w) => w[0])
-            .join("")
-            .toUpperCase()
+          .trim()
+          .split(/\s+/)
+          .slice(-2)
+          .map((w) => w[0])
+          .join("")
+          .toUpperCase()
         : "K"}
     </span>
   );
@@ -231,63 +215,49 @@ function MetricCard({
 }) {
   const tones = {
     violet: {
-      icon: "bg-[#243B53]/8 text-[#243B53]",
-      bar: "before:bg-[#243B53]",
-      hover: "hover:border-[#243B53]/30",
-      active: "border-[#243B53]/30 bg-[#243B53]/5 ring-1 ring-[#243B53]/10",
+      icon: "bg-black/[0.05] text-[#1d1d1f]",
+      activeIcon: "bg-white/15 text-white",
     },
     green: {
-      icon: "bg-emerald-50 text-emerald-700",
-      bar: "before:bg-emerald-500",
-      hover: "hover:border-emerald-200",
-      active: "border-emerald-300 bg-emerald-50/50 ring-1 ring-emerald-100",
+      icon: "bg-black/[0.05] text-[#1d1d1f]",
+      activeIcon: "bg-white/15 text-white",
     },
     blue: {
-      icon: "bg-sky-50 text-sky-700",
-      bar: "before:bg-sky-500",
-      hover: "hover:border-sky-200",
-      active: "border-sky-300 bg-sky-50/50 ring-1 ring-sky-100",
+      icon: "bg-black/[0.05] text-[#1d1d1f]",
+      activeIcon: "bg-white/15 text-white",
     },
     amber: {
-      icon: "bg-amber-50 text-amber-700",
-      bar: "before:bg-amber-500",
-      hover: "hover:border-amber-200",
-      active: "border-amber-300 bg-amber-50/50 ring-1 ring-amber-100",
+      icon: "bg-black/[0.05] text-[#1d1d1f]",
+      activeIcon: "bg-white/15 text-white",
     },
     teal: {
-      icon: "bg-teal-50 text-teal-700",
-      bar: "before:bg-teal-500",
-      hover: "hover:border-teal-200",
-      active: "border-teal-300 bg-teal-50/50 ring-1 ring-teal-100",
+      icon: "bg-black/[0.05] text-[#1d1d1f]",
+      activeIcon: "bg-white/15 text-white",
     },
   };
-  const selected = active && tones[tone].active;
   const content = (
     <span className="relative flex h-full flex-col">
       <span className="flex items-start justify-between gap-2.5">
-        <span className="pt-0.5 text-xs font-medium leading-5 text-slate-600">{label}</span>
+        <span className={cn("pt-0.5 text-xs font-medium leading-5", active ? "text-white/80" : "text-[#6e6e73]")}>{label}</span>
         <span
-          className={cn("grid size-9 shrink-0 place-items-center rounded-md", tones[tone].icon)}
+          className={cn("grid size-9 shrink-0 place-items-center rounded-xl", active ? tones[tone].activeIcon : tones[tone].icon)}
           aria-hidden="true"
         >
           {icon}
         </span>
       </span>
-      <span className="mt-2 text-[1.65rem] font-semibold tabular-nums leading-none tracking-tight text-slate-950">
+      <span className={cn("mt-2 text-[1.65rem] font-semibold tabular-nums leading-none tracking-tight", active ? "text-white" : "text-[#1d1d1f]")}>
         <AnimatedValue value={value} />
       </span>
-      <span className="mt-auto pt-3 text-[11px] font-medium leading-4 text-slate-500">
+      <span className={cn("mt-auto pt-3 text-[11px] font-medium leading-4", active ? "text-white/75" : "text-[#6e6e73]")}>
         {detail}
       </span>
     </span>
   );
   const className = cn(
-    "group relative min-h-[132px] w-full overflow-hidden rounded-md border px-3.5 py-3.5 text-left transition duration-200 ease-out before:absolute before:inset-x-0 before:top-0 before:h-[3px]",
-    tones[tone].bar,
-    active ? selected : cn("border-border/70 bg-white", tones[tone].hover),
-    onClick && "cursor-pointer hover:-translate-y-0.5",
-    onClick &&
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53] focus-visible:ring-offset-2",
+    "group relative min-h-[132px] w-full overflow-hidden rounded-2xl px-4 py-3.5 text-left",
+    active ? "liquid-glass-tile-active text-white" : "liquid-glass-tile text-[#1d1d1f]",
+    onClick && "cursor-pointer",
   );
 
   return onClick ? (
@@ -318,7 +288,7 @@ function SelectBox({
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-8.5 w-full appearance-none rounded-xs border border-border/70 bg-white pl-3 pr-8 text-sm outline-none focus:ring-1 focus:ring-[#243B53]"
+        className="h-9 w-full appearance-none rounded-xl border border-black/[0.08] bg-white/80 pl-3 pr-8 text-sm backdrop-blur-sm outline-none focus:border-[#1d1d1f] focus:bg-white focus:ring-1 focus:ring-[#1d1d1f]"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -359,7 +329,7 @@ function MenuItem({
 
 function FormCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-xs border border-border/70 bg-white p-4.5">
+    <section className="glass-surface rounded-2xl p-5">
       <h2 className="admin-section-title">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
@@ -437,7 +407,7 @@ const emptyForm: CustomerForm = {
   phone: "",
   birth_date: "",
   gender: "",
-  segment: "new",
+  segment: "white",
   recipient_name: "",
   recipient_phone: "",
   address_line: "",
@@ -478,7 +448,6 @@ export function CustomersManager({
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-  const [segmentDist, setSegmentDist] = useState<Record<string, number>>({});
   const [metrics, setMetrics] = useState<CustomerOverviewMetrics | null>(null);
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
@@ -542,7 +511,6 @@ export function CustomersManager({
       });
       setItems(res.items);
       setTotal(res.total ?? res.items.length);
-      setSegmentDist(res.segment_distribution ?? {});
       if (res.overview_metrics) {
         setMetrics(res.overview_metrics);
       }
@@ -698,14 +666,14 @@ export function CustomersManager({
     setSelectedCustomerId(null);
     setEditingId(null);
     setActiveTab("list");
-    navigate({ to: "/khachhang" });
+    navigate({ to: "/khachhang" as unknown as "/" });
   };
 
   function openCreate() {
     setEditingId(null);
     setForm(emptyForm);
     setActiveTab("form");
-    navigate({ to: "/khachhang/them" });
+    navigate({ to: "/khachhang/them" as unknown as "/" });
   }
 
   function openEdit(c: Customer) {
@@ -842,15 +810,15 @@ export function CustomersManager({
           internal_note: form.note.trim(),
           address: hasAddress
             ? {
-                recipient_name: form.recipient_name.trim() || form.full_name.trim(),
-                phone: form.recipient_phone.trim() || form.phone.trim(),
-                address_line: form.address_line.trim(),
-                city: form.city.trim(),
-                province: form.province.trim(),
-                postal_code: form.postal_code.trim(),
-                country: form.country.trim(),
-                is_default: true,
-              }
+              recipient_name: form.recipient_name.trim() || form.full_name.trim(),
+              phone: form.recipient_phone.trim() || form.phone.trim(),
+              address_line: form.address_line.trim(),
+              city: form.city.trim(),
+              province: form.province.trim(),
+              postal_code: form.postal_code.trim(),
+              country: form.country.trim(),
+              is_default: true,
+            }
             : undefined,
         });
         toast.success("Đã thêm khách hàng mới thành công");
@@ -897,7 +865,7 @@ export function CustomersManager({
   // ─────────────────────────────────────────────────────────────────────────────
   if (activeTab === "form") {
     const inputCls =
-      "h-8.5 rounded-xs border-border/70 bg-white px-3 text-sm focus-visible:ring-1 focus-visible:ring-[#243B53]";
+      "h-8.5 rounded-xs border-border/70 bg-white px-3 text-sm focus-visible:ring-1 focus-visible:ring-[#1d1d1f]";
     return (
       <div className="space-y-4 pb-12 font-sans text-sm">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -935,7 +903,7 @@ export function CustomersManager({
               Hủy
             </Button>
             <Button
-              className="h-8.5 gap-1.5 rounded-xs bg-[#243B53] hover:bg-[#1B2E42] text-white px-3.5 text-sm font-medium shadow-2xs"
+              className="h-8.5 gap-1.5 rounded-xs bg-[#1d1d1f] hover:bg-[#323236] text-white px-3.5 text-sm font-medium shadow-2xs"
               disabled={saving}
               onClick={saveForm}
             >
@@ -1005,9 +973,11 @@ export function CustomersManager({
                 onChange={(v) => setForm((f) => ({ ...f, segment: v as CustomerSegment }))}
                 className="[&_select]:h-8.5 [&_select]:text-sm [&_select]:rounded-xs"
                 options={[
-                  { value: "new", label: "Mới" },
-                  { value: "loyal", label: "Thường" },
-                  { value: "vip", label: "VIP" },
+                  { value: "white", label: "WHITE" },
+                  { value: "silver", label: "SILVER" },
+                  { value: "golden", label: "GOLDEN" },
+                  { value: "platinum", label: "PLATINUM" },
+                  { value: "black", label: "BLACK" },
                 ]}
               />
             </Field>
@@ -1080,7 +1050,7 @@ export function CustomersManager({
 
         <FormCard title="Ghi chú">
           <textarea
-            className="min-h-24 w-full resize-y rounded-xs border border-border/70 bg-white p-3 text-sm outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-[#243B53]"
+            className="min-h-24 w-full resize-y rounded-xs border border-border/70 bg-white p-3 text-sm outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-[#1d1d1f]"
             placeholder="Nhập ghi chú về khách hàng…"
             maxLength={NOTE_MAX}
             value={form.note}
@@ -1103,7 +1073,7 @@ export function CustomersManager({
         <div className="mt-8 grid min-h-[320px] place-items-center rounded-xs border border-border/70 bg-white p-6 text-sm text-muted-foreground">
           {detailLoading ? (
             <div role="status" className="flex flex-col items-center gap-2">
-              <Loader2 className="size-5 animate-spin text-[#243B53]" />
+              <Loader2 className="size-5 animate-spin text-[#1d1d1f]" />
               <p>Đang tải hồ sơ khách hàng…</p>
             </div>
           ) : (
@@ -1164,7 +1134,7 @@ export function CustomersManager({
             </Button>
             {onCreateOrder && (
               <Button
-                className="h-8.5 gap-1.5 rounded-xs bg-[#243B53] hover:bg-[#1B2E42] text-white px-3.5 text-sm font-semibold shadow-2xs"
+                className="h-8.5 gap-1.5 rounded-xs bg-[#1d1d1f] hover:bg-[#323236] text-white px-3.5 text-sm font-semibold shadow-2xs"
                 onClick={() => onCreateOrder(detail)}
               >
                 <Plus className="size-3.5" />
@@ -1238,7 +1208,7 @@ export function CustomersManager({
         <div className="grid items-start gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
           {/* LEFT */}
           <div className="space-y-4">
-            <section className="rounded-xs border border-border/70 bg-white p-4.5 shadow-2xs">
+            <section className="glass-surface rounded-2xl p-5">
               <div className="flex items-start gap-3.5">
                 <Avatar c={dx} className="size-14 text-lg" />
                 <div className="min-w-0 flex-1">
@@ -1299,9 +1269,14 @@ export function CustomersManager({
               <div className="mt-4 grid grid-cols-3 gap-3 border-t border-border/70 pt-3.5 text-center">
                 <div>
                   <p className="text-xl font-semibold tabular-nums text-slate-950">
-                    {an?.total_orders ?? orders.length}
+                    {an?.completed_orders ?? orders.filter((o) => o.status !== "cancelled").length}
                   </p>
-                  <p className="text-xs font-semibold text-slate-600">Tổng đơn hàng</p>
+                  <p className="text-xs font-semibold text-slate-600">Đơn thành công</p>
+                  {Boolean(an?.cancelled_orders) && (
+                    <p className="text-[11px] font-medium text-rose-500 mt-0.5">
+                      {an?.cancelled_orders} đơn đã hủy
+                    </p>
+                  )}
                 </div>
                 <div>
                   <p className="text-lg font-semibold tabular-nums text-slate-950">
@@ -1318,7 +1293,29 @@ export function CustomersManager({
               </div>
             </section>
 
-            <section className="rounded-xs border border-border/70 bg-white p-4.5 shadow-2xs">
+            {detail.rewards && (
+              <section className="glass-surface rounded-2xl p-5">
+                <h3 className="text-slate-950 admin-subsection-title">Điểm thưởng</h3>
+                <p className="mt-2 text-lg font-semibold tabular-nums">{detail.rewards.balance.toLocaleString("vi-VN")} điểm</p>
+                <details className="mt-2 text-sm">
+                  <summary className="cursor-pointer font-medium">Giao dịch gần đây</summary>
+                  {detail.rewards.items.length ? (
+                    <ul className="mt-2 max-h-64 divide-y divide-border overflow-y-auto">
+                      {detail.rewards.items.map((entry) => (
+                        <li key={entry.id} className="flex justify-between gap-2 py-2">
+                          <span>
+                            {{ earned: "Tích điểm", redeemed: "Dùng điểm", released: "Trả lại điểm", reversed: "Thu hồi điểm" }[entry.kind]}
+                            <span className="block text-xs text-muted-foreground">{fmtDate(entry.created_at)}{entry.order_number ? ` · #${entry.order_number}` : ""}</span>
+                          </span>
+                          <span className="font-semibold tabular-nums">{entry.points > 0 ? "+" : ""}{entry.points.toLocaleString("vi-VN")}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="mt-2 text-muted-foreground">Chưa có giao dịch điểm.</p>}
+                </details>
+              </section>
+            )}
+            <section className="glass-surface rounded-2xl p-5">
               <h3 className="text-slate-950 admin-subsection-title">Thông tin cá nhân</h3>
               <dl className="mt-3 grid grid-cols-[110px_1fr] gap-x-2 gap-y-2.5 text-sm">
                 <dt className="font-semibold text-slate-600">Họ và tên</dt>
@@ -1342,7 +1339,7 @@ export function CustomersManager({
           </div>
 
           {/* RIGHT */}
-          <section className="min-w-0 rounded-xs border border-border/70 bg-white p-4.5 shadow-2xs">
+          <section className="glass-surface min-w-0 rounded-2xl p-5">
             <div className="flex gap-5 border-b border-border/70">
               {(
                 [
@@ -1359,7 +1356,7 @@ export function CustomersManager({
                   className={cn(
                     "-mb-px border-b-2 px-1 pb-2.5 text-sm font-semibold transition-colors cursor-pointer",
                     detailTab === id
-                      ? "border-[#243B53] text-[#243B53]"
+                      ? "border-[#1d1d1f] text-[#1d1d1f]"
                       : "border-transparent text-slate-500 hover:text-slate-900",
                   )}
                 >
@@ -1370,7 +1367,7 @@ export function CustomersManager({
 
             {detailLoading && (
               <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-slate-600">
-                <Loader2 className="size-3.5 animate-spin text-[#243B53]" /> Đang đồng bộ dữ liệu
+                <Loader2 className="size-3.5 animate-spin text-[#1d1d1f]" /> Đang đồng bộ dữ liệu
                 mới nhất…
               </p>
             )}
@@ -1518,7 +1515,7 @@ export function CustomersManager({
                         <button
                           type="button"
                           onClick={() => setShowAllOrders((v) => !v)}
-                          className="inline-flex items-center gap-1 text-sm font-semibold text-[#243B53] hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1 text-sm font-semibold text-[#1d1d1f] hover:underline cursor-pointer"
                         >
                           {showAllOrders ? "Thu gọn" : "Xem tất cả đơn hàng"}
                           {!showAllOrders && <ChevronRight className="size-3.5" />}
@@ -1548,7 +1545,7 @@ export function CustomersManager({
                         className={cn(
                           "rounded-xs border p-3 text-sm shadow-2xs",
                           a.is_default
-                            ? "border-[#243B53]/40 bg-[#243B53]/5"
+                            ? "border-[#1d1d1f]/40 bg-[#1d1d1f]/5"
                             : "border-border/70 bg-white",
                         )}
                       >
@@ -1558,7 +1555,7 @@ export function CustomersManager({
                             {a.recipient_name}
                           </p>
                           {a.is_default && (
-                            <span className="rounded-xs bg-[#243B53]/10 px-1.5 py-0.5 text-xs font-semibold text-[#243B53]">
+                            <span className="rounded-xs bg-[#1d1d1f]/10 px-1.5 py-0.5 text-xs font-semibold text-[#1d1d1f]">
                               Mặc định
                             </span>
                           )}
@@ -1586,11 +1583,11 @@ export function CustomersManager({
                   value={internalNoteDraft}
                   onChange={(e) => setInternalNoteDraft(e.target.value)}
                   placeholder="Ghi chú sở thích, thói quen thời trang, lưu ý khi tư vấn hoặc đóng gói hàng cho khách này…"
-                  className="mt-3 w-full resize-y rounded-xs border border-border/70 bg-white p-3 text-sm outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-[#243B53]"
+                  className="mt-3 w-full resize-y rounded-xs border border-border/70 bg-white p-3 text-sm outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-[#1d1d1f]"
                 />
                 <div className="mt-2.5 flex justify-end">
                   <Button
-                    className="h-8.5 gap-1.5 rounded-xs bg-[#243B53] hover:bg-[#1B2E42] text-white text-sm px-3.5 font-semibold shadow-2xs"
+                    className="h-8.5 gap-1.5 rounded-xs bg-[#1d1d1f] hover:bg-[#323236] text-white text-sm px-3.5 font-semibold shadow-2xs"
                     onClick={saveInternalNote}
                     disabled={savingNote}
                   >
@@ -1623,7 +1620,7 @@ export function CustomersManager({
                       label: "Lần mua gần nhất",
                       value:
                         an?.days_since_last_order !== null &&
-                        an?.days_since_last_order !== undefined
+                          an?.days_since_last_order !== undefined
                           ? `${an.days_since_last_order} ngày trước`
                           : "Chưa mua",
                       note: an?.last_order_at
@@ -1657,7 +1654,7 @@ export function CustomersManager({
                           className="inline-flex items-center gap-1.5 rounded-xs border border-border/70 bg-white px-2.5 py-1 text-sm"
                         >
                           Kích cỡ {s.size}
-                          <span className="rounded-xs bg-[#243B53] px-1.5 text-xs font-semibold text-white">
+                          <span className="rounded-xs bg-[#1d1d1f] px-1.5 text-xs font-semibold text-white">
                             {s.count}
                           </span>
                         </span>
@@ -1727,7 +1724,7 @@ export function CustomersManager({
           {canWrite && (
             <Button
               onClick={openCreate}
-              className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#1B2E42] transition-colors cursor-pointer"
+              className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#323236] transition-colors cursor-pointer"
             >
               <Plus className="size-3.5" />
               <span>Thêm khách hàng</span>
@@ -1806,7 +1803,7 @@ export function CustomersManager({
               <Input
                 value={queryInput}
                 onChange={(e) => setQueryInput(e.target.value)}
-                className="h-8.5 rounded-xs border-border/70 bg-white pl-9 pr-8 text-sm focus-visible:ring-1 focus-visible:ring-[#243B53]"
+                className="h-8.5 rounded-xs border-border/70 bg-white pl-9 pr-8 text-sm focus-visible:ring-1 focus-visible:ring-[#1d1d1f]"
                 placeholder="Tìm kiếm theo tên, email, số điện thoại..."
               />
               {queryInput && (
@@ -1827,9 +1824,11 @@ export function CustomersManager({
               className="w-38"
               options={[
                 { value: "all", label: "Tất cả phân khúc" },
-                { value: "vip", label: "VIP" },
-                { value: "loyal", label: "Thường" },
-                { value: "new", label: "Mới" },
+                { value: "white", label: "WHITE" },
+                { value: "silver", label: "SILVER" },
+                { value: "golden", label: "GOLDEN" },
+                { value: "platinum", label: "PLATINUM" },
+                { value: "black", label: "BLACK" },
               ]}
             />
             <SelectBox
@@ -1853,7 +1852,7 @@ export function CustomersManager({
                   className={cn(
                     "h-8.5 gap-1.5 rounded-xs border-border/70 bg-white text-sm font-normal hover:bg-secondary/60",
                     (filters.dateFrom || filters.dateTo) &&
-                      "border-[#243B53]/50 bg-[#243B53]/5 text-[#243B53]",
+                    "border-[#1d1d1f]/50 bg-[#1d1d1f]/5 text-[#1d1d1f]",
                   )}
                 >
                   <Calendar className="size-3.5" />
@@ -1898,13 +1897,13 @@ export function CustomersManager({
                   variant="outline"
                   className={cn(
                     "h-8.5 gap-1.5 rounded-xs border-border/70 bg-white text-sm hover:bg-secondary/60",
-                    advancedCount > 0 && "border-[#243B53]/50 bg-[#243B53]/5 text-[#243B53]",
+                    advancedCount > 0 && "border-[#1d1d1f]/50 bg-[#1d1d1f]/5 text-[#1d1d1f]",
                   )}
                 >
                   <SlidersHorizontal className="size-3.5" />
                   Lọc
                   {advancedCount > 0 && (
-                    <span className="inline-flex size-4 items-center justify-center rounded-xs bg-[#243B53] text-xs font-semibold text-white">
+                    <span className="inline-flex size-4 items-center justify-center rounded-xs bg-[#1d1d1f] text-xs font-semibold text-white">
                       {advancedCount}
                     </span>
                   )}
@@ -1962,7 +1961,7 @@ export function CustomersManager({
                           className={cn(
                             "rounded-xs border px-2 py-0.5 text-xs transition-colors",
                             draftFilters.spentMin === p.min && draftFilters.spentMax === p.max
-                              ? "border-[#243B53] bg-[#243B53] text-white font-medium"
+                              ? "border-[#1d1d1f] bg-[#1d1d1f] text-white font-medium"
                               : "border-border/70 bg-white text-muted-foreground hover:text-foreground",
                           )}
                         >
@@ -1983,7 +1982,7 @@ export function CustomersManager({
                   <div className="space-y-1.5">
                     <span className="font-medium text-foreground">Sắp xếp theo</span>
                     <select
-                      className="h-8 w-full rounded-xs border border-border/70 bg-white px-2.5 text-sm outline-none focus:ring-1 focus:ring-[#243B53]"
+                      className="h-8 w-full rounded-xs border border-border/70 bg-white px-2.5 text-sm outline-none focus:ring-1 focus:ring-[#1d1d1f]"
                       value={draftFilters.sortBy}
                       onChange={(e) => setDraftFilters((f) => ({ ...f, sortBy: e.target.value }))}
                     >
@@ -2018,7 +2017,7 @@ export function CustomersManager({
                   <Button
                     type="button"
                     size="sm"
-                    className="h-7.5 rounded-xs bg-[#243B53] hover:bg-[#1B2E42] text-white text-sm px-3 shadow-2xs"
+                    className="h-7.5 rounded-xs bg-[#1d1d1f] hover:bg-[#323236] text-white text-sm px-3 shadow-2xs"
                     onClick={() => setFilters(draftFilters)}
                   >
                     Áp dụng
@@ -2035,7 +2034,7 @@ export function CustomersManager({
                   key={chip.key}
                   type="button"
                   onClick={chip.clear}
-                  className="inline-flex items-center gap-1 rounded-xs border border-border/80 bg-white px-2 py-0.5 text-xs transition-colors hover:border-[#243B53]/40"
+                  className="inline-flex items-center gap-1 rounded-xs border border-border/80 bg-white px-2 py-0.5 text-xs transition-colors hover:border-[#1d1d1f]/40"
                 >
                   {chip.label}
                   <X className="size-3 opacity-60" />
@@ -2044,7 +2043,7 @@ export function CustomersManager({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-xs font-medium text-[#243B53] underline-offset-2 hover:underline ml-1"
+                className="text-xs font-medium text-[#1d1d1f] underline-offset-2 hover:underline ml-1"
               >
                 Xóa tất cả
               </button>
@@ -2110,7 +2109,7 @@ export function CustomersManager({
                   <input
                     type="checkbox"
                     aria-label="Chọn tất cả"
-                    className="size-3.5 rounded-xs accent-[#243B53]"
+                    className="size-3.5 rounded-xs accent-[#1d1d1f]"
                     checked={allSelected}
                     ref={(el) => {
                       if (el) el.indeterminate = someSelected && !allSelected;
@@ -2150,7 +2149,7 @@ export function CustomersManager({
                     className="py-14 text-center text-sm font-semibold text-slate-500"
                   >
                     <div className="flex flex-col items-center gap-2">
-                      <Loader2 className="size-4.5 animate-spin text-[#243B53]" />
+                      <Loader2 className="size-4.5 animate-spin text-[#1d1d1f]" />
                       <span>Đang tải danh sách khách hàng…</span>
                     </div>
                   </td>
@@ -2224,7 +2223,7 @@ export function CustomersManager({
                       onClick={() => openDetail(c)}
                       className={cn(
                         "cursor-pointer border-b border-border/60 transition-colors last:border-b-0 text-sm",
-                        checked ? "bg-[#243B53]/5" : "hover:bg-slate-50/70",
+                        checked ? "bg-[#1d1d1f]/5" : "hover:bg-slate-50/70",
                       )}
                     >
                       <td
@@ -2234,7 +2233,7 @@ export function CustomersManager({
                         <input
                           type="checkbox"
                           aria-label={`Chọn ${c.full_name}`}
-                          className="size-3.5 rounded-xs accent-[#243B53]"
+                          className="size-3.5 rounded-xs accent-[#1d1d1f]"
                           checked={checked}
                           onChange={() => toggleOne(c.id)}
                         />

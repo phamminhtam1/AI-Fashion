@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Heart, Menu, Search, ShoppingBag, User, X, Minus, Plus, ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -24,8 +24,9 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
-export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }) {
+export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navItems?: NavItem[]; onOpenDiscount: () => void }) {
   const { cartCount, wishlist, setCartOpen, storeSettings } = useStore();
+  const isHome = useLocation().pathname === "/";
   const announcements = [
     storeSettings.shipping.freeShippingFromVnd > 0
       ? `Miễn phí vận chuyển đơn hàng từ ${formatVND(storeSettings.shipping.freeShippingFromVnd)}`
@@ -62,7 +63,6 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
       clearTimeout(closeTimerRef.current);
     }
     closeTimerRef.current = setTimeout(() => {
-      setIsHovered(false);
       setOpen(null);
     }, 150);
   };
@@ -72,7 +72,6 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    setIsHovered(true);
   };
 
   useEffect(() => {
@@ -124,7 +123,6 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
   const menuBannerTitle = menuCollection?.name || (openNav ? `Bộ sưu tập ${openNav.label}` : "Thu Đông 2026");
 
   const [scrolled, setScrolled] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
 
   // Sync header height to CSS custom property --header-height
   useEffect(() => {
@@ -194,20 +192,21 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
       onMouseLeave={handleHeaderLeave}
     >
       <div className="bg-primary py-2 text-center text-[11px] uppercase tracking-[0.2em] text-primary-foreground">
-        <span key={ann} className="inline-block animate-in fade-in duration-700">{announcements[ann]}</span>
+        {isHome && <button type="button" onClick={onOpenDiscount} className="px-4 font-medium uppercase underline-offset-4 hover:underline md:hidden">Nhận ưu đãi 10% cho đơn đầu tiên →</button>}
+        <span key={ann} className={`${isHome ? "hidden md:inline-block" : "inline-block"} animate-in fade-in duration-700`}>{announcements[ann]}</span>
       </div>
       <div
         className="relative overflow-visible border-b border-border"
       >
         <div className="mx-auto grid min-h-16 md:min-h-[4.5rem] lg:min-h-[5rem] max-w-[1600px] grid-cols-3 items-center px-4 py-1.5 md:px-8 md:py-1">
-          <div className="flex items-center gap-4">
-            <button className="lg:hidden" onClick={() => setMobile(true)} aria-label="Mở menu">
+          <div className="flex items-center gap-0 md:gap-4">
+            <button className="grid size-11 place-items-center lg:hidden tablet-touch:grid!" onClick={() => setMobile(true)} aria-label="Mở menu">
               <Menu className="h-5 w-5" strokeWidth={1.5} />
             </button>
-            <button className="lg:hidden" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
+            <button className="grid size-11 place-items-center lg:hidden tablet-touch:grid!" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
               <Search className="h-5 w-5" strokeWidth={1.5} />
             </button>
-            <div className="hidden items-center gap-7 lg:flex">
+            <div className="hidden items-center gap-7 lg:flex tablet-touch:hidden!">
               <Link to="/bo-suu-tap" className="header-editorial-link">Bộ sưu tập</Link>
               <Link to="/blog" className="header-editorial-link">Tạp chí</Link>
             </div>
@@ -223,23 +222,32 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
             </div>
           </Link>
           <div className="flex items-center justify-end gap-2 md:gap-3">
-            <button className="header-icon-button hidden lg:grid" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
+            <button className="header-icon-button hidden lg:grid tablet-touch:hidden!" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
               <Search className="h-5 w-5" strokeWidth={1.5} />
             </button>
             <Link to="/tai-khoan" aria-label="Tài khoản" className="header-icon-button hidden md:grid"><User className="h-5 w-5" strokeWidth={1.5} /></Link>
-            <Link to="/yeu-thich" aria-label="Yêu thích" className="header-icon-button relative grid">
+            <Link to="/yeu-thich" aria-label="Yêu thích" className="header-icon-button relative grid max-md:min-h-11 max-md:min-w-11">
               <Heart className="h-5 w-5" strokeWidth={1.5} />
               {wishlist.length > 0 && <Badge n={wishlist.length} />}
             </Link>
-            <button onClick={() => setCartOpen(true)} aria-label="Giỏ hàng" className="header-icon-button relative grid">
+            <button onClick={() => setCartOpen(true)} aria-label="Giỏ hàng" className="header-icon-button relative grid max-md:min-h-11 max-md:min-w-11">
               <ShoppingBag className="h-5 w-5" strokeWidth={1.5} />
               {cartCount > 0 && <Badge n={cartCount} />}
             </button>
           </div>
         </div>
+        {isHome && (
+          <nav aria-label="Mua sắm nhanh" className="flex gap-6 overflow-x-auto whitespace-nowrap px-5 text-sm no-scrollbar md:hidden tablet-touch:flex!">
+            {navItems.map((item) => (
+              <Link key={item.slug} to="/danh-muc/$slug" params={{ slug: item.slug }} className="inline-flex min-h-11 shrink-0 items-center">
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        )}
         <nav
           className={`
-            hidden justify-center gap-8 lg:flex overflow-hidden
+            hidden justify-center gap-8 lg:flex tablet-touch:hidden! overflow-hidden
             transition-all duration-300 ease-out
             ${scrolled
               ? "max-h-0 opacity-0 pb-0 pointer-events-none -translate-y-2"
@@ -262,7 +270,7 @@ export function Header({ navItems: navItemsProp = [] }: { navItems?: NavItem[] }
                   params={{ slug: n.slug }}
                   aria-haspopup={hasKids ? "true" : undefined}
                   aria-expanded={hasKids ? open === n.slug : undefined}
-                  className={`header-category-link relative block text-[11px] font-medium uppercase tracking-[0.17em] transition-colors duration-200 ${
+                  className={`header-category-link relative block text-[11px] font-semibold uppercase tracking-[0.17em] transition-colors duration-200 ${
                     n.slug === "sale" ? "text-sale" : ""
                   } ${open === n.slug ? "text-foreground font-semibold" : "text-foreground/80 hover:text-foreground"}`}
                 >

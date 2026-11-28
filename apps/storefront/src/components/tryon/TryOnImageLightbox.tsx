@@ -20,9 +20,6 @@ export function TryOnImageLightbox({
   imageUrl,
   originalUrl,
   productName,
-  productPrice,
-  productSlug,
-  onAddToCart,
 }: TryOnImageLightboxProps) {
   const [zoomLevel, setZoomLevel] = useState<number>(1);
 

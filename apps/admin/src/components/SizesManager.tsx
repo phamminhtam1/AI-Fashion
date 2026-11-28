@@ -156,7 +156,7 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-xs border border-border/80 bg-card p-4">
+    <section className="glass-surface rounded-2xl p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-slate-900 admin-subsection-title">{title}</h3>
@@ -313,7 +313,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
   }, [location.pathname, sizes, charts, openCreateChartInternal, openEditChartInternal]);
 
   function openCreateChart() {
-    navigate({ to: "/bangsize/thembang" });
+    navigate({ to: "/bangsize/thembang" as unknown as "/" });
   }
 
   function openEditChart(ch: SizeChart) {
@@ -362,7 +362,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
         toast.success("Đã tạo bảng kích cỡ");
       }
       setChartSheet(false);
-      navigate({ to: "/bangsize" });
+      navigate({ to: "/bangsize" as unknown as "/" });
       await load();
     } catch (e) {
       toast.error(e instanceof Error ? adminErrorMessage(e) : "Lưu thất bại");
@@ -453,7 +453,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
             <Download className="size-3.5 text-slate-500" />
             <span>Xuất file</span>
           </Button>
-          {canWrite && <Button asChild className="h-9 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#1B2E42] transition-colors cursor-pointer">
+          {canWrite && <Button asChild className="h-9 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#323236] transition-colors cursor-pointer">
             <a
               href="/bangsize/thembang"
               onClick={(e) => {
@@ -470,7 +470,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
 
       <div className="grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* ============ Danh sách mẫu bảng size ============ */}
-        <aside className="rounded-xs border border-border/80 bg-card p-3.5">
+        <aside className="glass-surface rounded-2xl p-3.5">
           <h2 className="px-1 pb-2 pt-0.5 text-slate-900 admin-section-title">Mẫu bảng kích cỡ</h2>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -491,7 +491,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
                   className={cn(
                     "flex items-center gap-2.5 rounded-xs border p-2 transition-colors",
                     active
-                      ? "border-[#243B53]/60 bg-[#EAF0F6]"
+                      ? "border-[#1d1d1f]/60 bg-[#f2f2f5]"
                       : "border-border/70 bg-white hover:bg-secondary/40",
                   )}
                 >
@@ -557,7 +557,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
         </aside>
 
         {/* ============ Chi tiết bảng size ============ */}
-        <section className="min-w-0 rounded-xs border border-border/80 bg-card p-4 sm:p-5">
+        <section className="glass-surface min-w-0 rounded-2xl p-4 sm:p-5">
           {!activeChart ? (
             <div className="grid h-64 place-items-center text-sm text-muted-foreground">
               {loading ? "Đang tải…" : "Chọn một bảng kích cỡ để xem chi tiết."}
@@ -576,20 +576,8 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
                         Mặc định
                       </span>
                     )}
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium",
-                        isActiveStatus
-                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          : "bg-muted text-muted-foreground",
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          isActiveStatus ? "bg-emerald-500" : "bg-muted-foreground/50",
-                        )}
-                      />
+                    <span className={cn("liquid-badge", isActiveStatus ? "liquid-badge-green" : "liquid-badge-neutral")}>
+                      <span className="liquid-badge-dot" />
                       {isActiveStatus ? "Hoạt động" : "Đã lưu trữ"}
                     </span>
                   </div>
@@ -646,7 +634,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
                     className={cn(
                       "-mb-px border-b-2 px-1 pb-2 text-sm font-medium transition-colors cursor-pointer",
                       detailTab === id
-                        ? "border-[#243B53] text-[#243B53] font-semibold"
+                        ? "border-[#1d1d1f] text-[#1d1d1f] font-semibold"
                         : "border-transparent text-slate-500 hover:text-slate-900",
                     )}
                   >
@@ -779,7 +767,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
                             <Button
                               type="button"
                               size="sm"
-                              className="h-7 text-sm rounded-xs bg-[#243B53] text-white hover:bg-[#1B2E42]"
+                              className="h-7 text-sm rounded-xs bg-[#1d1d1f] text-white hover:bg-[#323236]"
                               onClick={() => {
                                 setCatOpen(false);
                                 saveCategoryIds(activeChart, Array.from(catDraft));
@@ -907,7 +895,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
         open={chartSheet}
         onOpenChange={(open) => {
           setChartSheet(open);
-          if (!open) navigate({ to: "/bangsize" });
+          if (!open) navigate({ to: "/bangsize" as unknown as "/" });
         }}
       >
         <SheetContent className="w-full overflow-y-auto sm:max-w-3xl">
@@ -1037,7 +1025,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
 
             <div className="flex gap-2 pt-2">
               <Button
-                className="h-9 flex-1 gap-1.5 rounded-xs bg-[#243B53] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#1B2E42] transition-colors cursor-pointer"
+                className="h-9 flex-1 gap-1.5 rounded-xs bg-[#1d1d1f] px-4 text-sm font-medium text-white shadow-xs hover:bg-[#323236] transition-colors cursor-pointer"
                 disabled={saving}
                 onClick={saveChart}
               >
@@ -1049,7 +1037,7 @@ export function SizesManager({ permissions = [] }: { permissions?: string[] }) {
                   onClick={(e) => {
                     e.preventDefault();
                     setChartSheet(false);
-                    navigate({ to: "/bangsize" });
+                    navigate({ to: "/bangsize" as unknown as "/" });
                   }}
                 >
                   Hủy

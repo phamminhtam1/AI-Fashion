@@ -1,19 +1,20 @@
-import { useEffect, useRef } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { createFileRoute } from "@tanstack/react-router";
 import {
   ensureCategories,
   mapApiProduct,
   isAccessory,
   formatVND,
-  type Product,
 } from "@/lib/products";
 import {
   fetchProducts,
+  fetchHighlyRatedBestSellers,
   fetchFeaturedReviews,
   fetchCollections,
+  fetchHomepage,
+  mediaUrl,
 } from "@/lib/api";
-import { ProductCard } from "@/components/site/ProductCard";
-import { HomeHeroBanner } from "@/components/site/HomeHeroBanner";
+import { HomeHeroBanner, type BannerSlide } from "@/components/site/HomeHeroBanner";
 import { TrustMarquee } from "@/components/site/TrustMarquee";
 import { ShopByCategoryCarousel } from "@/components/site/ShopByCategoryCarousel";
 import { SuperSaleCarousel } from "@/components/site/SuperSaleCarousel";
@@ -34,20 +35,20 @@ export const Route = createFileRoute("/")({
       newArrivalsRes,
       bestSellersRes,
       reviewsRes,
-      dressesRes,
-      topsRes,
+      highlyRatedBestSellersRes,
       bottomsRes,
       topCollectionsRes,
+      homepageRes,
     ] = await Promise.all([
       ensureCategories(true),
       fetchProducts({ listing: "sale", limit: "18" }),
       fetchProducts({ listing: "hang-moi", limit: "16", exclude_category: "phu-kien" }),
       fetchProducts({ listing: "ban-chay", limit: "16", exclude_category: "phu-kien" }),
       fetchFeaturedReviews().catch(() => ({ summary: { count: 155, average: 4.95 }, items: [] })),
-      fetchProducts({ category: "dam", limit: "12" }),
-      fetchProducts({ category: "ao", limit: "12" }),
+      fetchHighlyRatedBestSellers(12),
       fetchProducts({ category: "quan", limit: "12" }),
       fetchCollections({ sort: "views", limit: 3 }).catch(() => ({ items: [], categories: [] })),
+      fetchHomepage().catch(() => ({ brand: {}, blocks: {}, banners: [] })),
     ]);
 
     const saleProducts = (saleRes.items ?? []).map(mapApiProduct);
@@ -62,8 +63,7 @@ export const Route = createFileRoute("/")({
       .filter((p) => !isAccessory(p))
       .slice(0, 16);
 
-    const dressProducts = (dressesRes.items ?? []).map(mapApiProduct);
-    const topProducts = (topsRes.items ?? []).map(mapApiProduct);
+    const highlyRatedBestSellers = (highlyRatedBestSellersRes.items ?? []).map(mapApiProduct);
     const bottomProducts = (bottomsRes.items ?? []).map(mapApiProduct);
 
     return {
@@ -73,10 +73,10 @@ export const Route = createFileRoute("/")({
       bestSellers,
       featuredReviews: reviewsRes?.items ?? [],
       reviewSummary: reviewsRes?.summary ?? { count: 6164, average: 4.99 },
-      dressProducts,
-      topProducts,
+      highlyRatedBestSellers,
       bottomProducts,
       topCollections: (topCollectionsRes?.items ?? []).slice(0, 3),
+      banners: homepageRes?.banners ?? [],
     };
   },
   head: () => ({
@@ -101,12 +101,37 @@ function Home() {
   const saleProducts = loaderData?.saleProducts ?? [];
   const newIn = loaderData?.newArrivals ?? [];
   const best = loaderData?.bestSellers ?? [];
-  const featuredReviews = loaderData?.featuredReviews ?? [];
   const reviewSummary = loaderData?.reviewSummary;
-  const dressProducts = loaderData?.dressProducts ?? [];
-  const topProducts = loaderData?.topProducts ?? [];
+  const highlyRatedBestSellers = loaderData?.highlyRatedBestSellers ?? [];
   const bottomProducts = loaderData?.bottomProducts ?? [];
   const topCollections = loaderData?.topCollections ?? [];
+  const dynamicBanners = loaderData?.banners ?? [];
+
+  const resolveBannerSrc = (src: string | null | undefined) => {
+    if (!src) return "";
+    return src.startsWith("/banners/") ? src : mediaUrl(src);
+  };
+
+  const heroSlides: BannerSlide[] = dynamicBanners
+    .filter((b) => b.placement === "home_hero" && b.desktop_image_url)
+    .map((b, idx) => {
+      const desktopSrc = resolveBannerSrc(b.desktop_image_url);
+      const mobileSrc = resolveBannerSrc(b.mobile_image_url) || desktopSrc;
+      return {
+        id: b.id,
+        desktopSrc,
+        mobileSrc,
+        alt: b.title || `ÉLANE Banner ${idx + 1}`,
+        href: b.target_url || "/danh-muc/hang-moi",
+      };
+    });
+
+  const midBanner = dynamicBanners.find(
+    (b) => b.placement === "home_mid_campaign" && b.desktop_image_url,
+  );
+  const editorialBanner = dynamicBanners.find(
+    (b) => b.placement === "home_editorial" && b.desktop_image_url,
+  );
   const freeShippingThreshold =
     storeSettings.shipping.freeShippingFromVnd > 0
       ? formatVND(storeSettings.shipping.freeShippingFromVnd)
@@ -191,7 +216,7 @@ function Home() {
   return (
     <>
       {/* ===== Hero Banner: Phong cách Mishow Store ===== */}
-      <HomeHeroBanner />
+      <HomeHeroBanner slides={heroSlides.length > 0 ? heroSlides : undefined} />
 
       {/* ===== Dải cam kết: Chạy chữ vô tận (Marquee) phong cách Mishow ===== */}
       <TrustMarquee items={trustItems} />
@@ -200,7 +225,7 @@ function Home() {
       <ShopByCategoryCarousel categories={cats} title="Mua sắm theo thể loại" />
 
       {/* ===== Chương trình khuyến mãi siêu sale (Phong cách Mishow Featured Collections) ===== */}
-      <SuperSaleCarousel products={saleProducts} title="Chương trình khuyến mãi siêu sale" />
+      <SuperSaleCarousel products={saleProducts} title="Đang giảm giá" />
 
       {/* ===== Bán chạy nhất (Phong cách Mishow Featured Collections: 5 items/row) ===== */}
       <BestSellersCarousel products={best} title="Bán chạy nhất" />
@@ -226,24 +251,25 @@ function Home() {
         </div>
       )}
 
-      {/* ===== Bộ sưu tập: VÁY ĐẦM (Kèm Banner chiến dịch Váy Đầm + 6 items/row carousel) ===== */}
-      <CategoryCollectionCarousel
-        products={dressProducts}
-        title="VÁY ĐẦM"
-        viewAllSlug="dam"
-        banner={{
-          image: "https://mishowstore.com/cdn/shop/files/1_e876497e-4e5b-4873-8a29-fee92579f046.jpg?v=1784965137&width=2500",
-          link: "/danh-muc/dam",
-          alt: "Bộ sưu tập Váy Đầm",
-        }}
+      <CampaignBanner
+        image={
+          midBanner?.desktop_image_url
+            ? resolveBannerSrc(midBanner.desktop_image_url)
+            : "https://mishowstore.com/cdn/shop/files/1_e876497e-4e5b-4873-8a29-fee92579f046.jpg?v=1784965137&width=2500"
+        }
+        mobileImage={midBanner?.mobile_image_url ? resolveBannerSrc(midBanner.mobile_image_url) : undefined}
+        link={midBanner?.target_url || "/danh-muc/vay-dam"}
+        alt={midBanner?.title || "Ready Stock Items"}
+        aspectRatioMobile="aspect-[25/9]"
       />
 
-      {/* ===== Bộ sưu tập: HÀNG ĐẦU (Tops / Áo kiểu - 6 items/row carousel) ===== */}
-      <CategoryCollectionCarousel
-        products={topProducts}
-        title="HÀNG ĐẦU"
-        viewAllSlug="ao"
-      />
+      <div className="empty:hidden max-md:pt-3">
+        <CategoryCollectionCarousel
+          products={highlyRatedBestSellers}
+          title="Sản phẩm được yêu thích nhất"
+          showFavoriteBadge
+        />
+      </div>
 
       {/* ===== Bộ sưu tập: ĐÁY (Bottoms / Quần & Chân váy - 6 items/row carousel) ===== */}
       <CategoryCollectionCarousel
@@ -254,9 +280,18 @@ function Home() {
 
       {/* ===== Editorial Banner cuối trang: ÉLANE Brand Story & Concept (Full-width tràn viền chuẩn Mishow) ===== */}
       <CampaignBanner
-        image="/banners/elane-brand-editorial.jpg"
-        link="/danh-muc/hang-moi"
-        alt="ÉLANE Brand Story & Concept"
+        image={
+          editorialBanner?.desktop_image_url
+            ? resolveBannerSrc(editorialBanner.desktop_image_url)
+            : "/banners/elane-brand-editorial.jpg"
+        }
+        mobileImage={
+          editorialBanner?.mobile_image_url
+            ? resolveBannerSrc(editorialBanner.mobile_image_url)
+            : undefined
+        }
+        link={editorialBanner?.target_url || "/danh-muc/hang-moi"}
+        alt={editorialBanner?.title || "ÉLANE Brand Story & Concept"}
         aspectRatioMobile="aspect-square"
         aspectRatioDesktop="min-[700px]:aspect-square"
         bg="bg-white"

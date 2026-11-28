@@ -34,7 +34,7 @@ interface OrderDetailModalProps {
   onOrderUpdated?: () => void;
 }
 
-export function OrderDetailModal({ orderId, onClose, onPayNow, onOrderUpdated }: OrderDetailModalProps) {
+export function OrderDetailModal({ orderId, onClose, onOrderUpdated }: OrderDetailModalProps) {
   const { storeSettings } = useStore();
   const [order, setOrder] = useState<StoreOrderDetail | null>(null);
   const [loading, setLoading] = useState(true);

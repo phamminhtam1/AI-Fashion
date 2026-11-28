@@ -1,10 +1,31 @@
 import { Hono } from "hono";
+import { env } from "../../env.js";
 import { ApiError } from "../../lib/errors.js";
 import type { AppVars } from "../../middleware/auth.js";
 import { requireCustomer } from "../../middleware/auth.js";
 import { TryOnRepository } from "../../modules/ai/try-on/try-on.repository.js";
 import { createTryOnSchema } from "../../modules/ai/try-on/try-on.schema.js";
 import { TryOnService } from "../../modules/ai/try-on/try-on.service.js";
+
+function isTrustedUserImageUrl(url: string): boolean {
+  if (env.r2PublicBaseUrl && url.startsWith(`${env.r2PublicBaseUrl}/`)) {
+    return true;
+  }
+  if (env.supabaseUrl && url.startsWith(`${env.supabaseUrl}/storage/v1/object/public/`)) {
+    return true;
+  }
+  return false;
+}
+
+function inferImageMime(rawContentType: string, imageUrl: string): string {
+  if (rawContentType.startsWith("image/")) {
+    return rawContentType === "image/jpg" ? "image/jpeg" : rawContentType;
+  }
+  const cleanPath = imageUrl.split("?")[0]?.toLowerCase() ?? "";
+  if (cleanPath.endsWith(".png")) return "image/png";
+  if (cleanPath.endsWith(".webp")) return "image/webp";
+  return "image/jpeg";
+}
 
 export const storeTryOnRoutes = new Hono<AppVars>();
 
@@ -26,20 +47,63 @@ storeTryOnRoutes.post("/", async (c) => {
     );
   }
 
-  const file = body["image"] || body["file"];
-  if (!file || typeof file === "string") {
-    throw new ApiError(400, "invalid_tryon_image", "Vui lòng chọn ảnh để thử đồ (field: image)");
-  }
+  const repo = new TryOnRepository(db);
+  const service = new TryOnService(repo);
 
-  const mime = file.type || "application/octet-stream";
-  const buffer = Buffer.from(await file.arrayBuffer());
+  let mime: string;
+  let buffer: Buffer;
+
+  const file = body["image"] || body["file"];
+  if (file && typeof file !== "string") {
+    mime = file.type || "application/octet-stream";
+    buffer = Buffer.from(await file.arrayBuffer());
+  } else {
+    const sourceJobId =
+      typeof body["source_job_id"] === "string" ? body["source_job_id"].trim() : "";
+    const userImageUrl =
+      typeof body["user_image_url"] === "string" ? body["user_image_url"].trim() : "";
+
+    let resolvedUrl: string | null = null;
+    if (sourceJobId) {
+      if (userImageUrl) {
+        try {
+          const prevJob = await service.getJob(sourceJobId, customer.customerId);
+          resolvedUrl = prevJob.user_image?.url ?? null;
+        } catch {
+          resolvedUrl = null;
+        }
+      } else {
+        const prevJob = await service.getJob(sourceJobId, customer.customerId);
+        resolvedUrl = prevJob.user_image?.url ?? null;
+      }
+    }
+
+    if (!resolvedUrl && userImageUrl && isTrustedUserImageUrl(userImageUrl)) {
+      resolvedUrl = userImageUrl;
+    }
+
+    if (!resolvedUrl) {
+      throw new ApiError(400, "invalid_tryon_image", "Vui lòng chọn ảnh để thử đồ (field: image)");
+    }
+
+    const res = await fetch(resolvedUrl);
+    if (!res.ok) {
+      throw new ApiError(
+        400,
+        "invalid_tryon_image",
+        "Không thể tải lại ảnh gần đây, vui lòng chọn ảnh mới từ thiết bị",
+      );
+    }
+
+    const rawContentType =
+      (res.headers.get("content-type") || "").split(";")[0]?.trim().toLowerCase() || "";
+    mime = inferImageMime(rawContentType, resolvedUrl);
+    buffer = Buffer.from(await res.arrayBuffer());
+  }
 
   const idempotencyKey =
     c.req.header("idempotency-key") ||
     (typeof body["idempotency_key"] === "string" ? body["idempotency_key"] : null);
-
-  const repo = new TryOnRepository(db);
-  const service = new TryOnService(repo);
 
   const result = await service.createJob({
     customerId: customer.customerId,

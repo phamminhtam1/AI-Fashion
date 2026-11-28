@@ -72,6 +72,7 @@ export type PlaceOrderInput = {
   paymentMethod: "cod" | "bank";
   total: number;
   couponCode?: string;
+  rewardsPoints?: number;
   isBuyNow?: boolean;
 };
 
@@ -296,7 +297,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const next = current.map((item) => {
             const product = byId.get(item.productId);
             const variant = product?.variants.find((entry) => entry.id === item.variantId);
-            if (!variant || typeof variant.price !== "number" || item.unitPrice === variant.price) return item;
+            if (!product || !variant || typeof variant.price !== "number" || item.unitPrice === variant.price) return item;
             changed = true;
             return { ...item, unitPrice: variant.price, productName: product.name, productSlug: product.slug };
           });
@@ -370,6 +371,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         payment_method: o.paymentMethod,
         note: o.note,
         ...(o.couponCode ? { coupon_code: o.couponCode } : {}),
+        ...(o.rewardsPoints ? { rewards_points: o.rewardsPoints } : {}),
       });
       if (isDirectBuy) {
         setBuyNowItem(null);

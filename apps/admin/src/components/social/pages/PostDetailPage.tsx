@@ -17,13 +17,13 @@ import { ACTIONS, MENUS, toState, type ActionId, type PostState } from "./postAc
 /* ═════════════════════════ Design tokens (đo trực tiếp từ design) ═════════════════════════ */
 
 /** Tím thương hiệu của nút chính / hashtag / link. */
-const BRAND = "#243B53";
-const BRAND_HOVER = "#1B2E42";
+const BRAND = "#1d1d1f";
+const BRAND_HOVER = "#323236";
 /** Tím của toggle + chấm timeline. */
-const ACCENT = "#243B53";
+const ACCENT = "#1d1d1f";
 
-/** Khung card: nền trắng, viền 1px rất nhạt, bo 12px, bóng gần như không thấy. */
-const panel = "rounded-xs border border-[#eceef4] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]";
+/** Khung card: Apple Light Frosted Glass. */
+const panel = "glass-surface rounded-2xl";
 /** Padding trong card: 18px hai bên, 16px trên, 18px dưới. */
 const panelPad = "px-[18px] pt-4 pb-[18px]";
 
@@ -217,13 +217,13 @@ function extractProductsFromCaption(caption?: string, mediaUrls?: string[]): { i
   });
 }
 
-const BADGE: Record<PostState, { label: string; icon: IconType; cls: string; iconCls?: string }> = {
-  draft: { label: "Bản nháp", icon: FileText, cls: "bg-slate-100 text-slate-600" },
-  pending: { label: "Chờ duyệt", icon: Clock, cls: "bg-[#fef3d4] text-[#7e3b01]", iconCls: "text-[#e19629]" },
-  approved: { label: "Đã duyệt", icon: CheckCircle2, cls: "bg-emerald-100 text-emerald-700" },
-  scheduled: { label: "Đã lên lịch", icon: CalendarClock, cls: "bg-[#DCE6F0] text-[#243B53]" },
-  published: { label: "Đã đăng", icon: CheckCircle2, cls: "bg-emerald-100 text-emerald-700" },
-  failed: { label: "Lỗi đăng", icon: AlertTriangle, cls: "bg-rose-100 text-rose-700" },
+const BADGE: Record<PostState, { label: string; icon: IconType; cls: string }> = {
+  draft: { label: "Bản nháp", icon: FileText, cls: "liquid-badge-neutral" },
+  pending: { label: "Chờ duyệt", icon: Clock, cls: "liquid-badge-amber" },
+  approved: { label: "Đã duyệt", icon: CheckCircle2, cls: "liquid-badge-green" },
+  scheduled: { label: "Đã lên lịch", icon: CalendarClock, cls: "liquid-badge-indigo" },
+  published: { label: "Đã đăng", icon: CheckCircle2, cls: "liquid-badge-green" },
+  failed: { label: "Lỗi đăng", icon: AlertTriangle, cls: "liquid-badge-red" },
 };
 
 /** Nút chính trên header theo trạng thái (riêng trang chi tiết). */
@@ -542,7 +542,7 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
 
   return (
     <div ref={rootRef} className="space-y-5 pb-12 text-[#0b0c24]">
-      {actionLoading && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/25 p-4 backdrop-blur-[2px]" role="status" aria-live="polite"><div className="flex w-full max-w-xs flex-col items-center rounded-2xl border border-white/70 bg-white px-6 py-5 text-center shadow-2xl"><span className="grid size-12 place-items-center rounded-full bg-[#DCE6F0] text-[#243B53]"><Loader2 className="size-6 animate-spin" /></span><p className="mt-3 text-sm font-semibold text-slate-900">Đang xử lý bài viết…</p><p className="mt-1 text-xs leading-5 text-slate-500">Đang gửi yêu cầu lên nền tảng. Vui lòng chờ.</p></div></div>}
+      {actionLoading && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/25 p-4 backdrop-blur-[2px]" role="status" aria-live="polite"><div className="glass-elevated flex w-full max-w-xs flex-col items-center rounded-2xl px-6 py-5 text-center"><span className="grid size-12 place-items-center rounded-full bg-black/[0.06] text-[#1d1d1f]"><Loader2 className="size-6 animate-spin" /></span><p className="mt-3 text-sm font-semibold text-slate-900">Đang xử lý bài viết…</p><p className="mt-1 text-xs leading-5 text-slate-500">Đang gửi yêu cầu lên nền tảng. Vui lòng chờ.</p></div></div>}
 
       {/* ───────── HEADER ───────── */}
       <div className="flex flex-wrap items-center justify-between gap-4 pr-[15px]">
@@ -555,8 +555,8 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
         </div>
 
         <div className="flex flex-wrap items-center gap-3.5">
-          <span className={cn("mr-[11px] inline-flex h-[30px] items-center gap-1.5 rounded-full px-[13px] text-xs font-semibold", badge.cls)}>
-            <StatusIcon className={cn("size-4", badge.iconCls)} strokeWidth={1.75} />
+          <span className={cn("liquid-badge mr-[11px]", badge.cls)}>
+            <span className="liquid-badge-dot" />
             {badge.label}
           </span>
 
@@ -733,7 +733,7 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
                   <FieldLabel icon={Hash}>Hashtag</FieldLabel>
                   <div className="mt-2.5 flex flex-wrap gap-x-[7px] gap-y-2">
                     {tags.length ? tags.map((tag: string) => (
-                      <span key={tag} className="rounded-full bg-[#EAF0F6] px-3 py-[3px] text-xs font-medium" style={{ color: BRAND }}>{tag}</span>
+                      <span key={tag} className="rounded-full bg-[#f2f2f5] px-3 py-[3px] text-xs font-medium" style={{ color: BRAND }}>{tag}</span>
                     )) : <span className="text-xs text-slate-400">Chưa có hashtag</span>}
                   </div>
                 </div>
@@ -745,7 +745,7 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
                       href={cta.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-[#EAF0F6] py-2.5 pl-5 pr-4 transition hover:bg-[#EAF0F6]"
+                      className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-[#f2f2f5] py-2.5 pl-5 pr-4 transition hover:bg-[#f2f2f5]"
                     >
                       <div className="min-w-0">
                         <p className="text-[13px] font-semibold leading-[18px] text-[#0b0c24]">{cta.label}</p>
@@ -765,7 +765,7 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
                           key={prod.id}
                           href={`/sanpham/chitiet/${encodeURIComponent(prod.id)}`}
                           title={`Xem chi tiết ${prod.name}`}
-                          className="flex min-w-0 flex-auto items-center gap-2.5 rounded-lg bg-[#f5f6fa] p-1 pr-3 transition hover:bg-[#eef0f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#243B53]/40"
+                          className="flex min-w-0 flex-auto items-center gap-2.5 rounded-lg bg-[#f5f6fa] p-1 pr-3 transition hover:bg-[#eef0f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1d1d1f]/40"
                         >
                           <div className="h-[38px] w-[34px] shrink-0 overflow-hidden rounded-md bg-slate-100">
                             <img src={prod.img} alt={prod.name} className="size-full object-cover" />
@@ -850,7 +850,7 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
               </InfoRow>
               <InfoRow icon={Activity} label="Trạng thái">
                 <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold", badge.cls)}>
-                  <StatusIcon className={cn("size-4", badge.iconCls)} strokeWidth={1.75} />
+                  <StatusIcon className="size-4" strokeWidth={1.75} />
                   {badge.label}
                 </span>
               </InfoRow>
@@ -952,10 +952,10 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
                       type="button"
                       onClick={handleSyncMetrics}
                       disabled={syncingMetrics}
-                      className="inline-flex h-7 items-center gap-1.5 rounded-xs border border-[#e3e5ec] bg-white px-2.5 text-xs font-medium text-[#0b0c24] transition-colors hover:border-[#243B53] hover:bg-[#EAF0F6] hover:text-[#243B53] disabled:opacity-50"
+                      className="inline-flex h-7 items-center gap-1.5 rounded-xs border border-[#e3e5ec] bg-white px-2.5 text-xs font-medium text-[#0b0c24] transition-colors hover:border-[#1d1d1f] hover:bg-[#f2f2f5] hover:text-[#1d1d1f] disabled:opacity-50"
                       title="Lấy dữ liệu tương tác thực tế từ Meta Graph API"
                     >
-                      <RefreshCw className={cn("size-3.5", syncingMetrics && "animate-spin text-[#243B53]")} />
+                      <RefreshCw className={cn("size-3.5", syncingMetrics && "animate-spin text-[#1d1d1f]")} />
                       {syncingMetrics ? "Đang đồng bộ..." : "Đồng bộ real-time"}
                     </button>
                   </div>
@@ -973,15 +973,15 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
             {isPublished ? (
               <>
                 <div className="mt-3.5 grid grid-cols-2 gap-[11px] sm:grid-cols-3">
-                  <MetricTile icon={Eye} iconCls="text-[#243B53]" value={liveMetrics.reach.toLocaleString("vi-VN")} label="Lượt tiếp cận" />
-                  <MetricTile icon={TrendingUp} iconCls="text-[#243B53]" value={liveMetrics.impressions.toLocaleString("vi-VN")} label="Lượt hiển thị" />
+                  <MetricTile icon={Eye} iconCls="text-[#1d1d1f]" value={liveMetrics.reach.toLocaleString("vi-VN")} label="Lượt tiếp cận" />
+                  <MetricTile icon={TrendingUp} iconCls="text-[#1d1d1f]" value={liveMetrics.impressions.toLocaleString("vi-VN")} label="Lượt hiển thị" />
                   <MetricTile icon={Heart} iconCls="text-rose-500" value={liveMetrics.likes.toLocaleString("vi-VN")} label="Lượt thích" />
                   <MetricTile icon={MessageCircle} iconCls="text-blue-500" value={liveMetrics.comments.toLocaleString("vi-VN")} label="Bình luận" />
                   <MetricTile icon={Bookmark} iconCls="text-amber-500" value={liveMetrics.saves.toLocaleString("vi-VN")} label="Lượt lưu" />
                   <MetricTile icon={Share2} iconCls="text-emerald-500" value={liveMetrics.shares.toLocaleString("vi-VN")} label="Chia sẻ" />
                 </div>
 
-                <div className="mt-[11px] flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#EAF0F6] px-4 py-3">
+                <div className="mt-[11px] flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f2f2f5] px-4 py-3">
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-[#2a2d45]">Tổng tương tác trực tiếp:</span>
                     <span className="text-[13px] font-semibold" style={{ color: BRAND }}>{totalInteractions.toLocaleString("vi-VN")}</span>
@@ -996,8 +996,8 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
               </>
             ) : (
               <div className="mt-3.5 flex flex-wrap gap-[11px]">
-                <MetricTile icon={Eye} iconCls="text-[#243B53]" value={forecast.reach} label="Lượt tiếp cận ước tính" />
-                <MetricTile icon={Users} iconCls="text-[#243B53]" value={forecast.engagement} label="Lượt tương tác ước tính" />
+                <MetricTile icon={Eye} iconCls="text-[#1d1d1f]" value={forecast.reach} label="Lượt tiếp cận ước tính" />
+                <MetricTile icon={Users} iconCls="text-[#1d1d1f]" value={forecast.engagement} label="Lượt tương tác ước tính" />
                 <MetricTile icon={Heart} iconCls="text-rose-500" value={forecast.rate} label="Tỷ lệ tương tác" />
               </div>
             )}

@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowRight, Check, ChevronLeft, ChevronRight, CircleDollarSign, FolderOpen, GripVertical,
-  Info, LayoutGrid, List, Loader2, Package, Search, Shirt, Sparkles, Star, Tag, Trash2, X,
+  Check, ChevronLeft, ChevronRight, CircleDollarSign, FolderOpen, GripVertical,
+  Info, LayoutGrid, List, Loader2, Package, Search, Shirt, Star, Tag, Trash2, X,
 } from "lucide-react";
 import { adminApi, type AdminProduct } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,7 @@ type PickState = "all" | "selected" | "unselected";
 type StockFilter = "all" | "in" | "out";
 
 const PAGE_LIMIT = 24;
-const BRAND = "#243B53";
+const BRAND = "#1d1d1f";
 const fmt = (n: number) => `${n.toLocaleString("vi-VN")}đ`;
 
 const PRICE_RANGES: { id: string; label: string; min?: number; max?: number }[] = [
@@ -113,7 +113,7 @@ function Thumb({ p, className }: { p: { imageUrl?: string | null; name: string }
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AFC2D4]", checked ? "bg-[#243B53]" : "bg-slate-200")}>
+      className={cn("relative h-6 w-11 shrink-0 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AFC2D4]", checked ? "bg-[#1d1d1f]" : "bg-slate-200")}>
       <span className={cn("absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition-transform", checked && "translate-x-5")} />
     </button>
   );
@@ -122,7 +122,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 function FilterSelect({ value, onChange, children, label }: { value: string; onChange: (v: string) => void; children: ReactNode; label: string }) {
   return (
     <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-      className="h-9 min-w-[7.5rem] cursor-pointer rounded-xs border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition-colors hover:border-[#C4D3E1] focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]">
+      className="h-9 min-w-[7.5rem] cursor-pointer rounded-xs border border-slate-200 bg-white px-3 text-sm text-slate-700 outline-none transition-colors hover:border-[#c7ccd4] focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]">
       {children}
     </select>
   );
@@ -138,7 +138,7 @@ function StockBadge({ inStock }: { inStock: boolean }) {
 
 function Checkbox({ on }: { on: boolean }) {
   return (
-    <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors", on ? "border-[#243B53] bg-[#243B53] text-white" : "border-slate-300 bg-white/90")}>
+    <span aria-hidden className={cn("grid size-6 shrink-0 place-items-center rounded-md border-2 transition-colors", on ? "border-[#1d1d1f] bg-[#1d1d1f] text-white" : "border-slate-300 bg-white/90")}>
       {on && <Check className="size-4" strokeWidth={3} />}
     </span>
   );
@@ -331,7 +331,6 @@ export function ProductBstPickerModal({
   const toggle = (id: string) =>
     setIds((cur) => (singleSelect ? (cur.includes(id) ? [] : [id]) : cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   const remove = (id: string) => setIds((cur) => cur.filter((x) => x !== id));
-  const add = (id: string) => setIds((cur) => (singleSelect ? [id] : cur.includes(id) ? cur : [...cur, id]));
 
   const reorder = (targetId: string) => {
     if (!dragId || dragId === targetId) return;
@@ -355,12 +354,12 @@ export function ProductBstPickerModal({
   const total = singleSelect ? Math.min(ids.length, 1) : ids.length;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-[2px] sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-3 backdrop-blur-xs sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="pick-title"
-        className="social-product-picker grid h-full max-h-[900px] w-full max-w-[1340px] grid-rows-[minmax(0,1fr)] gap-4 overflow-y-auto rounded-xs bg-slate-100 p-4 font-sans text-sm text-slate-900 shadow-2xl lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
+        className="social-product-picker glass-elevated grid h-full max-h-[900px] w-full max-w-[1340px] grid-rows-[minmax(0,1fr)] gap-4 overflow-y-auto rounded-2xl p-4 font-sans text-sm text-[#1d1d1f] lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
 
         {/* ============ TRÁI: chọn sản phẩm / BST ============ */}
-        <section className="flex min-h-[560px] min-w-0 flex-col rounded-xs bg-white p-5 lg:min-h-0">
+        <section className="flex min-h-[560px] min-w-0 flex-col rounded-2xl border border-black/[0.06] bg-white/90 p-5 lg:min-h-0">
           <header className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-2.5">
@@ -383,7 +382,7 @@ export function ProductBstPickerModal({
               ] as const).map(([id, Icon, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
                   className={cn("-mb-px flex items-center gap-2 rounded-t-lg border-b-2 px-5 py-3 text-sm font-medium transition-colors",
-                    tab === id ? "border-[#243B53] bg-[#EAF0F6] text-[#243B53]" : "border-transparent text-slate-500 hover:text-slate-800")}>
+                    tab === id ? "border-[#1d1d1f] bg-[#f2f2f5] text-[#1d1d1f]" : "border-transparent text-slate-500 hover:text-slate-800")}>
                   <Icon className="size-4" />{label}
                 </button>
               ))}
@@ -391,7 +390,7 @@ export function ProductBstPickerModal({
             {tab === "products" && (
               <div className="flex items-center gap-2 text-xs text-slate-500">
                 {loading ? (
-                  <span className="flex items-center gap-1 text-[#243B53]">
+                  <span className="flex items-center gap-1 text-[#1d1d1f]">
                     <Loader2 className="size-3.5 animate-spin" /> Đang tải từ API...
                   </span>
                 ) : (
@@ -409,10 +408,10 @@ export function ProductBstPickerModal({
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={tab === "products" ? "Tìm theo tên sản phẩm, mã SKU (gọi API real)..." : "Tìm theo tên bộ sưu tập..."}
-                className="h-9 w-full rounded-xs border border-slate-200 bg-white pl-10 pr-9 text-sm outline-none placeholder:text-slate-400 focus:border-[#243B53] focus:ring-1 focus:ring-[#243B53]"
+                className="h-9 w-full rounded-xs border border-slate-200 bg-white pl-10 pr-9 text-sm outline-none placeholder:text-slate-400 focus:border-[#1d1d1f] focus:ring-1 focus:ring-[#1d1d1f]"
               />
               {loading && tab === "products" && (
-                <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-[#243B53]" />
+                <Loader2 className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-[#1d1d1f]" />
               )}
             </label>
             {tab === "products" && (
@@ -447,7 +446,7 @@ export function ProductBstPickerModal({
               <div className="flex rounded-xs border border-slate-200 p-0.5">
                 {([["grid", LayoutGrid, "Dạng lưới"], ["list", List, "Dạng danh sách"]] as const).map(([id, Icon, label]) => (
                   <button key={id} type="button" aria-label={label} aria-pressed={view === id} onClick={() => setView(id)}
-                    className={cn("grid size-8 place-items-center rounded-xs transition-colors", view === id ? "bg-[#DCE6F0] text-[#243B53]" : "text-slate-400 hover:text-slate-700")}>
+                    className={cn("grid size-8 place-items-center rounded-xs transition-colors", view === id ? "bg-[#DCE6F0] text-[#1d1d1f]" : "text-slate-400 hover:text-slate-700")}>
                     <Icon className="size-4" />
                   </button>
                 ))}
@@ -457,72 +456,40 @@ export function ProductBstPickerModal({
 
           {/* Danh sách */}
           <div className="mt-4 min-h-0 flex-1 overflow-y-auto pr-1">
-          <AnimatedPanel transitionKey={tab} className="min-w-0">
-            {tab === "products" ? (
-              loading && displayProducts.length === 0 ? (
-                <div className="grid h-56 place-items-center rounded-xl border border-dashed border-slate-200 text-center text-sm text-slate-500">
-                  <div className="flex flex-col items-center gap-2">
-                    <Loader2 className="size-8 animate-spin text-[#243B53]" />
-                    <span>Đang truy vấn danh mục sản phẩm từ máy chủ...</span>
+            <AnimatedPanel transitionKey={tab} className="min-w-0">
+              {tab === "products" ? (
+                loading && displayProducts.length === 0 ? (
+                  <div className="grid h-56 place-items-center rounded-xl border border-dashed border-slate-200 text-center text-sm text-slate-500">
+                    <div className="flex flex-col items-center gap-2">
+                      <Loader2 className="size-8 animate-spin text-[#1d1d1f]" />
+                      <span>Đang truy vấn danh mục sản phẩm từ máy chủ...</span>
+                    </div>
                   </div>
-                </div>
-              ) : displayProducts.length === 0 ? (
-                <div className="grid h-48 place-items-center rounded-xl border border-dashed border-slate-200 text-center text-sm text-slate-500">
-                  <div>
-                    <Search className="mx-auto mb-2 size-6 text-slate-300" />
-                    Không tìm thấy sản phẩm nào phù hợp bộ lọc.<br />
-                    Thử đổi từ khóa hoặc bỏ bớt bộ lọc.
+                ) : displayProducts.length === 0 ? (
+                  <div className="grid h-48 place-items-center rounded-xl border border-dashed border-slate-200 text-center text-sm text-slate-500">
+                    <div>
+                      <Search className="mx-auto mb-2 size-6 text-slate-300" />
+                      Không tìm thấy sản phẩm nào phù hợp bộ lọc.<br />
+                      Thử đổi từ khóa hoặc bỏ bớt bộ lọc.
+                    </div>
                   </div>
-                </div>
-              ) : view === "grid" ? (
-                <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
-                  {displayProducts.map((p) => {
-                    const on = ids.includes(p.id);
-                    return (
-                      <button key={p.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(p.id)}
-                        className={cn("group rounded-xl border bg-white p-2 text-left transition-all", on ? "border-[#243B53] ring-1 ring-[#243B53]" : "border-slate-200 hover:border-[#AFC2D4] hover:shadow-sm")}>
-                        <div className="relative overflow-hidden rounded-lg bg-slate-100">
-                          <Thumb p={p} className="aspect-[3/4] w-full transition-transform duration-300 group-hover:scale-[1.03]" />
-                          <span className="absolute right-2 top-2"><Checkbox on={on} /></span>
-                          {p.category && <span className="absolute bottom-2 left-2 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600">{p.category}</span>}
-                          <span className="absolute bottom-2 right-2"><StockBadge inStock={p.inStock} /></span>
-                        </div>
-                        <div className="px-1 pb-1 pt-2.5">
-                          <div className="line-clamp-1 text-sm font-medium">{p.name}</div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                            <span>SKU: {p.sku}</span>
-                            {p.colorsCount && p.colorsCount > 1 ? (
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                                {p.colorsCount} màu
-                              </span>
-                            ) : null}
-                            {p.sizesCount && p.sizesCount > 1 ? (
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                                {p.sizesCount} size
-                              </span>
-                            ) : null}
+                ) : view === "grid" ? (
+                  <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+                    {displayProducts.map((p) => {
+                      const on = ids.includes(p.id);
+                      return (
+                        <button key={p.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggle(p.id)}
+                          className={cn("group rounded-xl border bg-white p-2 text-left transition-all", on ? "border-[#1d1d1f] ring-1 ring-[#1d1d1f]" : "border-slate-200 hover:border-[#AFC2D4] hover:shadow-sm")}>
+                          <div className="relative overflow-hidden rounded-lg bg-slate-100">
+                            <Thumb p={p} className="aspect-[3/4] w-full transition-transform duration-300 group-hover:scale-[1.03]" />
+                            <span className="absolute right-2 top-2"><Checkbox on={on} /></span>
+                            {p.category && <span className="absolute bottom-2 left-2 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600">{p.category}</span>}
+                            <span className="absolute bottom-2 right-2"><StockBadge inStock={p.inStock} /></span>
                           </div>
-                          <div className="mt-1 text-sm font-semibold">{fmt(p.price)}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <ul className="space-y-2">
-                  {displayProducts.map((p) => {
-                    const on = ids.includes(p.id);
-                    return (
-                      <li key={p.id}>
-                        <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(p.id)}
-                          className={cn("flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition-colors", on ? "border-[#243B53] bg-[#EAF0F6]/50 ring-1 ring-[#243B53]" : "border-slate-200 hover:border-[#AFC2D4]")}>
-                          <Checkbox on={on} />
-                          <Thumb p={p} className="size-14 shrink-0 rounded-lg" />
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium">{p.name}</span>
-                            <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                          <div className="px-1 pb-1 pt-2.5">
+                            <div className="line-clamp-1 text-sm font-medium">{p.name}</div>
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                               <span>SKU: {p.sku}</span>
-                              {p.category ? <span>· {p.category}</span> : null}
                               {p.colorsCount && p.colorsCount > 1 ? (
                                 <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                                   {p.colorsCount} màu
@@ -533,42 +500,74 @@ export function ProductBstPickerModal({
                                   {p.sizesCount} size
                                 </span>
                               ) : null}
-                            </span>
-                          </span>
-                          <StockBadge inStock={p.inStock} />
-                          <span className="w-24 text-right text-sm font-semibold">{fmt(p.price)}</span>
+                            </div>
+                            <div className="mt-1 text-sm font-semibold">{fmt(p.price)}</div>
+                          </div>
                         </button>
-                      </li>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <ul className="space-y-2">
+                    {displayProducts.map((p) => {
+                      const on = ids.includes(p.id);
+                      return (
+                        <li key={p.id}>
+                          <button type="button" role="checkbox" aria-checked={on} onClick={() => toggle(p.id)}
+                            className={cn("flex w-full items-center gap-3 rounded-xl border p-2.5 text-left transition-colors", on ? "border-[#1d1d1f] bg-[#f2f2f5]/50 ring-1 ring-[#1d1d1f]" : "border-slate-200 hover:border-[#AFC2D4]")}>
+                            <Checkbox on={on} />
+                            <Thumb p={p} className="size-14 shrink-0 rounded-lg" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium">{p.name}</span>
+                              <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                                <span>SKU: {p.sku}</span>
+                                {p.category ? <span>· {p.category}</span> : null}
+                                {p.colorsCount && p.colorsCount > 1 ? (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                    {p.colorsCount} màu
+                                  </span>
+                                ) : null}
+                                {p.sizesCount && p.sizesCount > 1 ? (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                    {p.sizesCount} size
+                                  </span>
+                                ) : null}
+                              </span>
+                            </span>
+                            <StockBadge inStock={p.inStock} />
+                            <span className="w-24 text-right text-sm font-semibold">{fmt(p.price)}</span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )
+              ) : filteredCollections.length === 0 ? (
+                <div className="grid h-48 place-items-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
+                  {collections.length === 0 ? "Chưa có bộ sưu tập nào." : "Không tìm thấy bộ sưu tập phù hợp."}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
+                  {filteredCollections.map((l) => {
+                    const on = collection?.id === l.id;
+                    return (
+                      <button key={l.id} type="button" role="radio" aria-checked={on} onClick={() => setCollection(on ? null : l)}
+                        className={cn("group rounded-xl border bg-white p-2 text-left transition-all", on ? "border-[#1d1d1f] ring-1 ring-[#1d1d1f]" : "border-slate-200 hover:border-[#AFC2D4] hover:shadow-sm")}>
+                        <div className="relative overflow-hidden rounded-lg bg-slate-100">
+                          <Thumb p={{ imageUrl: l.coverImageUrl ?? null, name: l.title }} className="h-40 w-full" />
+                          <span className="absolute right-2 top-2"><Checkbox on={on} /></span>
+                          {l.category && <span className="absolute bottom-2 left-2 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600">{l.category}</span>}
+                        </div>
+                        <div className="px-1 pb-1 pt-2.5">
+                          <div className="line-clamp-1 text-sm font-medium">{l.title}</div>
+                          <div className="mt-0.5 text-xs text-slate-500">{l.itemCount} sản phẩm</div>
+                        </div>
+                      </button>
                     );
                   })}
-                </ul>
-              )
-            ) : filteredCollections.length === 0 ? (
-              <div className="grid h-48 place-items-center rounded-xl border border-dashed border-slate-200 text-sm text-slate-500">
-                {collections.length === 0 ? "Chưa có bộ sưu tập nào." : "Không tìm thấy bộ sưu tập phù hợp."}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-4 xl:grid-cols-3">
-                {filteredCollections.map((l) => {
-                  const on = collection?.id === l.id;
-                  return (
-                    <button key={l.id} type="button" role="radio" aria-checked={on} onClick={() => setCollection(on ? null : l)}
-                      className={cn("group rounded-xl border bg-white p-2 text-left transition-all", on ? "border-[#243B53] ring-1 ring-[#243B53]" : "border-slate-200 hover:border-[#AFC2D4] hover:shadow-sm")}>
-                      <div className="relative overflow-hidden rounded-lg bg-slate-100">
-                        <Thumb p={{ imageUrl: l.coverImageUrl ?? null, name: l.title }} className="h-40 w-full" />
-                        <span className="absolute right-2 top-2"><Checkbox on={on} /></span>
-                        {l.category && <span className="absolute bottom-2 left-2 rounded-md bg-white/90 px-2 py-0.5 text-[11px] font-medium text-slate-600">{l.category}</span>}
-                      </div>
-                      <div className="px-1 pb-1 pt-2.5">
-                        <div className="line-clamp-1 text-sm font-medium">{l.title}</div>
-                        <div className="mt-0.5 text-xs text-slate-500">{l.itemCount} sản phẩm</div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </AnimatedPanel>
+                </div>
+              )}
+            </AnimatedPanel>
           </div>
 
           {/* Phân trang API cho sản phẩm */}
@@ -578,7 +577,7 @@ export function ProductBstPickerModal({
                 <span>Trang <strong>{page}</strong> / <strong>{totalPages}</strong></span>
                 <span className="text-slate-300">|</span>
                 <span>Tổng {apiTotal.toLocaleString("vi-VN")} sản phẩm</span>
-                {loading && <Loader2 className="size-3.5 animate-spin text-[#243B53]" />}
+                {loading && <Loader2 className="size-3.5 animate-spin text-[#1d1d1f]" />}
               </div>
               <div className="flex items-center gap-1.5">
                 <Button
@@ -608,18 +607,18 @@ export function ProductBstPickerModal({
 
         {/* ============ PHẢI: đã chọn + thiết lập thẻ ============ */}
         <aside className="flex min-h-0 min-w-0 flex-col gap-4">
-          <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-xs bg-white p-5">
+          <section className="flex min-h-[260px] flex-1 flex-col overflow-hidden rounded-2xl border border-black/[0.06] bg-white/90 p-5">
             <header className="flex items-center justify-between">
               <h3 className="text-base font-semibold">Sản phẩm đã chọn ({total})</h3>
               <button type="button" disabled={!ids.length && !collection} onClick={() => { setIds([]); setCollection(null); }}
-                className="flex items-center gap-1.5 text-sm font-medium text-[#243B53] hover:underline disabled:cursor-not-allowed disabled:text-slate-300 disabled:no-underline">
+                className="flex items-center gap-1.5 text-sm font-medium text-[#1d1d1f] hover:underline disabled:cursor-not-allowed disabled:text-slate-300 disabled:no-underline">
                 <Trash2 className="size-4" />Xóa tất cả
               </button>
             </header>
 
             <div className="mt-3 min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1">
               {collection && (
-                <div className="rounded-xl border border-[#C4D3E1] bg-[#EAF0F6]/60 p-2.5">
+                <div className="rounded-xl border border-[#c7ccd4] bg-[#f2f2f5]/60 p-2.5">
                   <div className="flex items-center gap-3">
                     <Thumb p={{ imageUrl: collection.coverImageUrl ?? null, name: collection.title }} className="size-12 shrink-0 rounded-lg" />
                     <div className="min-w-0 flex-1">
@@ -630,7 +629,7 @@ export function ProductBstPickerModal({
                   </div>
                   {!singleSelect && collectionMissing.length > 0 && (
                     <button type="button" onClick={() => setIds((cur) => [...cur, ...collectionMissing])}
-                      className="mt-2 w-full rounded-lg border border-[#C4D3E1] bg-white py-1.5 text-xs font-medium text-[#243B53] hover:bg-[#EAF0F6]">
+                      className="mt-2 w-full rounded-lg border border-[#c7ccd4] bg-white py-1.5 text-xs font-medium text-[#1d1d1f] hover:bg-[#f2f2f5]">
                       Thêm {collectionMissing.length} sản phẩm của bộ sưu tập này
                     </button>
                   )}
@@ -670,7 +669,7 @@ export function ProductBstPickerModal({
             </div>
           </section>
 
-          <section className="rounded-xs bg-white p-5">
+          <section className="rounded-2xl border border-black/[0.06] bg-white/90 p-5">
             <h3 className="flex items-center gap-2 text-base font-semibold">Thiết lập gắn thẻ sản phẩm <Info className="size-4 text-slate-400" /></h3>
             <p className="mt-1 text-sm text-slate-500">Cấu hình cách hiển thị sản phẩm trong nội dung được tạo.</p>
             <div className="mt-4 space-y-4">
@@ -680,7 +679,7 @@ export function ProductBstPickerModal({
                 ["featured", Star, "Ưu tiên sản phẩm nổi bật", "Đặt các sản phẩm đã chọn ở vị trí nổi bật trong nội dung."],
               ] as const).map(([key, Icon, title, desc]) => (
                 <div key={key} className="flex items-center gap-3">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-[#EAF0F6] text-[#243B53]"><Icon className="size-5" /></span>
+                  <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-[#f2f2f5] text-[#1d1d1f]"><Icon className="size-5" /></span>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-medium">{title}</div>
                     <div className="text-xs text-slate-500">{desc}</div>
@@ -691,7 +690,7 @@ export function ProductBstPickerModal({
             </div>
             <div className="mt-5 grid grid-cols-[1fr_1.4fr] gap-3">
               <Button type="button" variant="outline" className="h-9 rounded-xs" onClick={onClose}>Hủy</Button>
-              <Button type="button" className="h-9 rounded-xs text-white hover:opacity-90" style={{ background: `linear-gradient(135deg, ${BRAND}, #243B53)` }} disabled={!ids.length && !collection} onClick={confirm}>
+              <Button type="button" className="h-9 rounded-xs text-white hover:opacity-90" style={{ background: `linear-gradient(135deg, ${BRAND}, #1d1d1f)` }} disabled={!ids.length && !collection} onClick={confirm}>
                 Xác nhận sản phẩm ({total})
               </Button>
             </div>

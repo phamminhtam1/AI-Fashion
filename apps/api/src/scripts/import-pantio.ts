@@ -30,7 +30,7 @@ import { env } from "../env.js";
 import { deleteMediaObject, uploadMediaObject } from "../lib/media-storage.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
-const JSON_PATH = path.join(root, "pantio_products.json");
+const JSON_PATH = path.join(root, "apps", "api", "src", "scripts", "data", "pantio_products.json");
 const CLOTHING_SIZES = ["XS", "S", "M", "L", "XL"] as const;
 const ACCESSORY_ROOT = /phụ\s*kiện|phu\s*kien/i;
 
@@ -243,7 +243,7 @@ async function main() {
     let parentId: string | null = null;
     for (let i = 0; i < parentPath.length; i++) {
       const name = parentPath[i]!;
-      const key = `${parentId ?? "root"}:${slugify(name)}`;
+      const key: string = `${parentId ?? "root"}:${slugify(name)}`;
       if (!catCache.has(key)) {
         const id = await ensureCategory(db, name, parentId, i);
         catCache.set(key, id);

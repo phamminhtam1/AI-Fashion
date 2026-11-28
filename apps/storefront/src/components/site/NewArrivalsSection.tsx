@@ -15,13 +15,12 @@ export function NewArrivalsSection({
 }: NewArrivalsSectionProps) {
   if (!products || products.length === 0) return null;
 
-  // Display top 8 products (2 rows x 4 columns on desktop, 4 rows x 2 columns on mobile like Mishow)
   const items = products.slice(0, 8);
 
   return (
     <section className="relative w-full overflow-hidden pt-6 pb-6 md:pt-8 md:pb-8 bg-background">
       {/* Container: Khoảng cách lề 2 bên chuẩn Mishow (--container-gutter: 20px -> 32px -> 48px -> 64px) */}
-      <div className="mx-auto w-full px-4 sm:px-8 lg:px-12 xl:px-16 2xl:px-20">
+      <div className="mx-auto w-full px-2.5 sm:px-8 lg:px-12 xl:px-16 2xl:px-20">
         {/* Title Header - Bold & Centered like Mishow */}
         <div data-reveal className="mb-4 text-center md:mb-6">
           <h2 className="text-xl sm:text-2xl md:text-[28px] font-bold text-foreground">
@@ -29,14 +28,13 @@ export function NewArrivalsSection({
           </h2>
         </div>
 
-        {/* Product Grid: 4 items/row on desktop, 2 items/row on mobile (Exact 1:1 like Mishow - Lookbook Photo Tiles Only) */}
         <div
           data-reveal-group
-          className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5"
+          className="grid grid-cols-2 gap-1.5 sm:gap-4 md:grid-cols-4 lg:gap-5"
         >
           {items.map((p) => (
             <div key={p.id}>
-              <ProductCard product={p} hideInfo />
+              <ProductCard homeMobile product={p} hideInfo />
             </div>
           ))}
         </div>

@@ -11,7 +11,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -77,13 +76,18 @@ export function AiKeysManager() {
   const openCreateModal = useCallback(() => {
     setCreateForm({ provider: "kie", label: "", rawKey: "", priority: 1 });
     setTestResult(null);
-    navigate({ to: "/ai-keys/them" });
-  }, [navigate]);
+    setCreateOpen(true);
+    if (location.pathname !== "/ai-keys/them") {
+      navigate({ to: "/ai-keys/them" as unknown as "/" });
+    }
+  }, [location.pathname, navigate]);
 
   const closeCreateModal = useCallback(() => {
     setCreateOpen(false);
-    navigate({ to: "/ai-keys" });
-  }, [navigate]);
+    if (location.pathname !== "/ai-keys") {
+      navigate({ to: "/ai-keys" as unknown as "/" });
+    }
+  }, [location.pathname, navigate]);
 
   useEffect(() => {
     const route = resolveAdminPath(location.pathname);
@@ -328,7 +332,7 @@ export function AiKeysManager() {
       />
 
       {/* Metric Cards */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <section className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
         {[
           {
             label: "Tổng số khóa",
@@ -364,16 +368,16 @@ export function AiKeysManager() {
           <div
             key={m.label}
             className={cn(
-              "rounded-xs border p-5",
-              m.accent || i === 0 ? "border-accent bg-accent/25" : "border-border",
+              "rounded-2xl p-5",
+              m.accent || i === 0 ? "liquid-glass-tile-active text-white" : "liquid-glass-tile text-[#1d1d1f]",
             )}
           >
-            <p className="section-label">{m.label}</p>
-            <p className="mt-3 admin-metric"><AnimatedValue value={m.value} /></p>
+            <p className={cn("text-xs font-medium", m.accent || i === 0 ? "text-white/75" : "text-[#6e6e73]")}>{m.label}</p>
+            <p className={cn("mt-3 admin-metric", m.accent || i === 0 ? "text-white" : "text-[#1d1d1f]")}><AnimatedValue value={m.value} /></p>
             <p
               className={cn(
                 "mt-1 text-sm truncate",
-                m.accent || i === 0 ? "text-primary" : "text-muted-foreground",
+                m.accent || i === 0 ? "text-white/75" : "text-[#6e6e73]",
               )}
               title={m.note}
             >
@@ -454,7 +458,7 @@ export function AiKeysManager() {
       </div>
 
       {/* Table Content */}
-      <div className="rounded-xs border border-border/80 bg-card/60 backdrop-blur-sm shadow-sm overflow-hidden">
+      <div className="admin-table-frame overflow-hidden rounded-2xl">
         {loading ? (
           <div className="flex flex-col items-center justify-center p-12 text-sm text-muted-foreground gap-3">
             <Loader2 className="size-6 animate-spin text-primary" />
@@ -546,58 +550,45 @@ export function AiKeysManager() {
                       {/* Status */}
                       <td className="py-3 px-4">
                         {key.status === "ACTIVE" ? (
-                          <Badge
-                            variant="outline"
-                            className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 gap-1 text-xs font-medium"
-                          >
-                            <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          <span className="liquid-badge liquid-badge-green">
+                            <span className="liquid-badge-dot animate-pulse" />
                             Đang dùng
-                          </Badge>
+                          </span>
                         ) : key.status === "RATE_LIMITED" ? (
-                          <Badge
-                            variant="outline"
-                            className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1 text-xs font-medium"
-                          >
-                            <span className="size-1.5 rounded-full bg-amber-500" />
+                          <span className="liquid-badge liquid-badge-amber">
+                            <span className="liquid-badge-dot" />
                             Nghẽn 429 (Chờ)
-                          </Badge>
+                          </span>
                         ) : key.status === "EXHAUSTED" ? (
-                          <Badge
-                            variant="outline"
-                            className="border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 gap-1 text-xs font-medium"
-                          >
-                            <span className="size-1.5 rounded-full bg-rose-500" />
+                          <span className="liquid-badge liquid-badge-red">
+                            <span className="liquid-badge-dot" />
                             Hết điểm sử dụng (0)
-                          </Badge>
+                          </span>
                         ) : key.status === "REVOKED" ? (
-                          <Badge
-                            variant="outline"
-                            className="border-[#243B53]/30 bg-[#243B53]/10 text-[#1B2E42] dark:text-[#6F8BA6] gap-1 text-xs font-medium"
-                          >
+                          <span className="liquid-badge liquid-badge-red">
+                            <span className="liquid-badge-dot" />
                             Khóa bị sai / Khóa
-                          </Badge>
+                          </span>
                         ) : (
-                          <Badge
-                            variant="outline"
-                            className="border-zinc-500/30 bg-zinc-500/10 text-zinc-500 gap-1 text-xs font-medium"
-                          >
+                          <span className="liquid-badge liquid-badge-neutral">
+                            <span className="liquid-badge-dot" />
                             Tạm tắt
-                          </Badge>
+                          </span>
                         )}
                       </td>
 
                       {/* Credits Remaining with quick refresh */}
                       <td className="py-3 px-4 text-center">
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center justify-center gap-2">
                           {key.creditsRemaining !== null ? (
                             <span
                               className={cn(
-                                "tabular-nums font-semibold text-sm px-2 py-0.5 rounded",
+                                "liquid-badge min-w-[5.25rem] justify-center tabular-nums font-semibold",
                                 isExhausted
-                                  ? "bg-rose-500/10 text-rose-600"
+                                  ? "liquid-badge-red"
                                   : key.creditsRemaining < (key.provider === "openai" ? 50000 : 15)
-                                    ? "bg-amber-500/10 text-amber-600"
-                                    : "bg-emerald-500/10 text-emerald-600",
+                                    ? "liquid-badge-amber"
+                                    : "liquid-badge-green",
                               )}
                               title={
                                 key.provider === "openai"
@@ -605,6 +596,7 @@ export function AiKeysManager() {
                                   : `${key.creditsRemaining} điểm sử dụng`
                               }
                             >
+                              <span className="liquid-badge-dot" />
                               {key.provider === "openai"
                                 ? key.creditsRemaining >= 1000000
                                   ? `${(key.creditsRemaining / 1000000).toFixed(2)}M`
@@ -614,7 +606,7 @@ export function AiKeysManager() {
                                 : key.creditsRemaining}
                             </span>
                           ) : (
-                            <span className="text-muted-foreground">—</span>
+                            <span className="min-w-[5.25rem] text-center text-[#86868b]">—</span>
                           )}
 
                           <button
@@ -622,10 +614,10 @@ export function AiKeysManager() {
                             onClick={() => handleRefreshKey(key.id)}
                             disabled={isRefreshing}
                             title={`Kiểm tra lại số dư từ ${key.provider === "openai" ? "OpenAI / Codex" : "Kie.ai"}`}
-                            className="text-muted-foreground hover:text-primary transition-colors p-1 rounded hover:bg-muted"
+                            className="grid size-7 shrink-0 place-items-center rounded-full border border-black/[0.07] bg-white/70 text-[#6e6e73] shadow-[inset_0_1px_0_rgba(255,255,255,0.9)] transition-all hover:bg-white hover:text-[#1d1d1f] active:scale-95 disabled:opacity-50"
                           >
                             <RefreshCw
-                              className={cn("size-3", isRefreshing && "animate-spin text-primary")}
+                              className={cn("size-3.5", isRefreshing && "animate-spin text-[#1d1d1f]")}
                             />
                           </button>
                         </div>

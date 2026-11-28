@@ -19,7 +19,6 @@ import {
   orders,
   orderItems,
   discountCodes,
-  elaneWomanPosts,
   productMedia,
   mediaAssets,
   wishlistItems,
@@ -30,7 +29,7 @@ import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError, requestId } from "../../lib/errors.js";
 import { requireAnyPerm, requirePerm, revokeAllSessions } from "../../lib/session.js";
-import { normalizeCountSeries } from "../../lib/customer-labels.js";
+import { normalizeCountSeries, normalizeSegment } from "../../lib/customer-labels.js";
 import { readStoreSettings, writeStoreSettings, type StoreSettingsInput } from "../../lib/store-settings.js";
 import { env } from "../../env.js";
 import { z } from "zod";
@@ -73,62 +72,72 @@ adminOpsRoutes.get("/overview", async (c) => {
     fromDate && toDate
       ? sql`${customers.createdAt} >= (${rangeStart} - (${rangeEnd} - ${rangeStart})) and ${customers.createdAt} < ${rangeStart}`
       : sql`${customers.createdAt} >= ${vnTodayStart} - interval '59 days' and ${customers.createdAt} < ${vnTodayStart} - interval '29 days'`;
-  const [pub] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(products)
-    .where(eq(products.status, "published"));
-  const [draft] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(products)
-    .where(eq(products.status, "draft"));
-  const [low] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(inventoryBalances)
-    .where(sql`${inventoryBalances.onHand} - ${inventoryBalances.reserved} <= ${inventoryBalances.reorderPoint}`);
-  const [pending] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(inventoryDocuments)
-    .where(eq(inventoryDocuments.status, "draft"));
-  const [custTotal] = await db.select({ count: sql<number>`count(*)::int` }).from(customers);
-
-  const segRows = await db
-    .select({ key: customers.segment, count: sql<number>`count(*)::int` })
-    .from(customers)
-    .groupBy(customers.segment);
-  const statusRows = await db
-    .select({ key: products.status, count: sql<number>`count(*)::int` })
-    .from(products)
-    .groupBy(products.status);
-  const docTypeRows = await db
-    .select({ key: inventoryDocuments.type, count: sql<number>`count(*)::int` })
-    .from(inventoryDocuments)
-    .groupBy(inventoryDocuments.type);
-
-  const lowByCat = await db
-    .select({
-      category_name: categories.name,
-      sku_count: sql<number>`count(*)::int`,
-    })
-    .from(inventoryBalances)
-    .innerJoin(productVariants, eq(productVariants.id, inventoryBalances.variantId))
-    .innerJoin(products, eq(products.id, productVariants.productId))
-    .innerJoin(categories, eq(categories.id, products.primaryCategoryId))
-    .where(sql`${inventoryBalances.onHand} - ${inventoryBalances.reserved} <= ${inventoryBalances.reorderPoint}`)
-    .groupBy(categories.id, categories.name)
-    .orderBy(sql`count(*) desc`)
-    .limit(8);
-
-  const recentDocs = await db
-    .select({
-      id: inventoryDocuments.id,
-      code: inventoryDocuments.code,
-      type: inventoryDocuments.type,
-      status: inventoryDocuments.status,
-      created_at: inventoryDocuments.createdAt,
-    })
-    .from(inventoryDocuments)
-    .orderBy(desc(inventoryDocuments.createdAt))
-    .limit(5);
+  const [
+    [pub],
+    [draft],
+    [low],
+    [pending],
+    [custTotal],
+    segRows,
+    statusRows,
+    docTypeRows,
+    lowByCat,
+    recentDocs,
+  ] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(products)
+      .where(eq(products.status, "published")),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(products)
+      .where(eq(products.status, "draft")),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(inventoryBalances)
+      .where(sql`${inventoryBalances.onHand} - ${inventoryBalances.reserved} <= ${inventoryBalances.reorderPoint}`),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(inventoryDocuments)
+      .where(eq(inventoryDocuments.status, "draft")),
+    db.select({ count: sql<number>`count(*)::int` }).from(customers),
+    db
+      .select({ key: customers.segment, count: sql<number>`count(*)::int` })
+      .from(customers)
+      .groupBy(customers.segment),
+    db
+      .select({ key: products.status, count: sql<number>`count(*)::int` })
+      .from(products)
+      .groupBy(products.status),
+    db
+      .select({ key: inventoryDocuments.type, count: sql<number>`count(*)::int` })
+      .from(inventoryDocuments)
+      .groupBy(inventoryDocuments.type),
+    db
+      .select({
+        category_name: categories.name,
+        sku_count: sql<number>`count(*)::int`,
+      })
+      .from(inventoryBalances)
+      .innerJoin(productVariants, eq(productVariants.id, inventoryBalances.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .innerJoin(categories, eq(categories.id, products.primaryCategoryId))
+      .where(sql`${inventoryBalances.onHand} - ${inventoryBalances.reserved} <= ${inventoryBalances.reorderPoint}`)
+      .groupBy(categories.id, categories.name)
+      .orderBy(sql`count(*) desc`)
+      .limit(8),
+    db
+      .select({
+        id: inventoryDocuments.id,
+        code: inventoryDocuments.code,
+        type: inventoryDocuments.type,
+        status: inventoryDocuments.status,
+        created_at: inventoryDocuments.createdAt,
+      })
+      .from(inventoryDocuments)
+      .orderBy(desc(inventoryDocuments.createdAt))
+      .limit(5),
+  ]);
 
   // Orders, revenue & trends
   let totalRevenueVnd = 0;
@@ -733,30 +742,6 @@ adminOpsRoutes.get("/overview", async (c) => {
     // fallback
   }
 
-  // 8. Recent ÉLANEwoman posts
-  let recentPosts: Array<{ id: string; title: string; image_url?: string | null; views: number; status: string }> = [];
-  try {
-    const postRows = await db
-      .select({
-        id: elaneWomanPosts.id,
-        title: elaneWomanPosts.title,
-        imageUrl: elaneWomanPosts.imageUrl,
-        status: elaneWomanPosts.status,
-      })
-      .from(elaneWomanPosts)
-      .orderBy(desc(elaneWomanPosts.createdAt))
-      .limit(5);
-
-    recentPosts = postRows.map((p) => ({
-      id: p.id,
-      title: p.title || "Bài đăng ÉLANEwoman",
-      image_url: p.imageUrl,
-      views: 0,
-      status: p.status,
-    }));
-  } catch {
-    // fallback
-  }
   return c.json({
     published_products: pub?.count ?? 0,
     draft_products: draft?.count ?? 0,
@@ -794,10 +779,9 @@ adminOpsRoutes.get("/overview", async (c) => {
     items_sold_by_day: itemsSoldByDay,
     sales_channels: salesChannels,
     active_promotions: activePromotions,
-    recent_posts: recentPosts,
     customers_by_segment: normalizeCountSeries(
-      segRows.map((r) => ({ key: r.key, count: Number(r.count) })),
-      ["new", "loyal", "vip"],
+      segRows.map((r) => ({ key: normalizeSegment(r.key), count: Number(r.count) })),
+      ["white", "silver", "golden", "platinum", "black"],
     ).map(({ key, count }) => ({ segment: key, count })),
     products_by_status: normalizeCountSeries(
       statusRows.map((r) => ({ key: r.key, count: Number(r.count) })),

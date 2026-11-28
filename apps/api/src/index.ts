@@ -1,10 +1,10 @@
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { createDb } from "@elane/db";
 import fs from "node:fs";
-import path from "node:path";
 import { env } from "./env.js";
 import { ApiError, ensureRequestId, errorBody } from "./lib/errors.js";
 import {
@@ -24,8 +24,8 @@ import { adminMediaRoutes } from "./routes/admin/media.js";
 import { adminCustomerRoutes } from "./routes/admin/customers.js";
 import { adminOrderRoutes } from "./routes/admin/orders.js";
 import { adminDiscountCodeRoutes } from "./routes/admin/discount-codes.js";
-import { adminElaneWomanRoutes } from "./routes/admin/elane-woman.js";
 import { adminCollectionRoutes } from "./routes/admin/collections.js";
+import { adminBannerRoutes } from "./routes/admin/banners.js";
 import { adminAiKeyRoutes } from "./routes/admin/ai-keys.js";
 import { adminReviewRoutes } from "./routes/admin/reviews.js";
 import {
@@ -86,9 +86,12 @@ app.use(
   }),
 );
 
+app.use("*", compress());
+
 app.use("*", attachDb(db));
-app.use("*", attachUser);
-app.use("*", attachCustomer);
+app.use("/api/v1/admin/*", attachUser);
+app.use("/api/v1/me/*", attachCustomer);
+app.use("/api/v1/store/*", attachCustomer);
 
 app.get("/health", (c) => c.json({ ok: true }));
 
@@ -113,8 +116,8 @@ app.route("/api/v1/admin/inventory", adminInventoryRoutes);
 app.route("/api/v1/admin/customers", adminCustomerRoutes);
 app.route("/api/v1/admin/orders", adminOrderRoutes);
 app.route("/api/v1/admin/discount-codes", adminDiscountCodeRoutes);
-app.route("/api/v1/admin/elane-woman", adminElaneWomanRoutes);
 app.route("/api/v1/admin/collections", adminCollectionRoutes);
+app.route("/api/v1/admin/banners", adminBannerRoutes);
 app.route("/api/v1/admin/ai-keys", adminAiKeyRoutes);
 app.route("/api/v1/admin/reviews", adminReviewRoutes);
 app.route("/api/v1/admin", adminOpsRoutes);
@@ -124,6 +127,13 @@ app.route("/api/v1/admin", adminOpsRoutes);
 setInterval(() => {
   void publishDueSocialContent(db);
 }, 30_000).unref();
+
+app.use("/media/*", async (c, next) => {
+  await next();
+  if (c.res.ok) {
+    c.res.headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+  }
+});
 
 app.use(
   "/media/*",

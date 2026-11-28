@@ -230,13 +230,57 @@ async function runCustomer(index, catalog, collectionItems, orderProductPool) {
   return { ...activity, wishlistAdds: wishlistAdds.length, orders: orderNumbers.length, ordersByMethod, ordersSkippedNoStock };
 }
 
-const reviewTexts = [
-  { title: "Mặc lên rất đẹp", comment: "Vải mềm, form vừa người và đường may chỉn chu. Mình sẽ tiếp tục ủng hộ shop." },
-  { title: "Đúng như hình", comment: "Màu sắc giống ảnh, chất vải mặc thoải mái. Giao hàng xong mới có thời gian đánh giá." },
-  { title: "Hài lòng", comment: "Sản phẩm đẹp, đóng gói cẩn thận. Kích thước đúng với mô tả." },
-  { title: "Form xinh", comment: "Kiểu dáng dễ mặc, chất liệu ổn trong tầm giá. Mình khá hài lòng." },
-  { title: "Sẽ mua thêm", comment: "Nhận hàng đầy đủ, sản phẩm đúng mẫu và mặc lên vừa vặn." },
+const reviewTitles = [
+  "Form xinh ghê", "Màu ngoài đời mê hơn", "Ưng nha", "Chốt đơn không hối hận",
+  "Đi làm mặc quá ổn", "Mặc cả ngày vẫn thoải mái", "Nhận hàng thử liền và ưng",
+  "Nhìn đơn giản mà cuốn", "Đúng gu mình luôn", "Vải mềm, không bị bí",
+  "Xứng đáng trong tầm giá", "Phối đồ dễ cực", "Lên ảnh cũng xinh",
+  "Sẽ quay lại mua thêm", "Mẫu này đáng thử", "Mặc lên nhìn gọn gàng",
+  "Xinh hơn tưởng tượng", "Lần đầu mua mà ưng", "Đỉnh hơn mong đợi",
+  "Mặc lên có vibe hẳn", "Tủ đồ cần em này", "Mua về mặc liền mấy hôm",
+  "Chất lượng ổn áp", "Nhìn vậy mà dễ phối",
 ];
+const reviewComments = [
+  "Vải sờ mềm, mặc lên nhẹ người. Form vừa vặn nên đi làm hay đi chơi đều hợp.",
+  "Màu nhận được khá sát ảnh, lên đồ nhìn sáng da. Mình phối với quần jeans là xong outfit.",
+  "Đường may gọn, không có chỉ thừa. Mặc cả buổi vẫn thoải mái, không bị cứng form.",
+  "Ban đầu hơi phân vân nhưng nhận hàng thấy đáng tiền nha. Chắc sẽ xem thêm mẫu khác.",
+  "Form lên người xinh hơn mình nghĩ, phần vai với eo nhìn cân đối. Bạn nào thích kiểu thanh lịch sẽ mê.",
+  "Chất vải mặc mát, không mỏng tang. Thời tiết nóng vẫn thấy ổn áp.",
+  "Đóng gói cẩn thận, mở ra không bị nhăn nhiều. Giặt thử rồi vải vẫn giữ dáng.",
+  "Mặc đi làm được, cuối tuần phối thêm phụ kiện cũng xinh. Một món khá dễ dùng trong tủ đồ.",
+  "Mình chọn đúng size theo bảng nên mặc vừa. Vai không bị rộng, phần thân cũng không bó quá.",
+  "Ảnh shop chụp sao thì hàng gần như vậy. Màu ngoài ánh sáng tự nhiên nhìn còn xinh hơn.",
+  "Chất liệu mềm, mặc không cọ da. Ngồi làm việc lâu vẫn dễ chịu.",
+  "Mặc lên nhìn gọn gàng mà không bị già. Mix với giày bệt hay sneaker đều hợp.",
+  "Kiểu dáng basic nhưng có điểm nhấn, mặc nhiều dịp được. Mình thấy giá vậy khá hợp lý.",
+  "Nhận hàng đủ và đúng mẫu. Form không y chang người mẫu nhưng lên dáng mình vẫn đẹp.",
+  "Mình thích nhất phần chất vải với màu. Đi cả ngày không thấy bí, chắc chắn sẽ mặc nhiều.",
+  "Lần đầu mua ở shop, trải nghiệm ổn nha. Sản phẩm như mô tả, đóng gói cũng gọn gàng.",
+  "Mẫu này phối đồ nhàn thật, sáng vội lấy mặc vẫn nhìn chỉn chu. Khá đáng để đầu tư.",
+  "Vải có độ đứng vừa phải, lên form đẹp. Mình cao 1m58 mặc thấy chiều dài ổn.",
+  "Màu hơi khác một chút dưới đèn trong nhà nhưng ra ngoài trời thì giống ảnh hơn. Tổng thể vẫn ưng.",
+  "Phần tay/eo lên dáng đẹp, không bị vướng khi vận động. Mình mặc đi gặp bạn được khen.",
+  "Hàng tới nguyên vẹn, không mùi khó chịu. Mặc thử thấy nhẹ và dễ cử động.",
+  "Mình thường khó chọn size online mà mẫu này vừa khá chuẩn. Nên xem bảng size trước khi chốt nha.",
+  "Thiết kế nhìn đơn giản nhưng mặc lên có gu. Thêm túi nhỏ là đi cà phê được luôn.",
+  "Vải đẹp trong tầm giá, đường chỉ đều. Mình đã giặt nhẹ một lần và chưa thấy bai hay xù.",
+  "Mặc lên tôn dáng nhưng không quá ôm. Mình thích kiểu vừa thoải mái vừa nhìn gọn này.",
+  "Shop giao đúng mẫu, đúng size. Hơi chờ thêm một chút nhưng nhận hàng thấy ổn nên vẫn hài lòng.",
+  "Màu này phối được nhiều đồ hơn mình nghĩ. Mặc với tông trung tính nhìn rất xinh.",
+  "Sản phẩm đúng mô tả, chất vải không quá dày nên mặc trong nhà hay ngoài trời đều được.",
+  "Form đẹp, mặc lên không cần chỉnh nhiều. Bạn nào thích style nhẹ nhàng có thể tham khảo.",
+  "Mình mua để đi làm mà cuối cùng cuối tuần cũng mặc luôn. Dễ phối và không kén dịp.",
+  "Có một chút chỉ thừa nhỏ nhưng xử lý được, còn lại form với chất vải đều ổn. Cho shop 4 sao nha.",
+  "Màu đẹp, chất liệu ổn. Nếu thích mặc rộng thì cân nhắc lên một size, còn mình mặc vừa thì chọn đúng size.",
+  "Outfit nhìn có điểm nhấn hơn hẳn. Mặc lên thấy tự tin, chắc sẽ săn thêm màu khác nếu có.",
+  "Nhận hàng xong thử ngay, form vừa và không bị cấn. Khá bất ngờ vì mặc thoải mái vậy.",
+  "Mẫu này nhìn ngoài đời không bị quá cầu kỳ, đúng kiểu mặc được lâu dài. Mình khá thích.",
+];
+
+function makeReview() {
+  return { title: pick(reviewTitles), comment: pick(reviewComments) };
+}
 
 async function reviewDeliveredOrders(index) {
   cookieJar.clear();
@@ -256,10 +300,10 @@ async function reviewDeliveredOrders(index) {
     const eligible = (details.items ?? []).filter((item) => !item.review);
     // Review up to two different line items per delivered order for natural activity volume.
     for (const item of eligible.sort(() => Math.random() - 0.5).slice(0, randomInt(1, 2))) {
-      const text = pick(reviewTexts);
+      const text = makeReview();
       await request("/me/reviews", {
         method: "POST",
-        body: JSON.stringify({ order_item_id: item.id, rating: randomInt(4, 5), ...text }),
+        body: JSON.stringify({ order_item_id: item.id, rating: Math.random() < 0.18 ? 4 : 5, ...text }),
       });
       reviewed++;
     }

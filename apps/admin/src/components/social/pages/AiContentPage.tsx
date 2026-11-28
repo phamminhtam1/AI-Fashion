@@ -7,7 +7,6 @@ import { cn } from "@/lib/utils";
 import {
   AUDIENCES,
   CAMPAIGN_GOALS,
-  CH_NAME,
   CTAS,
   GOALS,
   MOCK_PRODUCTS,
@@ -22,7 +21,7 @@ import {
   type Variant,
 } from "../mock";
 import type { AiPreset, ChannelId, SocialCtx } from "../types";
-import { PageHeader, Stepper, card, vnd } from "../ui";
+import { PageHeader, Stepper, card } from "../ui";
 import {
   AiInputPanel,
   AiResultPanel,
@@ -145,7 +144,6 @@ export function AiContentPage({ ctx }: { ctx: SocialCtx }) {
   const [catalogProducts, setCatalogProducts] = useState<Product[]>(MOCK_PRODUCTS);
   const [catalogCollections, setCatalogCollections] = useState<Collection[]>([]);
   const [selectedCollection, setSelectedCollection] = useState<Collection | null>(null);
-  const [loadingCatalog, setLoadingCatalog] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerMode, setPickerMode] = useState<"ai" | "manual">("ai");
   /** Thiết lập gắn thẻ sản phẩm (từ popup chọn sản phẩm). */
@@ -206,7 +204,6 @@ export function AiContentPage({ ctx }: { ctx: SocialCtx }) {
   // 2. Tải danh mục sản phẩm và bộ sưu tập thật từ hệ thống ÉLANE
   useEffect(() => {
     let alive = true;
-    setLoadingCatalog(true);
     Promise.all([
       adminApi.products({ limit: 200, status: "published" }).catch((err) => {
         console.warn("Could not fetch real products:", err);
@@ -295,9 +292,6 @@ export function AiContentPage({ ctx }: { ctx: SocialCtx }) {
           }));
           setCatalogCollections(mappedCollections);
         }
-      })
-      .finally(() => {
-        if (alive) setLoadingCatalog(false);
       });
 
     return () => {
@@ -815,7 +809,7 @@ export function AiContentPage({ ctx }: { ctx: SocialCtx }) {
             <Button
               variant="outline"
               disabled={saving}
-              onClick={() => void submit(false)}
+              onClick={() => void submit("draft")}
               className="gap-2"
             >
               <Save className="size-4" />
@@ -874,11 +868,11 @@ export function AiContentPage({ ctx }: { ctx: SocialCtx }) {
                     className={cn(
                       "flex items-center gap-3 rounded-lg border p-4 text-left transition-colors",
                       on
-                        ? "border-[#243B53] bg-[#EAF0F6] ring-1 ring-[#243B53]"
-                        : "border-slate-200 hover:border-[#C4D3E1]",
+                        ? "border-[#1d1d1f] bg-[#f2f2f5] ring-1 ring-[#1d1d1f]"
+                        : "border-slate-200 hover:border-[#c7ccd4]",
                     )}
                   >
-                    <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-[#EAF0F6] text-[#243B53]">
+                    <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-[#f2f2f5] text-[#1d1d1f]">
                       <Icon className="size-6" />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -888,10 +882,10 @@ export function AiContentPage({ ctx }: { ctx: SocialCtx }) {
                     <span
                       className={cn(
                         "grid size-5 shrink-0 place-items-center rounded-full border-2",
-                        on ? "border-[#243B53]" : "border-slate-300",
+                        on ? "border-[#1d1d1f]" : "border-slate-300",
                       )}
                     >
-                      {on && <span className="size-2.5 rounded-full bg-[#243B53]" />}
+                      {on && <span className="size-2.5 rounded-full bg-[#1d1d1f]" />}
                     </span>
                   </button>
                 );
@@ -1041,15 +1035,15 @@ export function AiContentPage({ ctx }: { ctx: SocialCtx }) {
           aria-label="Đang gửi bài viết"
         >
           <div className="flex w-full max-w-xs flex-col items-center rounded-2xl border border-white/70 bg-white px-6 py-5 text-center shadow-2xl">
-            <span className="grid size-12 place-items-center rounded-full bg-[#DCE6F0] text-[#243B53]">
+            <span className="grid size-12 place-items-center rounded-full bg-[#f2f2f5] text-[#1d1d1f]">
               <Loader2 className="size-6 animate-spin" />
             </span>
             <p className="mt-3 text-sm font-semibold text-slate-900">Đang gửi bài viết…</p>
             <p className="mt-1 text-xs leading-5 text-slate-500">
               Đang lưu nội dung và chờ hệ thống xử lý. Vui lòng không đóng trang.
             </p>
-            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#DCE6F0]">
-              <span className="block h-full w-2/5 animate-pulse rounded-full bg-[#243B53]" />
+            <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-[#f2f2f5]">
+              <span className="block h-full w-2/5 animate-pulse rounded-full bg-[#1d1d1f]" />
             </div>
           </div>
         </div>

@@ -15,8 +15,8 @@ import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <div className="glass-elevated max-w-md rounded-3xl p-8 text-center">
         <h1 className="text-foreground admin-page-title">404</h1>
         <h2 className="mt-4 text-foreground admin-section-title">Không tìm thấy trang</h2>
         <p className="mt-2 text-sm text-muted-foreground">
@@ -25,7 +25,7 @@ function NotFoundComponent() {
         <div className="mt-6">
           <Link
             to="/"
-            className="inline-flex items-center justify-center rounded-xs bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
           >
             Về trang chủ
           </Link>
@@ -43,8 +43,8 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <div className="glass-elevated max-w-md rounded-3xl p-8 text-center">
         <h1 className="text-foreground admin-page-title">Không thể tải trang</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Đã xảy ra lỗi. Bạn có thể thử tải lại hoặc quay về trang chủ.
@@ -55,13 +55,13 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
               router.invalidate();
               reset();
             }}
-            className="inline-flex items-center justify-center rounded-xs bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="inline-flex items-center justify-center rounded-xl bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
           >
             Thử lại
           </button>
           <a
             href="/"
-            className="inline-flex items-center justify-center rounded-xs border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+            className="inline-flex items-center justify-center rounded-xl border border-black/[0.09] bg-white/75 px-5 py-2.5 text-sm font-medium text-foreground backdrop-blur-md transition-colors hover:bg-white"
           >
             Về trang chủ
           </a>
@@ -89,7 +89,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300..800;1,14..32,300..800&display=swap",
       },
     ],
   }),

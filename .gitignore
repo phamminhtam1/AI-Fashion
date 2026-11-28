@@ -24,3 +24,6 @@ packages/*/.env.*
 .tmp/
 skills-lock.json
 outputs/
+scratch/
+.wrangler/
+*.tsbuildinfo

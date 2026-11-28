@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi, type SocialContentItem, type SocialOverview, type SocialPlatformSettings } from "@/lib/api";
-import { MOCK_CHANNELS, newAccount } from "./social/mock";
+import { newAccount } from "./social/mock";
 import type { AiPreset, ChannelAccount, ChannelId, ConfigTab, GoOptions, SocialCtx, SocialPage } from "./social/types";
 import { DashboardPage } from "./social/pages/DashboardPage";
 import { ConnectPage } from "./social/pages/ConnectPage";
@@ -161,7 +161,7 @@ export function SocialCommerceManager({ page: controlled, onPageChange, initialP
     catch (error) { toast.error(error instanceof Error ? error.message : "AI chưa thể trả lời lại"); }
   }, [load]);
 
-  if (loading) return <div className="grid min-h-[460px] place-items-center"><Loader2 className="size-7 animate-spin text-[#243B53]" /></div>;
+  if (loading) return <div className="grid min-h-[460px] place-items-center"><Loader2 className="size-7 animate-spin text-[#1d1d1f]" /></div>;
 
   const ctx: SocialCtx = {
     permissions, canChannelWrite, canContentWrite, canPublish,

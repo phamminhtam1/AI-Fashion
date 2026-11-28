@@ -6,7 +6,7 @@
  * Examples:
  *   npx tsx apps/api/src/scripts/fill-out-of-stock.ts
  *   npx tsx apps/api/src/scripts/fill-out-of-stock.ts --apply
- *   npx tsx apps/api/src/scripts/fill-out-of-stock.ts --apply --min=15 --max=50
+ *   npx tsx apps/api/src/scripts/fill-out-of-stock.ts --apply --min=5 --max=50
  *   npx tsx apps/api/src/scripts/fill-out-of-stock.ts --apply --limit=100
  *   npx tsx apps/api/src/scripts/fill-out-of-stock.ts --apply --only=BJD93857
  */
@@ -113,6 +113,7 @@ async function main() {
       sku: productVariants.sku,
       productId: products.id,
       productName: products.name,
+      priceVnd: productVariants.priceVnd,
       sizeCode: sizes.code,
       sizeLabel: sizes.label,
       onHand: inventoryBalances.onHand,
@@ -156,7 +157,7 @@ async function main() {
 
   for (const row of candidates.slice(0, 100)) {
     console.log(
-      `${row.sku} | ${row.productName} | size=${row.sizeLabel} | available=${row.available ?? 0} -> +${stableQty(row.variantId, min, max)}`,
+      `${row.sku} | ${row.productName} | size=${row.sizeLabel} | available=${row.available ?? 0} -> +${stableQty(row.variantId, min, max)} @ cost=${Math.round(row.priceVnd * 0.4)} (60% below ${row.priceVnd})`,
     );
   }
 
@@ -191,7 +192,7 @@ async function main() {
           status: "posted",
           sourceWarehouseId: null,
           targetWarehouseId: warehouse.id,
-          reason: `Auto fill out-of-stock variants ${min}-${max} units/size`,
+          reason: `Restock out-of-stock variants ${min}-${max} units/size; unit cost 60% below selling price`,
           requestedBy: actor!.id,
           approvedBy: actor!.id,
           postedAt: new Date(),
@@ -204,6 +205,7 @@ async function main() {
 
       for (const row of chunk) {
         const qty = stableQty(row.variantId, min, max);
+        const unitCostVnd = Math.round(row.priceVnd * 0.4);
 
         const [balance] = await tx
           .select()
@@ -252,7 +254,7 @@ async function main() {
             documentId: doc!.id,
             variantId: row.variantId,
             qty,
-            unitCostVnd: null,
+            unitCostVnd,
             direction: "in",
           })
           .returning();
@@ -262,7 +264,7 @@ async function main() {
           warehouseId: warehouse.id,
           variantId: row.variantId,
           deltaQty: qty,
-          unitCostVnd: null,
+          unitCostVnd,
           operationKey: `auto-stock:${doc!.id}:${row.variantId}`,
         });
 

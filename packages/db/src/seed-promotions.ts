@@ -8,9 +8,11 @@ async function seedPromotions() {
   console.log("Seeding discount codes...");
 
   // Find admin account
-  const admin = await db.query.accounts?.findFirst({
-    where: eq(accounts.role, "admin"),
-  }).catch(() => null);
+  const [admin] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.email, "admin@elane.local"))
+    .limit(1);
 
   const adminId = admin?.id ?? null;
 

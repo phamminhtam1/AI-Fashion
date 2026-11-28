@@ -3,6 +3,8 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   accounts,
+  categories,
+  colors,
   employees,
   inventoryBalances,
   inventoryDocuments,
@@ -72,6 +74,7 @@ adminInventoryRoutes.get("/", async (c) => {
   const rows = await db
     .select({
       warehouse_id: inventoryBalances.warehouseId,
+      warehouse_code: warehouses.code,
       variant_id: inventoryBalances.variantId,
       sku: productVariants.sku,
       barcode: productVariants.barcode,
@@ -80,18 +83,24 @@ adminInventoryRoutes.get("/", async (c) => {
       product_id: products.id,
       colorway_id: productVariants.colorwayId,
       product_name: products.name,
-      color_name: sql<string>`'Màu ' || (${productColorways.sortOrder} + 1)`,
+      category_name: categories.name,
+      color_name: sql<string>`COALESCE(NULLIF(${productColorways.name}, ''), ${colors.name}, 'Màu ' || (${productColorways.sortOrder} + 1))`,
+      color_hex: sql<string | null>`COALESCE(NULLIF(${productColorways.colorHex}, ''), ${colors.hex})`,
       size_code: sizes.code,
       size_label: sizes.label,
+      size_sort_order: sizes.sortOrder,
       on_hand: inventoryBalances.onHand,
       reserved: inventoryBalances.reserved,
       available: sql<number>`${inventoryBalances.onHand} - ${inventoryBalances.reserved}`,
       reorder_point: inventoryBalances.reorderPoint,
     })
     .from(inventoryBalances)
+    .innerJoin(warehouses, eq(warehouses.id, inventoryBalances.warehouseId))
     .innerJoin(productVariants, eq(productVariants.id, inventoryBalances.variantId))
     .innerJoin(products, eq(products.id, productVariants.productId))
+    .leftJoin(categories, eq(categories.id, products.primaryCategoryId))
     .innerJoin(productColorways, eq(productColorways.id, productVariants.colorwayId))
+    .leftJoin(colors, eq(colors.id, productColorways.colorId))
     .innerJoin(sizes, eq(sizes.id, productVariants.sizeId))
     .where(
       and(
@@ -99,7 +108,7 @@ adminInventoryRoutes.get("/", async (c) => {
         eq(productVariants.status, "active"),
       ),
     )
-    .orderBy(products.name, productVariants.sku);
+    .orderBy(products.name, productColorways.sortOrder, sizes.sortOrder, productVariants.sku);
 
   // Fetch product and colorway images
   const productIds = Array.from(new Set(rows.map((r) => r.product_id)));
@@ -228,13 +237,14 @@ adminInventoryRoutes.get("/documents/:id", async (c) => {
       price_vnd: productVariants.priceVnd,
       sku: productVariants.sku,
       product_name: products.name,
-      color_name: sql<string>`'Màu ' || (${productColorways.sortOrder} + 1)`,
+      color_name: sql<string>`COALESCE(NULLIF(${productColorways.name}, ''), ${colors.name}, 'Màu ' || (${productColorways.sortOrder} + 1))`,
       size_label: sizes.label,
     })
     .from(inventoryDocumentLines)
     .innerJoin(productVariants, eq(productVariants.id, inventoryDocumentLines.variantId))
     .innerJoin(products, eq(products.id, productVariants.productId))
     .innerJoin(productColorways, eq(productColorways.id, productVariants.colorwayId))
+    .leftJoin(colors, eq(colors.id, productColorways.colorId))
     .innerJoin(sizes, eq(sizes.id, productVariants.sizeId))
     .where(eq(inventoryDocumentLines.documentId, docs[0].id));
 
@@ -669,4 +679,145 @@ adminInventoryRoutes.delete("/documents/:id", async (c) => {
   });
 
   return c.json({ id: docs[0].id, deleted: true, reversed_stock: posted });
+});
+
+adminInventoryRoutes.get("/movements", async (c) => {
+  requirePerm(c.get("user")!, "inventory.read");
+  const db = c.get("db");
+  const queryParse = z
+    .object({
+      product_id: z.string().uuid().optional(),
+      variant_id: z.string().uuid().optional(),
+      limit: z.coerce.number().int().min(1).max(200).default(60),
+    })
+    .safeParse({
+      product_id: c.req.query("product_id") || undefined,
+      variant_id: c.req.query("variant_id") || undefined,
+      limit: c.req.query("limit") || undefined,
+    });
+  if (!queryParse.success) {
+    throw new ApiError(400, "validation_error", "Tham số truy vấn thẻ kho không hợp lệ");
+  }
+
+  const { product_id: productId, variant_id: variantId, limit } = queryParse.data;
+  const conds = [];
+  if (productId) conds.push(eq(products.id, productId));
+  if (variantId) conds.push(eq(stockMovements.variantId, variantId));
+
+  const rows = await db
+    .select({
+      id: stockMovements.id,
+      created_at: stockMovements.createdAt,
+      delta_qty: stockMovements.deltaQty,
+      unit_cost_vnd: stockMovements.unitCostVnd,
+      variant_id: stockMovements.variantId,
+      sku: productVariants.sku,
+      product_id: products.id,
+      product_name: products.name,
+      color_name: sql<string>`COALESCE(NULLIF(${productColorways.name}, ''), ${colors.name}, 'Màu ' || (${productColorways.sortOrder} + 1))`,
+      color_hex: sql<string | null>`COALESCE(NULLIF(${productColorways.colorHex}, ''), ${colors.hex})`,
+      size_label: sizes.label,
+      document_id: inventoryDocuments.id,
+      document_code: inventoryDocuments.code,
+      document_type: inventoryDocuments.type,
+      document_reason: inventoryDocuments.reason,
+      requested_by: inventoryDocuments.requestedBy,
+      approved_by: inventoryDocuments.approvedBy,
+    })
+    .from(stockMovements)
+    .innerJoin(productVariants, eq(productVariants.id, stockMovements.variantId))
+    .innerJoin(products, eq(products.id, productVariants.productId))
+    .innerJoin(productColorways, eq(productColorways.id, productVariants.colorwayId))
+    .leftJoin(colors, eq(colors.id, productColorways.colorId))
+    .innerJoin(sizes, eq(sizes.id, productVariants.sizeId))
+    .leftJoin(inventoryDocumentLines, eq(inventoryDocumentLines.id, stockMovements.documentLineId))
+    .leftJoin(inventoryDocuments, eq(inventoryDocuments.id, inventoryDocumentLines.documentId))
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(stockMovements.createdAt))
+    .limit(limit);
+
+  const actors = await resolveInventoryActors(
+    db,
+    rows.flatMap((row) => [row.approved_by, row.requested_by]),
+  );
+
+  return c.json({
+    items: rows.map((row) => {
+      const actor = (row.approved_by ? actors.get(row.approved_by) : null) ??
+        (row.requested_by ? actors.get(row.requested_by) : null);
+      return {
+        id: row.id,
+        created_at: row.created_at,
+        delta_qty: row.delta_qty,
+        unit_cost_vnd: row.unit_cost_vnd,
+        variant_id: row.variant_id,
+        sku: row.sku,
+        product_id: row.product_id,
+        product_name: row.product_name,
+        color_name: row.color_name,
+        color_hex: row.color_hex,
+        size_label: row.size_label,
+        document_id: row.document_id ?? null,
+        document_code: row.document_code ?? null,
+        document_type: row.document_type ?? null,
+        document_reason: row.document_reason ?? null,
+        actor_name: actor?.name ?? null,
+      };
+    }),
+  });
+});
+
+adminInventoryRoutes.patch("/reorder-point", async (c) => {
+  const user = c.get("user")!;
+  const allowed =
+    user.permissions.includes("*") ||
+    user.permissions.includes("inventory.receive") ||
+    user.permissions.includes("inventory.adjust.request") ||
+    user.permissions.includes("inventory.adjust.approve");
+  if (!allowed) {
+    throw new ApiError(403, "forbidden", "Không có quyền cập nhật mức đặt lại");
+  }
+
+  const body = z
+    .object({
+      variant_id: z.string().uuid(),
+      reorder_point: z.number().int().min(0).max(99999),
+    })
+    .safeParse(await c.req.json());
+  if (!body.success) {
+    throw new ApiError(400, "validation_error", "Dữ liệu mức đặt lại không hợp lệ");
+  }
+
+  const db = c.get("db");
+  const wh = await db.select().from(warehouses).where(eq(warehouses.code, "MAIN")).limit(1);
+  if (!wh[0]) throw new ApiError(500, "config_error", "Chưa có kho MAIN");
+
+  const [updated] = await db
+    .update(inventoryBalances)
+    .set({ reorderPoint: body.data.reorder_point, updatedAt: new Date() })
+    .where(
+      and(
+        eq(inventoryBalances.warehouseId, wh[0].id),
+        eq(inventoryBalances.variantId, body.data.variant_id),
+      ),
+    )
+    .returning();
+
+  if (!updated) {
+    throw new ApiError(404, "not_found", "Không tìm thấy tồn kho cho biến thể này");
+  }
+
+  await db.insert(auditLogs).values({
+    actorAccountId: user.accountId,
+    action: "inventory.update_reorder_point",
+    resourceType: "inventory_balance",
+    resourceId: body.data.variant_id,
+    beforeRedacted: { reorder_point: body.data.reorder_point },
+    requestId: requestId(c),
+  });
+
+  return c.json({
+    variant_id: updated.variantId,
+    reorder_point: updated.reorderPoint,
+  });
 });

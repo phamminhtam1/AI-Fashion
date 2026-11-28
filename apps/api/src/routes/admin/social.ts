@@ -760,7 +760,6 @@ adminSocialRoutes.post("/content/:id/unapprove", async (c) => {
 adminSocialRoutes.delete("/content/:id", async (c) => {
   requirePerm(c.get("user")!, "content.write");
   const id = c.req.param("id");
-  const force = c.req.query("force") === "true";
   const db = c.get("db");
   const existing = (await db.select().from(socialContentItems).where(eq(socialContentItems.id, id)).limit(1))[0];
   if (!existing) throw new ApiError(404, "not_found", "Không tìm thấy nội dung");

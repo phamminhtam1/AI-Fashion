@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Worker, type Job } from "bullmq";
 import { createDb } from "@elane/db";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { env } from "../env.js";
 import { ApiError } from "../lib/errors.js";
 import { mediaPublicUrl, uploadMediaObject } from "../lib/media-storage.js";
