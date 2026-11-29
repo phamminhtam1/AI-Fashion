@@ -9,6 +9,7 @@ import { ApiError, requestId } from "../../lib/errors.js";
 import { requirePerm } from "../../lib/session.js";
 import { normalizeCouponCode } from "../../lib/discount-codes.js";
 import { mediaPublicUrl, uploadMediaObject } from "../../lib/media-storage.js";
+import { optimizeImageForUpload } from "../../lib/image-optimize.js";
 
 export const adminDiscountCodeRoutes = new Hono<AppVars>();
 adminDiscountCodeRoutes.use("*", requireAuth);
@@ -123,9 +124,9 @@ adminDiscountCodeRoutes.post("/upload", async (c) => {
     throw new ApiError(400, "validation_error", "File ảnh không hợp lệ");
   }
 
-  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
-  const objectKey = `promotions/${randomUUID()}.${ext}`;
-  await uploadMediaObject(objectKey, buf, mime);
+  const optimized = await optimizeImageForUpload(buf, mime);
+  const objectKey = `promotions/${randomUUID()}.${optimized.ext}`;
+  await uploadMediaObject(objectKey, optimized.buffer, optimized.contentType);
 
   const url = mediaPublicUrl(objectKey);
   return c.json({ url, object_key: objectKey }, 201);

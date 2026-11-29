@@ -87,35 +87,33 @@ export function ElaneDiscountPopup({
     <>
       {/* ===== Floating Side Tab (Image 1) ===== */}
       {isTabVisible && !isOpen && (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={handleOpenModal}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") handleOpenModal();
-          }}
-          aria-label="Nhận mã giảm giá 10%"
-          className="fixed left-0 top-1/2 -translate-y-1/2 z-40 flex items-center justify-center w-11 h-[132px] bg-[#2b2b2b] hover:bg-black rounded-r-[6px] shadow-xl cursor-pointer transition-transform duration-200 hover:translate-x-0.5 group select-none"
-        >
-          {/* Inner overflow-hidden container for shimmer light beam effect */}
-          <div className="absolute inset-0 rounded-r-[6px] overflow-hidden pointer-events-none">
-            <span className="tab-discount-shimmer" aria-hidden="true" />
-          </div>
+        <div className="fixed left-0 top-1/2 -translate-y-1/2 z-40">
+          <button
+            type="button"
+            onClick={handleOpenModal}
+            aria-label="Nhận mã giảm giá 10%"
+            className="relative flex items-center justify-center w-11 h-[132px] bg-[#2b2b2b] hover:bg-black rounded-r-[6px] shadow-xl cursor-pointer transition-transform duration-200 hover:translate-x-0.5 group select-none"
+          >
+            {/* Inner overflow-hidden container for shimmer light beam effect */}
+            <div className="absolute inset-0 rounded-r-[6px] overflow-hidden pointer-events-none">
+              <span className="tab-discount-shimmer" aria-hidden="true" />
+            </div>
 
-          {/* Small circular close X button (outside overflow-hidden so it floats freely) */}
+            {/* Vertical text: "Get 5% OFF" */}
+            <span className="relative z-1 [writing-mode:vertical-lr] rotate-180 text-white font-bold text-[12.5px] tracking-wider uppercase">
+              Get 5% OFF
+            </span>
+          </button>
+
+          {/* Small circular close X button (sibling, not nested inside button) */}
           <button
             type="button"
             onClick={handleDismissTab}
             aria-label="Đóng thanh ưu đãi"
-            className="absolute -top-2.5 -right-2.5 size-5.5 rounded-full bg-white text-stone-600 hover:text-black shadow-md flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-110 border border-stone-200/70 z-10"
+            className="absolute -top-2.5 -right-2.5 size-6 rounded-full bg-white text-stone-700 hover:text-black shadow-md flex items-center justify-center cursor-pointer transition-transform duration-200 hover:scale-110 border border-stone-200/70 z-10"
           >
             <X className="size-3.5 stroke-[2.5]" />
           </button>
-
-          {/* Vertical text: "Get 5% OFF" */}
-          <span className="relative z-1 [writing-mode:vertical-lr] rotate-180 text-white font-bold text-[12.5px] tracking-wider uppercase">
-            Get 5% OFF
-          </span>
         </div>
       )}
 

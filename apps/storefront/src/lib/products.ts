@@ -623,6 +623,19 @@ export function productsForListing(slug: string): { title: string; description: 
   };
 }
 
+/** Danh mục con trực tiếp của một danh mục theo slug */
+export function getChildCategories(slug: string): Array<{ slug: string; name: string; count: number }> {
+  const parent = categoriesCache.find((c) => c.slug === slug);
+  if (!parent) return [];
+  return categoriesCache
+    .filter((c) => c.parent_id === parent.id || c.additional_parent_ids?.includes(parent.id))
+    .map((c) => ({
+      slug: c.slug,
+      name: c.name,
+      count: (c as { product_count?: number }).product_count ?? 0,
+    }));
+}
+
 /** Hàng mới → danh mục gốc → Sale */
 export function getNavItems(): NavItem[] {
   const mid = rootCategoriesList().map((r) => ({

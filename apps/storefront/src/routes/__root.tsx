@@ -8,19 +8,25 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 
 import { StoreProvider } from "@/lib/store";
 import { Header } from "@/components/site/Header";
 import { Footer } from "@/components/site/Footer";
 import { BackToTop } from "@/components/site/BackToTop";
-import { ElaneDiscountPopup } from "@/components/site/ElaneDiscountPopup";
-import { RewardsPanel } from "@/components/site/RewardsPanel";
-import { FloatingInstagram } from "@/components/site/FloatingInstagram";
 import { Toaster } from "@/components/ui/sonner";
 import { hydrateCatalog } from "@/lib/products";
 import ElaneLoader from "@/components/common/ElaneLoader";
-import { RouteLoadingSpinner } from "@/components/common/RouteLoadingSpinner";
+
+const ElaneDiscountPopup = lazy(() =>
+  import("@/components/site/ElaneDiscountPopup").then((m) => ({ default: m.ElaneDiscountPopup })),
+);
+const RewardsPanel = lazy(() =>
+  import("@/components/site/RewardsPanel").then((m) => ({ default: m.RewardsPanel })),
+);
+const FloatingInstagram = lazy(() =>
+  import("@/components/site/FloatingInstagram").then((m) => ({ default: m.FloatingInstagram })),
+);
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
@@ -118,7 +124,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,300..800;1,14..32,300..800&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
       { rel: "icon", href: "/favicon.ico", sizes: "any" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
@@ -167,7 +173,6 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <RouteLoadingSpinner />
       <ElaneLoader />
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <StoreProvider>
@@ -176,11 +181,11 @@ function RootComponent() {
         <Footer />
         <BackToTop />
         {!isCheckout && (
-          <>
+          <Suspense fallback={null}>
             <FloatingInstagram />
             <ElaneDiscountPopup isOpen={discountOpen} setIsOpen={setDiscountOpen} />
             <RewardsPanel />
-          </>
+          </Suspense>
         )}
         <Toaster position="bottom-center" />
       </StoreProvider>

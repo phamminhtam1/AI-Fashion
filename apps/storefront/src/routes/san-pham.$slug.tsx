@@ -336,13 +336,13 @@ function ProductDetail({
       aria-label={`Ảnh ${logical + 1}`}
       aria-current={img === logical ? "true" : undefined}
       className={cn(
-        "aspect-[3/4] w-20 shrink-0 overflow-hidden border transition-[border-color,opacity,transform] duration-200 ease-out active:scale-[0.97] motion-reduce:transition-none",
+        "aspect-[3/4] w-20 shrink-0 overflow-hidden border bg-secondary/50 transition-[border-color,opacity,transform] duration-200 ease-out active:scale-[0.97] motion-reduce:transition-none",
         img === logical
           ? "border-foreground opacity-100"
           : "border-transparent opacity-75 hover:opacity-100",
       )}
     >
-      <img src={src} alt="" className="h-full w-full object-cover" />
+      <img src={src} alt="" width={80} height={107} loading={logical < 6 ? "eager" : "lazy"} decoding="sync" className="h-full w-full object-cover" />
     </button>
   );
 
@@ -355,7 +355,7 @@ function ProductDetail({
                 <div
                   ref={mobileThumbsRef}
                   role="group"
-                  aria-label="Ảnh thu nhỏ sản phẩm"
+                  aria-label="Ảnh thu nhỏ sản phẩm (di động)"
                   className="no-scrollbar order-2 flex min-w-0 gap-2 overflow-x-auto xl:hidden tablet-touch:flex!"
                 >
                   {gallery.map((src, i) => renderThumb(src, i, `m-${src}-${i}`))}
@@ -364,10 +364,9 @@ function ProductDetail({
                 <div className="relative order-1 hidden xl:block tablet-touch:hidden!">
                   <div
                     ref={desktopThumbsRef}
-                    role="region"
+                    role="group"
                     aria-label="Ảnh thu nhỏ sản phẩm"
-                    tabIndex={0}
-                    className="no-scrollbar absolute inset-0 flex flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-y-contain [&>button]:w-full"
+                    className="no-scrollbar absolute inset-x-0 top-0 h-3/4 flex flex-col gap-2 overflow-x-hidden overflow-y-auto overscroll-y-contain [&>button]:w-full"
                   >
                     {gallery.map((src, i) => renderThumb(src, i, `d-${src}-${i}`))}
                   </div>
@@ -409,6 +408,9 @@ function ProductDetail({
                             alt={i === img ? p.name : ""}
                             width={768}
                             height={1024}
+                            fetchPriority={i === 0 ? "high" : "low"}
+                            loading={i === 0 ? "eager" : "lazy"}
+                            decoding={i === 0 ? "sync" : "async"}
                             draggable={false}
                             className="h-full w-full cursor-zoom-in object-cover transition-transform duration-500 ease-out motion-reduce:transition-none motion-reduce:scale-100"
                             style={
@@ -469,11 +471,11 @@ function ProductDetail({
                             title={c.name}
                             aria-pressed={selected}
                             className={cn(
-                              "relative h-[68px] w-[52px] overflow-hidden border-2 transition-[border-color,transform,opacity] duration-200 active:scale-[0.96] motion-reduce:transition-none",
+                              "relative h-[68px] w-[52px] overflow-hidden border-2 bg-secondary/50 transition-[border-color,transform,opacity] duration-200 active:scale-[0.96] motion-reduce:transition-none",
                               selected ? "border-[#8B1E2D]" : "border-border",
                             )}
                           >
-                            <img src={c.thumbnail} alt="" className="h-full w-full object-cover" />
+                            <img src={c.thumbnail} alt="" width={52} height={68} loading="eager" decoding="sync" className="h-full w-full object-cover" />
                             {selected && (
                               <span className="absolute bottom-0 right-0 border-b-[14px] border-l-[14px] border-b-[#8B1E2D] border-l-transparent" />
                             )}

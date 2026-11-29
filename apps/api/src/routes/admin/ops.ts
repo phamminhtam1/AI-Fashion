@@ -25,6 +25,7 @@ import {
   collections,
 } from "@elane/db";
 import { mediaPublicUrl, uploadMediaObject } from "../../lib/media-storage.js";
+import { optimizeImageForUpload } from "../../lib/image-optimize.js";
 import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError, requestId } from "../../lib/errors.js";
@@ -1123,9 +1124,9 @@ adminOpsRoutes.post("/staff/avatar-upload", async (c) => {
   const buffer = Buffer.from(await file.arrayBuffer());
   if (buffer.byteLength > 2 * 1024 * 1024) throw new ApiError(400, "file_too_large", "Ảnh tối đa 2MB");
   if (buffer.byteLength < 32) throw new ApiError(400, "validation_error", "File ảnh không hợp lệ");
-  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "jpg";
-  const objectKey = `staff-avatars/${randomUUID()}.${ext}`;
-  await uploadMediaObject(objectKey, buffer, mime);
+  const optimized = await optimizeImageForUpload(buffer, mime);
+  const objectKey = `staff-avatars/${randomUUID()}.${optimized.ext}`;
+  await uploadMediaObject(objectKey, optimized.buffer, optimized.contentType);
   return c.json({ url: mediaPublicUrl(objectKey), object_key: objectKey }, 201);
 });
 

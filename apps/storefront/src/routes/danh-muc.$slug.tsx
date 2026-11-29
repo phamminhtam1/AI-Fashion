@@ -13,6 +13,7 @@ import {
   fetchListingPage,
   formatVND,
   getCategory,
+  getChildCategories,
   isAccessory,
   type Product,
 } from "@/lib/products";
@@ -117,7 +118,7 @@ function PriceField({
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <label className="flex min-w-0 items-center gap-1 rounded-sm border border-border px-2 focus-within:border-foreground">
-      <span aria-hidden="true" className="shrink-0 text-[11px] text-muted-foreground font-medium">
+      <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground font-medium">
         ₫
       </span>
       <input
@@ -133,7 +134,7 @@ function PriceField({
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}
-        className="h-8 w-full min-w-0 bg-transparent text-right text-xs tabular-nums outline-none"
+        className="h-9 w-full min-w-0 bg-transparent text-right text-sm tabular-nums outline-none"
       />
     </label>
   );
@@ -226,27 +227,32 @@ function ListingContent({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [showFilterMobile]);
 
-  // Category counts (Product types) extracted from current products
+  // Category counts (Product types) seeded from child categories + current products
   const categoryOptions = useMemo(() => {
     const counts = new Map<string, { slug: string; name: string; count: number }>();
+    for (const child of getChildCategories(slug)) {
+      counts.set(child.slug, { ...child });
+    }
+    const rawCounts = new Map<string, number>();
     for (const p of rawItems) {
       if (p.category) {
-        const catSlug = p.category;
-        const catName = getCategory(catSlug)?.name ?? catSlug;
-        const existing = counts.get(catSlug);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          counts.set(catSlug, {
-            slug: catSlug,
-            name: catName,
-            count: 1,
-          });
-        }
+        rawCounts.set(p.category, (rawCounts.get(p.category) ?? 0) + 1);
       }
     }
-    return Array.from(counts.values()).sort((a, b) => b.count - a.count);
-  }, [rawItems]);
+    for (const [catSlug, cnt] of rawCounts.entries()) {
+      const existing = counts.get(catSlug);
+      if (existing) {
+        existing.count = Math.max(existing.count, cnt);
+      } else {
+        counts.set(catSlug, {
+          slug: catSlug,
+          name: getCategory(catSlug)?.name ?? catSlug,
+          count: cnt,
+        });
+      }
+    }
+    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "vi"));
+  }, [rawItems, slug]);
 
   // Size options
   const sizeOptions = useMemo(() => {
@@ -658,16 +664,16 @@ function ListingContent({
               DESKTOP SIDEBAR (safe-sticky.facets-sidebar)
           ====================================================================== */}
               {showFilterDesktop && (
-                <aside className="hidden lg:block w-64 xl:w-72 shrink-0 sticky top-[calc(var(--header-height,146px)+64px)] max-h-[calc(100vh-var(--header-height,146px)-84px)] overflow-y-auto no-scrollbar pr-4">
+                <aside className="hidden lg:block w-72 xl:w-80 shrink-0 sticky top-[calc(var(--header-height,146px)+64px)] max-h-[calc(100vh-var(--header-height,146px)-84px)] overflow-y-auto no-scrollbar pr-4">
 
 
-                  <div className="divide-y divide-border text-xs">
+                  <div className="divide-y divide-border text-sm">
                     {/* 1. Loại sản phẩm (Category / Product type) */}
                     {categoryOptions.length > 0 && (
                       <details open className="group py-4">
-                        <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-[11px] [&::-webkit-details-marker]:hidden">
+                        <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-xs [&::-webkit-details-marker]:hidden">
                           <span>Loại sản phẩm</span>
-                          <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
+                          <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                         </summary>
                         <div className="mt-3 space-y-1">
                           {categoryOptions.map((cat) => {
@@ -678,14 +684,14 @@ function ListingContent({
                                 type="button"
                                 onClick={() => setSelectedCategory(isSelected ? null : cat.slug)}
                                 className={cn(
-                                  "flex w-full items-center justify-between py-1.5 px-2 rounded-xs text-left transition-colors hover:bg-secondary/60 cursor-pointer",
+                                  "flex w-full items-center justify-between py-2 px-2.5 rounded-xs text-left transition-colors hover:bg-secondary/60 cursor-pointer",
                                   isSelected
                                     ? "font-semibold text-foreground bg-secondary/80"
                                     : "text-muted-foreground",
                                 )}
                               >
                                 <span className="truncate">{cat.name}</span>
-                                <span className="text-[11px] tabular-nums opacity-75">
+                                <span className="text-xs tabular-nums opacity-75">
                                   ({cat.count})
                                 </span>
                               </button>
@@ -697,18 +703,18 @@ function ListingContent({
 
                     {/* 2. Tình trạng tồn kho (Availability) */}
                     <details open className="group py-4">
-                      <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-[11px] [&::-webkit-details-marker]:hidden">
+                      <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-xs [&::-webkit-details-marker]:hidden">
                         <span>Tình trạng hàng</span>
-                        <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
+                        <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                       </summary>
                       <div className="mt-3">
-                        <label className="flex items-center justify-between py-1 cursor-pointer text-xs text-foreground">
+                        <label className="flex items-center justify-between py-1 cursor-pointer text-sm text-foreground">
                           <span>Chỉ hiện còn hàng</span>
                           <input
                             type="checkbox"
                             checked={inStockOnly}
                             onChange={(e) => setInStockOnly(e.target.checked)}
-                            className="size-4 rounded-xs border-border accent-foreground cursor-pointer"
+                            className="size-[18px] rounded-xs border-border accent-foreground cursor-pointer"
                           />
                         </label>
                       </div>
@@ -716,9 +722,9 @@ function ListingContent({
 
                     {/* 3. Khoảng giá (Price range) */}
                     <details open className="group py-4">
-                      <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-[11px] [&::-webkit-details-marker]:hidden">
+                      <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-xs [&::-webkit-details-marker]:hidden">
                         <span>Khoảng giá</span>
-                        <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
+                        <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                       </summary>
                       <div className="mt-3 space-y-3">
                         <Slider
@@ -754,11 +760,11 @@ function ListingContent({
                     {/* 4. Kích cỡ (Size) */}
                     {sizeOptions.length > 0 && (
                       <details open className="group py-4">
-                        <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-[11px] [&::-webkit-details-marker]:hidden">
+                        <summary className="flex cursor-pointer list-none items-center justify-between font-semibold text-foreground uppercase tracking-wider text-xs [&::-webkit-details-marker]:hidden">
                           <span>Kích cỡ</span>
-                          <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" />
+                          <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                         </summary>
-                        <div className="mt-3 flex flex-wrap gap-1.5">
+                        <div className="mt-3 flex flex-wrap gap-2">
                           {sizeOptions.map(({ size: label, count }) => {
                             const isSelected = size === label;
                             return (
@@ -767,14 +773,14 @@ function ListingContent({
                                 type="button"
                                 onClick={() => setSize(isSelected ? null : label)}
                                 className={cn(
-                                  "h-8 min-w-8 px-2 rounded-xs border text-xs transition-all cursor-pointer flex items-center justify-center gap-1",
+                                  "h-9 min-w-9 px-3 rounded-xs border text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5",
                                   isSelected
                                     ? "border-foreground bg-foreground text-background font-semibold"
                                     : "border-border/80 bg-background text-foreground hover:border-foreground/60",
                                 )}
                               >
                                 <span>{label}</span>
-                                <span className="text-[10px] opacity-60">({count})</span>
+                                <span className="text-xs opacity-60">({count})</span>
                               </button>
                             );
                           })}

@@ -12,6 +12,7 @@ import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError, requestId } from "../../lib/errors.js";
 import { mediaPublicUrl, uploadMediaObject } from "../../lib/media-storage.js";
+import { optimizeImageForUpload } from "../../lib/image-optimize.js";
 
 const ALLOWED = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -167,16 +168,9 @@ adminCollectionRoutes.post("/upload", async (c) => {
     throw new ApiError(400, "file_too_large", "Ảnh tối đa 10MB");
   if (bytes.length < 32)
     throw new ApiError(400, "validation_error", "File ảnh không hợp lệ");
-  const ext =
-    mime === "image/png"
-      ? "png"
-      : mime === "image/webp"
-        ? "webp"
-        : mime === "image/gif"
-          ? "gif"
-          : "jpg";
-  const objectKey = `collections/${randomUUID()}.${ext}`;
-  await uploadMediaObject(objectKey, bytes, mime);
+  const optimized = await optimizeImageForUpload(bytes, mime);
+  const objectKey = `collections/${randomUUID()}.${optimized.ext}`;
+  await uploadMediaObject(objectKey, optimized.buffer, optimized.contentType);
   return c.json({ url: mediaPublicUrl(objectKey), object_key: objectKey }, 201);
 });
 

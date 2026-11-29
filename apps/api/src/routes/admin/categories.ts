@@ -18,6 +18,7 @@ import {
 
 import { randomUUID } from "node:crypto";
 import { mediaPublicUrl, uploadMediaObject } from "../../lib/media-storage.js";
+import { optimizeImageForUpload } from "../../lib/image-optimize.js";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -49,10 +50,9 @@ adminCategoryRoutes.post("/upload", async (c) => {
     throw new ApiError(400, "validation_error", "File ảnh không hợp lệ");
   }
 
-  const ext =
-    mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "jpg";
-  const objectKey = `categories/${randomUUID()}.${ext}`;
-  await uploadMediaObject(objectKey, buf, mime);
+  const optimized = await optimizeImageForUpload(buf, mime);
+  const objectKey = `categories/${randomUUID()}.${optimized.ext}`;
+  await uploadMediaObject(objectKey, optimized.buffer, optimized.contentType);
 
   const url = mediaPublicUrl(objectKey);
   return c.json({ url, object_key: objectKey }, 201);

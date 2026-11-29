@@ -16,7 +16,9 @@
     "delete:broken-image-products": "tsx src/scripts/delete-products-with-broken-images.ts",
     "delete:broken-image-products:apply": "tsx src/scripts/delete-products-with-broken-images.ts --apply",
     "stock:fill-empty": "tsx src/scripts/fill-out-of-stock.ts",
-    "stock:fill-empty:apply": "tsx src/scripts/fill-out-of-stock.ts --apply"
+    "stock:fill-empty:apply": "tsx src/scripts/fill-out-of-stock.ts --apply",
+    "migrate:png-to-webp": "tsx src/scripts/migrate-png-to-webp.ts",
+    "migrate:png-to-webp:apply": "tsx src/scripts/migrate-png-to-webp.ts --apply"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1152.0",
@@ -30,6 +32,7 @@
     "hono": "^4.9.7",
     "ioredis": "^5.5.0",
     "nodemailer": "^10.6.1",
+    "sharp": "^0.35.5",
     "zod": "^3.25.76"
   },
   "devDependencies": {

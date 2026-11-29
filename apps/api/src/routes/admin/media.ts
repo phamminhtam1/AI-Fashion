@@ -6,6 +6,7 @@ import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError, requestId } from "../../lib/errors.js";
 import { deleteMediaObject, uploadMediaObject } from "../../lib/media-storage.js";
+import { optimizeImageForUpload } from "../../lib/image-optimize.js";
 import { requirePerm } from "../../lib/session.js";
 import { mapProduct } from "../public/catalog.js";
 
@@ -52,10 +53,9 @@ adminMediaRoutes.post("/products/:id/media", async (c) => {
     throw new ApiError(400, "validation_error", "File ảnh không hợp lệ");
   }
 
-  const ext =
-    mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/gif" ? "gif" : "jpg";
-  const objectKey = `${productId}/${randomUUID()}.${ext}`;
-  await uploadMediaObject(objectKey, buf, mime);
+  const optimized = await optimizeImageForUpload(buf, mime);
+  const objectKey = `${productId}/${randomUUID()}.${optimized.ext}`;
+  await uploadMediaObject(objectKey, optimized.buffer, optimized.contentType);
 
   const existingMedia = await db
     .select()
@@ -75,8 +75,8 @@ adminMediaRoutes.post("/products/:id/media", async (c) => {
     .insert(mediaAssets)
     .values({
       objectKey,
-      mimeType: mime,
-      bytes: buf.byteLength,
+      mimeType: optimized.contentType,
+      bytes: optimized.buffer.byteLength,
       altText: typeof body["alt"] === "string" ? body["alt"] : rows[0].name,
       uploadedBy: user.accountId,
     })
