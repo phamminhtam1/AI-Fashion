@@ -949,7 +949,7 @@ body[data-scroll-locked] {
       min-width: 0;
     }
 
-    @media (min-width:1080px) {
+    @media (min-width:1280px) {
       .overview-operations {
         grid-template-columns: minmax(0, 1.15fr) minmax(21.25rem, .85fr);
       }
@@ -1015,10 +1015,10 @@ body[data-scroll-locked] {
     }
 
     .overview-content table {
-      min-width: 28.125rem;
+      min-width: 24rem;
     }
 
-    @media (min-width:1080px) and (max-width:1799px) {
+    @media (min-width:1280px) and (max-width:1799px) {
       .overview-operations {
         grid-template-columns: minmax(0, 1.5fr) minmax(21.25rem, 1fr);
       }
@@ -1029,7 +1029,7 @@ body[data-scroll-locked] {
     }
 
     .overview-operations> :last-child table {
-      min-width: 67.5rem;
+      min-width: 60rem;
     }
 
     /* Social Commerce uses the same compact visual scale as the Admin pages. */

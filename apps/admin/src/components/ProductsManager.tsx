@@ -5650,10 +5650,10 @@ export function ProductsManager({
         {viewMode === "table" ? (
           <div className="admin-table-frame overflow-hidden rounded-xs border border-slate-200 bg-white">
             <div className="overflow-x-auto">
-              <table className="admin-data-table w-full min-w-[860px] table-fixed text-left text-sm">
+              <table className="admin-data-table w-full min-w-[1080px] table-fixed text-left text-sm">
                 <colgroup>
                   <col className="w-[44px]" />
-                  <col />
+                  <col className="w-[260px]" />
                   <col className="w-[145px]" />
                   <col className="w-[125px]" />
                   <col className="w-[120px]" />

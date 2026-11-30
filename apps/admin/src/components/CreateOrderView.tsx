@@ -857,7 +857,7 @@ export function CreateOrderView({
 
             {/* Items Table */}
             <div className="overflow-x-auto rounded-xs border border-slate-200">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500">
                   <tr>
                     <th className="py-2.5 pl-4 pr-3">Sản phẩm</th>
@@ -1704,7 +1704,7 @@ export function CreateOrderView({
                   onScroll={handleDrawerScroll}
                   className="max-h-[360px] overflow-y-auto"
                 >
-                  <table className="w-full text-left text-sm table-fixed">
+                  <table className="w-full min-w-[680px] text-left text-sm table-fixed">
                     <colgroup>
                       <col className="w-10" />
                       <col className="w-[230px]" />
@@ -1919,7 +1919,7 @@ export function CreateOrderView({
                   </div>
                 ) : (
                   <div className="rounded-xs border border-slate-200 bg-white overflow-hidden shadow-2xs max-h-[260px] overflow-y-auto">
-                    <table className="w-full text-left text-sm table-fixed">
+                    <table className="w-full min-w-[680px] text-left text-sm table-fixed">
                       <colgroup>
                         <col className="w-[230px]" />
                         <col className="w-24" />

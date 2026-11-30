@@ -627,7 +627,7 @@ export function BannersManager({ permissions = [] }: { permissions?: string[] })
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="admin-data-table w-full table-fixed border-collapse text-left text-sm">
+            <table className="admin-data-table w-full min-w-[920px] table-fixed border-collapse text-left text-sm">
               <colgroup>
                 <col className="w-[38%]" />
                 <col className="w-[18%]" />

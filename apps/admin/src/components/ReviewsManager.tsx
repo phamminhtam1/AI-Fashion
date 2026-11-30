@@ -212,7 +212,7 @@ export function ReviewsManager({ canWrite }: { canWrite: boolean }) {
             <div className="grid min-h-52 place-items-center px-5 text-center"><div><p className="text-sm font-medium text-slate-800">Không tải được đánh giá</p><p className="mt-1 text-sm text-slate-500">{loadError}</p><button type="button" onClick={() => setRefreshKey((current) => current + 1)} className="mt-3 text-sm font-medium text-[#1d1d1f] underline underline-offset-4">Thử tải lại</button></div></div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] table-fixed text-left">
+              <table className="w-full min-w-[900px] table-fixed text-left">
                 <colgroup><col /><col className="w-[190px]" /><col className="w-[135px]" /><col className="w-[145px]" /></colgroup>
                 <thead><tr className="bg-secondary/35 text-xs font-medium text-muted-foreground"><th className="px-4 py-3">Đánh giá</th><th className="px-3 py-3">Sản phẩm</th><th className="px-3 py-3">Ngày đánh giá</th><th className="px-3 py-3">Trạng thái</th></tr></thead>
                 <tbody>

@@ -1025,7 +1025,7 @@ export function AdminApp({
   };
 
   return (
-    <div className="admin-app min-h-screen text-[#1d1d1f]">
+    <div className="admin-app min-h-screen overflow-x-clip text-[#1d1d1f]">
       <Sidebar
         active={active}
         onChoose={choose}
@@ -1065,8 +1065,8 @@ export function AdminApp({
       />
       <main className="min-h-screen min-w-0 flex flex-col lg:ml-[17.25rem]">
         {/* Floating Frosted Glass Header */}
-        <header className="glass-elevated sticky top-3 z-30 mx-4 mt-3 flex h-14 shrink-0 items-center justify-between gap-4 rounded-2xl px-4 sm:mx-5 sm:px-5 lg:mx-6">
-          <div className="flex items-center gap-3 flex-1 max-w-lg">
+        <header className="glass-elevated sticky top-3 z-30 mx-3 mt-2.5 flex h-13 sm:h-14 shrink-0 items-center justify-between gap-2 sm:gap-4 rounded-2xl px-3 sm:mx-5 sm:mt-3 sm:px-5 lg:mx-6">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3 flex-1 max-w-lg">
             <Button
               variant="outline"
               size="icon"
@@ -1077,19 +1077,19 @@ export function AdminApp({
               <Menu className="size-4" />
             </Button>
             {/* Global Search with ⌘ K */}
-            <div className="relative w-full">
+            <div className="relative w-full min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[#6e6e73]" />
               <Input
                 placeholder="Tìm sản phẩm, đơn hàng, khách hàng..."
-                className="h-9 w-full rounded-xl border border-black/[0.06] bg-black/[0.035] pl-9 pr-12 text-sm text-[#1d1d1f] shadow-none backdrop-blur-none placeholder:text-[#6e6e73] hover:bg-black/[0.05] focus:border-black/15 focus:bg-white/90 focus:outline-hidden focus:ring-2 focus:ring-black/[0.06] transition-all"
+                className="h-9 w-full rounded-xl border border-black/[0.06] bg-black/[0.035] pl-9 pr-3 sm:pr-12 text-sm text-[#1d1d1f] shadow-none backdrop-blur-none placeholder:text-[#6e6e73] hover:bg-black/[0.05] focus:border-black/15 focus:bg-white/90 focus:outline-hidden focus:ring-2 focus:ring-black/[0.06] transition-all"
               />
-              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-black/[0.08] bg-white/75 px-1.5 py-0.5 text-[10px] font-medium text-[#6e6e73] shadow-2xs">
+              <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 hidden sm:inline-flex rounded-md border border-black/[0.08] bg-white/75 px-1.5 py-0.5 text-[10px] font-medium text-[#6e6e73] shadow-2xs">
                 ⌘ K
               </kbd>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3.5">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3.5">
             <AdminNotificationsBell permissions={me.permissions} accountId={me.account_id} />
 
             {/* User Profile Pill */}
@@ -1097,7 +1097,7 @@ export function AdminApp({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-2.5 hover:bg-black/[0.045] transition-colors text-left focus:outline-hidden"
+                  className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-1 sm:pr-2.5 hover:bg-black/[0.045] transition-colors text-left focus:outline-hidden"
                 >
                   <div className="size-8 rounded-full overflow-hidden border border-white/80 shadow-xs shrink-0 bg-black/[0.06]">
                     <img
@@ -1144,7 +1144,7 @@ export function AdminApp({
         </header>
 
         {/* Content Body */}
-        <div className="min-w-0 flex-1 px-4 py-4 sm:px-5 lg:px-6 lg:py-4">
+        <div className="min-w-0 flex-1 px-3 py-3 sm:px-5 sm:py-4 lg:px-6">
           <AnimatedPanel
             animationMode="page"
             transitionKey={

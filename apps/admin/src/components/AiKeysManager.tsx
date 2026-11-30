@@ -484,7 +484,7 @@ export function AiKeysManager() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="border-b border-border/60 bg-muted/40 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Tài khoản / Nhà cung cấp</th>
