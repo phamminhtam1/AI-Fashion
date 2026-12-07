@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { Minus, Plus, X } from "lucide-react";
+import { Loader2, Minus, Plus, X } from "lucide-react";
 import { formatVND, products } from "@/lib/products";
 import { useStore, getCartItemImage, getCartItemUnitPrice } from "@/lib/store";
 import { toast } from "sonner";
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/gio-hang")({
 });
 
 function CartPage() {
-  const { cart, subtotal, updateQty, removeItem, setCartOpen, storeSettings } = useStore();
+  const { user, sessionReady, cart, subtotal, updateQty, removeItem, setCartOpen, storeSettings } = useStore();
 
   useEffect(() => {
     setCartOpen(false);
@@ -27,12 +27,41 @@ function CartPage() {
   const shipping = subtotal >= storeSettings.shipping.freeShippingFromVnd || subtotal === 0
     ? 0
     : storeSettings.shipping.feeVnd;
-  if (cart.length === 0)
+  if (!sessionReady) {
     return (
       <div className="py-32 text-center">
-        <h1 className="text-4xl">Giỏ hàng trống</h1>
-        <p className="mt-3 text-muted-foreground">Hãy khám phá những thiết kế mới nhất của chúng tôi.</p>
-        <Link to="/danh-muc/$slug" params={{ slug: "hang-moi" }} className="mt-8 inline-block bg-primary px-10 py-4 text-xs uppercase tracking-widest text-primary-foreground">Tiếp tục mua sắm</Link>
+        <Loader2 className="mx-auto size-8 animate-spin text-foreground/70" />
+        <p className="mt-4 text-xs uppercase tracking-widest text-muted-foreground">Đang tải giỏ hàng…</p>
+      </div>
+    );
+  }
+  if (!user || cart.length === 0)
+    return (
+      <div className="py-32 px-6 text-center">
+        <h1 className="text-4xl">{!user ? "Đăng nhập để xem giỏ hàng" : "Giỏ hàng trống"}</h1>
+        <p className="mt-3 text-muted-foreground">
+          {!user
+            ? "Giỏ hàng được lưu riêng theo tài khoản ÉLANE của bạn."
+            : "Hãy khám phá những thiết kế mới nhất của chúng tôi."}
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          {!user && (
+            <Link
+              to="/dang-nhap"
+              search={{ next: "/gio-hang" }}
+              className="inline-block bg-primary px-10 py-4 text-xs uppercase tracking-widest text-primary-foreground"
+            >
+              Đăng nhập
+            </Link>
+          )}
+          <Link
+            to="/danh-muc/$slug"
+            params={{ slug: "hang-moi" }}
+            className={!user ? "inline-block border border-border px-10 py-4 text-xs uppercase tracking-widest hover:border-foreground" : "inline-block bg-primary px-10 py-4 text-xs uppercase tracking-widest text-primary-foreground"}
+          >
+            Tiếp tục mua sắm
+          </Link>
+        </div>
       </div>
     );
   return (

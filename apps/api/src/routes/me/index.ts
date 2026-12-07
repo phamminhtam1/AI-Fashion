@@ -589,7 +589,8 @@ meRoutes.get("/wishlist", async (c) => {
   const rows = await db
     .select({ productId: wishlistItems.productId })
     .from(wishlistItems)
-    .where(eq(wishlistItems.customerId, customerId));
+    .innerJoin(products, eq(products.id, wishlistItems.productId))
+    .where(and(eq(wishlistItems.customerId, customerId), eq(products.status, "published")));
   return c.json({ items: rows.map((r) => ({ product_id: r.productId })) });
 });
 

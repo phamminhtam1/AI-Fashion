@@ -18,13 +18,17 @@ export const Route = createFileRoute("/yeu-thich")({
 });
 
 function Wishlist() {
-  const { wishlist } = useStore();
+  const { wishlist, user, sessionReady } = useStore();
   const [items, setItems] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    if (wishlist.length === 0) {
+    if (!sessionReady) {
+      setLoading(true);
+      return;
+    }
+    if (!user || wishlist.length === 0) {
       setItems([]);
       setLoading(false);
       return;
@@ -40,7 +44,9 @@ function Wishlist() {
     return () => {
       active = false;
     };
-  }, [wishlist]);
+  }, [wishlist, user, sessionReady]);
+
+  const countLabel = loading ? wishlist.length : items.length;
 
   return (
     <div className="mx-auto max-w-[1600px] px-6 py-12 md:px-8">
@@ -51,7 +57,7 @@ function Wishlist() {
           </h1>
         </div>
         <p className="text-[12px] font-semibold text-foreground/75">
-          {wishlist.length} thiết kế
+          {countLabel} thiết kế
         </p>
       </div>
 
@@ -66,18 +72,35 @@ function Wishlist() {
         <div className="py-24 text-center">
           <Heart className="mx-auto h-10 w-10 text-muted-foreground stroke-[1.2]" />
           <h3 className="mt-5 font-serif text-xl font-medium text-foreground">
-            Bạn chưa lưu sản phẩm nào
+            {!user ? "Đăng nhập để xem thiết kế yêu thích" : "Bạn chưa lưu sản phẩm nào"}
           </h3>
           <p className="mt-2 text-[13px] font-medium text-foreground/75">
-            Lưu lại những thiết kế bạn yêu thích khi duyệt bộ sưu tập của ÉLANE.
+            {!user
+              ? "Danh sách yêu thích được lưu theo tài khoản ÉLANE của bạn."
+              : "Lưu lại những thiết kế bạn yêu thích khi duyệt bộ sưu tập của ÉLANE."}
           </p>
-          <Link
-            to="/danh-muc/$slug"
-            params={{ slug: "hang-moi" }}
-            className="mt-8 inline-block bg-primary px-10 py-4 text-xs font-semibold uppercase tracking-widest text-primary-foreground hover:opacity-90 transition-opacity"
-          >
-            Khám phá hàng mới
-          </Link>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+            {!user && (
+              <Link
+                to="/dang-nhap"
+                search={{ next: "/yeu-thich" }}
+                className="inline-block bg-primary px-10 py-4 text-xs font-semibold uppercase tracking-widest text-primary-foreground hover:opacity-90 transition-opacity"
+              >
+                Đăng nhập
+              </Link>
+            )}
+            <Link
+              to="/danh-muc/$slug"
+              params={{ slug: "hang-moi" }}
+              className={
+                !user
+                  ? "inline-block border border-border px-10 py-4 text-xs font-semibold uppercase tracking-widest text-foreground hover:border-foreground transition-colors"
+                  : "inline-block bg-primary px-10 py-4 text-xs font-semibold uppercase tracking-widest text-primary-foreground hover:opacity-90 transition-opacity"
+              }
+            >
+              Khám phá hàng mới
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-4">

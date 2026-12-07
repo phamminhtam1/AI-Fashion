@@ -662,7 +662,7 @@ function SearchOverlay({ open, onClose }: { open: boolean; onClose: () => void }
 }
 
 function MiniCart() {
-  const { cart, cartOpen, setCartOpen, subtotal, updateQty, removeItem, storeSettings } = useStore();
+  const { user, cart, cartOpen, setCartOpen, subtotal, updateQty, removeItem, storeSettings } = useStore();
   const freeShippingFrom = storeSettings.shipping.freeShippingFromVnd;
   const left = freeShippingFrom - subtotal;
   return (
@@ -670,10 +670,30 @@ function MiniCart() {
       <SheetContent className="flex w-full flex-col sm:max-w-md">
         <SheetHeader><SheetTitle className="font-serif text-xl font-normal">Giỏ hàng ({cart.length})</SheetTitle></SheetHeader>
         {cart.length === 0 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">
             <ShoppingBag className="h-10 w-10 text-muted-foreground" strokeWidth={1} />
-            <p className="text-muted-foreground">Giỏ hàng của bạn đang trống.</p>
-            <Link to="/danh-muc/$slug" params={{ slug: "hang-moi" }} onClick={() => setCartOpen(false)} className="bg-primary px-8 py-3 text-xs uppercase tracking-widest text-primary-foreground">Tiếp tục mua sắm</Link>
+            <p className="text-muted-foreground">
+              {!user ? "Vui lòng đăng nhập để thêm và xem giỏ hàng." : "Giỏ hàng của bạn đang trống."}
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              {!user && (
+                <Link
+                  to="/dang-nhap"
+                  onClick={() => setCartOpen(false)}
+                  className="bg-primary px-8 py-3 text-xs uppercase tracking-widest text-primary-foreground"
+                >
+                  Đăng nhập
+                </Link>
+              )}
+              <Link
+                to="/danh-muc/$slug"
+                params={{ slug: "hang-moi" }}
+                onClick={() => setCartOpen(false)}
+                className={!user ? "border border-foreground px-8 py-3 text-xs uppercase tracking-widest" : "bg-primary px-8 py-3 text-xs uppercase tracking-widest text-primary-foreground"}
+              >
+                Tiếp tục mua sắm
+              </Link>
+            </div>
           </div>
         ) : (
           <>

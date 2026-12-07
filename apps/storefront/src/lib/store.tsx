@@ -158,6 +158,20 @@ function mapOrders(items: StoreOrderSummary[]): Order[] {
   }));
 }
 
+const cartStorageKey = (userId: string) => `elane-cart:${userId}`;
+const wishStorageKey = (userId: string) => `elane-wish:${userId}`;
+const buyNowStorageKey = (userId: string) => `elane_buy_now_item:${userId}`;
+
+function clearLegacyGuestStorage() {
+  try {
+    localStorage.removeItem("elane-cart");
+    localStorage.removeItem("elane-wish");
+    localStorage.removeItem("elane-user");
+    localStorage.removeItem("elane-orders");
+    sessionStorage.removeItem("elane_buy_now_item");
+  } catch {}
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [storeSettings, setStoreSettings] = useState<StorefrontSettings>(DEFAULT_STOREFRONT_SETTINGS);
   const [storeSettingsReady, setStoreSettingsReady] = useState(false);
@@ -166,14 +180,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [wishlist, setWishlist] = useState<string[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const raw = sessionStorage.getItem("elane_buy_now_item");
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return null;
-  });
+  const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null);
   const [ready, setReady] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -181,8 +188,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const refreshSession = useCallback(async () => {
     const me = await storeApi.me();
+    clearLegacyGuestStorage();
     if (!me) {
       setUser(null);
+      setCart([]);
+      setWishlist([]);
+      setBuyNowItem(null);
       return;
     }
     setUser({
@@ -192,10 +203,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       phone: me.phone ?? undefined,
     });
     try {
+      setCart(parseCart(JSON.parse(localStorage.getItem(cartStorageKey(me.customer_id)) || "[]")));
+    } catch {
+      setCart([]);
+    }
+    try {
+      const rawBuyNow = sessionStorage.getItem(buyNowStorageKey(me.customer_id));
+      setBuyNowItem(rawBuyNow ? (JSON.parse(rawBuyNow) as CartItem) : null);
+    } catch {
+      setBuyNowItem(null);
+    }
+    try {
       const wish = await storeApi.wishlist();
       setWishlist(wish.items.map((x) => x.product_id));
     } catch {
-      /* keep local */
+      try {
+        setWishlist(JSON.parse(localStorage.getItem(wishStorageKey(me.customer_id)) || "[]"));
+      } catch {
+        setWishlist([]);
+      }
     }
   }, []);
 
@@ -254,20 +280,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   useEffect(() => {
-    try {
-      setCart(parseCart(JSON.parse(localStorage.getItem("elane-cart") || "[]")));
-      setWishlist(JSON.parse(localStorage.getItem("elane-wish") || "[]"));
-      localStorage.removeItem("elane-user");
-      localStorage.removeItem("elane-orders");
-    } catch {
-      setCart([]);
-    }
+    clearLegacyGuestStorage();
     setReady(true);
     void (async () => {
       try {
         await refreshSession();
       } catch {
         setUser(null);
+        setCart([]);
+        setWishlist([]);
+        setBuyNowItem(null);
       } finally {
         setSessionReady(true);
       }
@@ -279,14 +301,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [refreshStoreSettings]);
 
   useEffect(() => {
-    if (ready) localStorage.setItem("elane-cart", JSON.stringify(cart));
-  }, [cart, ready]);
+    if (!ready || !sessionReady || !user) return;
+    try {
+      localStorage.setItem(cartStorageKey(user.id), JSON.stringify(cart));
+    } catch {}
+  }, [cart, ready, sessionReady, user]);
 
   // Refresh persisted cart snapshots from the canonical SKU price. Older cart
   // entries may contain the product-level minimum (which can be 0) instead of
   // the selected variant's price.
   useEffect(() => {
-    if (!ready || cart.length === 0) return;
+    if (!ready || !sessionReady || !user || cart.length === 0) return;
     let cancelled = false;
     void fetchProductsByIds([...new Set(cart.map((item) => item.productId))])
       .then((loaded) => {
@@ -306,10 +331,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [cart, ready]);
+  }, [cart, ready, sessionReady, user]);
   useEffect(() => {
-    if (ready) localStorage.setItem("elane-wish", JSON.stringify(wishlist));
-  }, [wishlist, ready]);
+    if (!ready || !sessionReady || !user) return;
+    try {
+      localStorage.setItem(wishStorageKey(user.id), JSON.stringify(wishlist));
+    } catch {}
+  }, [wishlist, ready, sessionReady, user]);
 
   useEffect(() => {
     if (!sessionReady || !user) return;
@@ -346,6 +374,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       setUser(null);
       setOrders([]);
+      setCart([]);
+      setWishlist([]);
+      setBuyNowItem(null);
+      clearLegacyGuestStorage();
       toast("Đã đăng xuất");
     },
     orders,
@@ -376,6 +408,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (isDirectBuy) {
         setBuyNowItem(null);
         try {
+          if (user) sessionStorage.removeItem(buyNowStorageKey(user.id));
           sessionStorage.removeItem("elane_buy_now_item");
         } catch {}
       } else {
@@ -397,6 +430,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     buyNowItem,
     setBuyNowItem,
     prepareBuyNow: (p, variantId, qty = 1): boolean => {
+      if (!user) {
+        toast.error("Vui lòng đăng nhập để mua hàng");
+        return false;
+      }
       const v = p.variants.find((x) => x.id === variantId);
       if (!v) {
         toast.error("Không tìm thấy biến thể sản phẩm");
@@ -431,7 +468,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       };
       setBuyNowItem(item);
       try {
-        sessionStorage.setItem("elane_buy_now_item", JSON.stringify(item));
+        sessionStorage.setItem(buyNowStorageKey(user.id), JSON.stringify(item));
       } catch {}
       setCartOpen(false);
       return true;
@@ -439,6 +476,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearBuyNow: () => {
       setBuyNowItem(null);
       try {
+        if (user) sessionStorage.removeItem(buyNowStorageKey(user.id));
         sessionStorage.removeItem("elane_buy_now_item");
       } catch {}
     },
@@ -448,6 +486,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       qty = 1,
       options?: { openDrawer?: boolean; showToast?: boolean }
     ): boolean => {
+      if (!user) {
+        toast.error("Vui lòng đăng nhập để thêm vào giỏ hàng");
+        return false;
+      }
       const v = p.variants.find((x) => x.id === variantId);
       if (!v) {
         toast.error("Không tìm thấy biến thể sản phẩm");
