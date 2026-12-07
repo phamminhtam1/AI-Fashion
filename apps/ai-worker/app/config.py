@@ -16,10 +16,7 @@ class Settings(BaseSettings):
     # Mock mode allows development and tests to run without active credentials
     ai_mock_mode: bool = False
 
-    # Supabase Storage (AI Bucket)
-    supabase_url: str = ""
-    supabase_service_role_key: str = ""
-    supabase_ai_bucket: str = "AI"
+    # Cloudflare R2 / Public Media Storage
 
     # OpenAI Compatible Vision Classifier
     openai_api_key: str = ""

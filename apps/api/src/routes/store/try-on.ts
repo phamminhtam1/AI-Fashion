@@ -8,13 +8,18 @@ import { createTryOnSchema } from "../../modules/ai/try-on/try-on.schema.js";
 import { TryOnService } from "../../modules/ai/try-on/try-on.service.js";
 
 function isTrustedUserImageUrl(url: string): boolean {
-  if (env.r2PublicBaseUrl && url.startsWith(`${env.r2PublicBaseUrl}/`)) {
+  if (!env.r2PublicBaseUrl) return false;
+  try {
+    const base = new URL(env.r2PublicBaseUrl);
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return false;
+    if (parsed.origin !== base.origin) return false;
+    const basePath = base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`;
+    if (!parsed.pathname.startsWith(basePath) || parsed.pathname.includes("..")) return false;
     return true;
+  } catch {
+    return false;
   }
-  if (env.supabaseUrl && url.startsWith(`${env.supabaseUrl}/storage/v1/object/public/`)) {
-    return true;
-  }
-  return false;
 }
 
 function inferImageMime(rawContentType: string, imageUrl: string): string {
@@ -86,7 +91,10 @@ storeTryOnRoutes.post("/", async (c) => {
       throw new ApiError(400, "invalid_tryon_image", "Vui lòng chọn ảnh để thử đồ (field: image)");
     }
 
-    const res = await fetch(resolvedUrl);
+    const res = await fetch(resolvedUrl, {
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) {
       throw new ApiError(
         400,
@@ -95,10 +103,18 @@ storeTryOnRoutes.post("/", async (c) => {
       );
     }
 
+    const contentLength = Number(res.headers.get("content-length") || 0);
+    if (contentLength > 10 * 1024 * 1024) {
+      throw new ApiError(400, "file_too_large", "Ảnh thử đồ tối đa 10MB");
+    }
+
     const rawContentType =
       (res.headers.get("content-type") || "").split(";")[0]?.trim().toLowerCase() || "";
     mime = inferImageMime(rawContentType, resolvedUrl);
     buffer = Buffer.from(await res.arrayBuffer());
+    if (buffer.byteLength > 10 * 1024 * 1024) {
+      throw new ApiError(400, "file_too_large", "Ảnh thử đồ tối đa 10MB");
+    }
   }
 
   const idempotencyKey =

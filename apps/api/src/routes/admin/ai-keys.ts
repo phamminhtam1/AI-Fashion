@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AppVars } from "../../middleware/auth.js";
 import { requireAuth } from "../../middleware/auth.js";
 import { ApiError } from "../../lib/errors.js";
+import { requirePerm } from "../../lib/session.js";
 import { AiKeyManagerService } from "../../modules/ai/keys/ai-key-manager.service.js";
 
 export const adminAiKeyRoutes = new Hono<AppVars>();
@@ -29,6 +30,7 @@ const testKeySchema = z.object({
 
 // 1. List all AI Keys
 adminAiKeyRoutes.get("/", async (c) => {
+  requirePerm(c.get("user")!, "settings.read");
   const db = c.get("db");
   const service = new AiKeyManagerService(db);
   const keys = await service.listKeys();
@@ -37,6 +39,7 @@ adminAiKeyRoutes.get("/", async (c) => {
 
 // 2. Test a raw key against provider directly
 adminAiKeyRoutes.post("/test", async (c) => {
+  requirePerm(c.get("user")!, "settings.write");
   const body = await c.req.json().catch(() => ({}));
   const parsed = testKeySchema.safeParse(body);
   if (!parsed.success) {
@@ -56,6 +59,7 @@ adminAiKeyRoutes.post("/test", async (c) => {
 
 // 3. Create a new key
 adminAiKeyRoutes.post("/", async (c) => {
+  requirePerm(c.get("user")!, "settings.write");
   const body = await c.req.json().catch(() => ({}));
   const parsed = createKeySchema.safeParse(body);
   if (!parsed.success) {
@@ -71,6 +75,7 @@ adminAiKeyRoutes.post("/", async (c) => {
 
 // 4. Update key
 adminAiKeyRoutes.patch("/:id", async (c) => {
+  requirePerm(c.get("user")!, "settings.write");
   const id = c.req.param("id");
   const body = await c.req.json().catch(() => ({}));
   const parsed = updateKeySchema.safeParse(body);
@@ -87,6 +92,7 @@ adminAiKeyRoutes.patch("/:id", async (c) => {
 
 // 5. Refresh credits for a specific key
 adminAiKeyRoutes.post("/:id/refresh", async (c) => {
+  requirePerm(c.get("user")!, "settings.write");
   const id = c.req.param("id");
   const db = c.get("db");
   const service = new AiKeyManagerService(db);
@@ -97,6 +103,7 @@ adminAiKeyRoutes.post("/:id/refresh", async (c) => {
 
 // 6. Refresh credits for all keys
 adminAiKeyRoutes.post("/refresh-all", async (c) => {
+  requirePerm(c.get("user")!, "settings.write");
   const db = c.get("db");
   const service = new AiKeyManagerService(db);
   const results = await service.refreshAllKeys();
@@ -106,6 +113,7 @@ adminAiKeyRoutes.post("/refresh-all", async (c) => {
 
 // 7. Delete key
 adminAiKeyRoutes.delete("/:id", async (c) => {
+  requirePerm(c.get("user")!, "settings.write");
   const id = c.req.param("id");
   const db = c.get("db");
   const service = new AiKeyManagerService(db);

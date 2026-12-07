@@ -1185,3 +1185,15 @@ input:disabled,
     opacity: 1 !important;
   }
 }
+
+/* Neutralize browser autofill blue/yellow tint on auth inputs */
+.auth-input:-webkit-autofill,
+.auth-input:-webkit-autofill:hover,
+.auth-input:-webkit-autofill:focus,
+.auth-input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  box-shadow: 0 0 0 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #171717 !important;
+  caret-color: #171717;
+  transition: background-color 9999s ease-in-out 0s;
+}

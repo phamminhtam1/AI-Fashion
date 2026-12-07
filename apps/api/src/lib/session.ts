@@ -152,7 +152,7 @@ export async function resolveCustomerSession(
 }
 
 export function requirePerm(user: AuthUser, code: string) {
-  if (!user.permissions.includes(code)) {
+  if (!user.permissions.includes("*") && !user.permissions.includes(code)) {
     throw new ApiError(403, "forbidden", `Thiếu quyền ${code}`);
   }
 }

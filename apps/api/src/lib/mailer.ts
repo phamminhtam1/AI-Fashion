@@ -47,6 +47,9 @@ export async function sendAuthOtpEmail(params: {
   const copy = PURPOSE_COPY[purpose];
 
   if (!isMailerConfigured()) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SMTP chưa được cấu hình cho môi trường production");
+    }
     console.log(
       `[mailer][dev] Chưa cấu hình SMTP trong .env — Mã OTP (${purpose}) cho ${to}: ${code} (hết hạn sau ${expiresMinutes} phút)`,
     );

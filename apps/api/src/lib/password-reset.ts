@@ -1,4 +1,5 @@
-import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { env } from "../env.js";
 
 export const OTP_TTL_MINUTES = 10;
 export const OTP_COOLDOWN_SECONDS = 60;
@@ -11,7 +12,7 @@ export function generateOtpCode(): string {
 export function hashOtpCode(email: string, code: string, purpose?: string): string {
   const normalized = `${email.trim().toLowerCase()}:${code.trim()}`;
   const raw = purpose ? `${purpose}:${normalized}` : normalized;
-  return createHash("sha256").update(raw).digest("hex");
+  return createHmac("sha256", env.sessionSecret).update(raw).digest("hex");
 }
 
 export function verifyOtpHash(

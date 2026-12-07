@@ -170,9 +170,6 @@ async function hardDeleteProduct(db: ReturnType<typeof createDb>, productId: str
 
 async function main() {
   const fresh = process.argv.includes("--fresh");
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    throw new Error("Thiếu SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY trong .env");
-  }
   if (!fs.existsSync(JSON_PATH)) throw new Error(`Missing ${JSON_PATH}`);
 
   const data = JSON.parse(fs.readFileSync(JSON_PATH, "utf8")) as PantioFile;

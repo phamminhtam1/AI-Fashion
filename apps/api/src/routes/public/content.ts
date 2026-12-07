@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { banners, contentPages, contentRevisions, faqs, mediaAssets, settings } from "@elane/db";
 import type { AppVars } from "../../middleware/auth.js";
 import { env } from "../../env.js";
@@ -19,8 +19,8 @@ publicContentRoutes.get("/homepage", async (c) => {
       .where(
         and(
           eq(banners.status, "published"),
-          or(isNull(banners.startsAt), sql`${banners.startsAt} <= ${now}`),
-          or(isNull(banners.endsAt), sql`${banners.endsAt} >= ${now}`),
+          or(isNull(banners.startsAt), lte(banners.startsAt, now)),
+          or(isNull(banners.endsAt), gte(banners.endsAt, now)),
         ),
       )
       .orderBy(asc(banners.sortOrder), asc(banners.createdAt)),
@@ -53,7 +53,7 @@ publicContentRoutes.get("/homepage", async (c) => {
     blocks = rev[0]?.blocks ?? {};
   }
 
-  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  c.header("Cache-Control", "no-store");
   return c.json({
     brand: brand[0]?.value ?? { name: "ÉLANE" },
     blocks,
@@ -79,7 +79,7 @@ publicContentRoutes.get("/storefront-settings", async (c) => {
     c.get("db"),
     Boolean(env.sepayBankAccount && env.sepayBankBin),
   );
-  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  c.header("Cache-Control", "no-store");
   return c.json(toPublicStoreSettings(value));
 });
 
@@ -90,7 +90,7 @@ publicContentRoutes.get("/faqs", async (c) => {
     .from(faqs)
     .where(eq(faqs.status, "published"))
     .orderBy(faqs.groupName, faqs.sortOrder);
-  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=60");
+  c.header("Cache-Control", "no-store");
   return c.json({
     items: rows.map((f) => ({
       id: f.id,

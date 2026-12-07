@@ -11,7 +11,6 @@ from PIL import Image
 from ....config import settings
 from ..models.schemas import GarmentMetadata, VisibilityFlag
 from ..prompts.tryon_prompt_builder import TryOnPromptBuilder
-from ....shared.storage.supabase_storage import SupabaseStorageService
 from .base import TryOnProvider
 
 logger = logging.getLogger(__name__)
@@ -45,7 +44,7 @@ class KieTryOnProvider(TryOnProvider):
     ) -> Optional[str]:
         """
         Ensures the image is accessible via a public HTTP/HTTPS URL for Kie.ai.
-        If only local path is provided, stages it to Supabase Storage.
+        If only local path is provided, stages it to Cloudflare R2.
         """
         # 1. Clean and check existing HTTP URL
         if raw_url:
@@ -54,24 +53,6 @@ class KieTryOnProvider(TryOnProvider):
                 clean_url.startswith("http://") or clean_url.startswith("https://")
             ) and clean_url not in ("string", "null", "undefined"):
                 return clean_url
-
-        # 2. If disk path exists, read bytes and upload to Supabase Storage
-        if raw_path and os.path.exists(raw_path):
-            try:
-                with open(raw_path, "rb") as f:
-                    image_bytes = f.read()
-                if SupabaseStorageService.is_configured():
-                    object_path = f"temp_inputs/{job_id}_{tag}.png"
-                    pub_url = await SupabaseStorageService.upload_bytes(
-                        data=image_bytes,
-                        object_path=object_path,
-                        content_type="image/png",
-                    )
-                    if pub_url:
-                        logger.info(f"[kie-provider] Staged {tag} image to Supabase: {pub_url}")
-                        return pub_url
-            except Exception as e:
-                logger.warning(f"[kie-provider] Failed staging disk file {raw_path}: {e}")
 
         return None
 
@@ -230,7 +211,7 @@ class KieTryOnProvider(TryOnProvider):
             raise ValueError(
                 f"Kie.ai requires public URLs for both images. "
                 f"Resolved: user_url={bool(u_url)}, garment_url={bool(g_url)}. "
-                "Ensure Supabase Storage credentials are configured if providing local paths."
+                "Ensure Cloudflare R2 credentials are configured if providing local paths."
             )
 
         # 2. Build synthesis prompt for GPT Image 2.5 Sunburst
@@ -261,15 +242,8 @@ class KieTryOnProvider(TryOnProvider):
             img_resp.raise_for_status()
             result_bytes = img_resp.content
 
-        # 6. Upload directly to Supabase Storage for permanent persistence (no local disk save)
-        object_key = f"results/tryon_{job_id}.png"
-        public_url = await SupabaseStorageService.upload_bytes(
-            data=result_bytes,
-            object_path=object_key,
-            content_type="image/png",
-        )
-        if not public_url:
-            public_url = result_img_url
+        # 6. Return public URL directly from Kie.ai
+        public_url = result_img_url
 
         logger.info(f"[kie-provider] Virtual Try-On completed successfully for job '{job_id}' -> {public_url}")
         return None, public_url
@@ -320,9 +294,4 @@ class KieTryOnProvider(TryOnProvider):
             with open(target_output_path, "wb") as f:
                 f.write(result_bytes)
 
-        pub_url = await SupabaseStorageService.upload_bytes(
-            data=result_bytes,
-            object_path=f"results/tryon_{job_id}.png",
-            content_type="image/png",
-        )
-        return target_output_path, pub_url or f"file://{target_output_path}"
+        return target_output_path, f"file://{target_output_path}"

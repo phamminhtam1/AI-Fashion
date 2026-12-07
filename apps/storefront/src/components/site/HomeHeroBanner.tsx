@@ -91,6 +91,12 @@ export function HomeHeroBanner({
   }, [currentIndex, goToSlide, totalSlides]);
 
   useEffect(() => {
+    if (currentIndex >= totalSlides && totalSlides > 0) {
+      setCurrentIndex(0);
+    }
+  }, [currentIndex, totalSlides]);
+
+  useEffect(() => {
     return () => {
       if (transitionTimer.current) {
         clearTimeout(transitionTimer.current);

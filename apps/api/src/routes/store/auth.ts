@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { setCookie, deleteCookie, getCookie } from "hono/cookie";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { accounts, accountSessions, customers, emailOtpChallenges, passwordResetTokens } from "@elane/db";
@@ -25,17 +25,39 @@ import {
 
 export const storeAuthRoutes = new Hono<AppVars>();
 
+const VN_PHONE_REGEX = /^0(3|5|7|8|9)\d{8}$/;
+
+function normalizeVietnamPhone(raw: string): string {
+  const compact = raw.replace(/[\s.-]/g, "");
+  if (compact.startsWith("+84")) return `0${compact.slice(3)}`;
+  if (compact.startsWith("84") && compact.length === 11) return `0${compact.slice(2)}`;
+  return compact;
+}
+
+const vietnamPhoneSchema = z
+  .string()
+  .trim()
+  .min(1, "Vui lòng nhập số điện thoại")
+  .transform(normalizeVietnamPhone)
+  .refine((val) => VN_PHONE_REGEX.test(val), {
+    message: "Số điện thoại phải là số Việt Nam hợp lệ (10 số, đầu 03/05/07/08/09)",
+  });
+
 storeAuthRoutes.post("/register", async (c) => {
   const body = z
     .object({
       full_name: z.string().trim().min(1).max(200),
       email: z.string().email(),
-      phone: z.string().trim().max(40).optional().nullable(),
+      phone: vietnamPhoneSchema,
       password: z.string().min(6).max(200),
     })
     .safeParse(await c.req.json());
   if (!body.success) {
-    throw new ApiError(400, "validation_error", "Thông tin đăng ký không hợp lệ");
+    throw new ApiError(
+      400,
+      "validation_error",
+      body.error.issues[0]?.message ?? "Thông tin đăng ký không hợp lệ",
+    );
   }
 
   const db = c.get("db");
@@ -44,7 +66,7 @@ storeAuthRoutes.post("/register", async (c) => {
   if (existing[0]) throw new ApiError(409, "conflict", "Email đã được sử dụng");
 
   const passwordHash = await bcrypt.hash(body.data.password, 10);
-  const phone = body.data.phone?.trim() || null;
+  const phone = body.data.phone;
 
   const account = await db.transaction(async (tx) => {
     const [acc] = await tx
@@ -86,9 +108,9 @@ storeAuthRoutes.post("/login", async (c) => {
   const email = body.data.email.trim().toLowerCase();
   const account = (await db.select().from(accounts).where(eq(accounts.email, email)).limit(1))[0];
   if (!account?.passwordHash) throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
-  if (account.status !== "active") throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
   const ok = await bcrypt.compare(body.data.password, account.passwordHash);
   if (!ok) throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
+  if (account.status !== "active") throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
 
   const cust = (
     await db.select().from(customers).where(eq(customers.accountId, account.id)).limit(1)
@@ -284,14 +306,16 @@ storeAuthRoutes.post("/verify-reset-otp", async (c) => {
   const evalRes = evaluateResetToken({ token: tokenRow, email, code, now });
   if (!evalRes.ok) {
     if (evalRes.reason === "mismatch" && tokenRow) {
-      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
-      await db
+      const [bumped] = await db
         .update(passwordResetTokens)
         .set({
-          attempts: evalRes.nextAttempts,
-          ...(locked ? { usedAt: now } : {}),
+          attempts: sql`${passwordResetTokens.attempts} + 1`,
+          usedAt: sql`CASE WHEN ${passwordResetTokens.attempts} + 1 >= ${OTP_MAX_ATTEMPTS} THEN NOW() ELSE ${passwordResetTokens.usedAt} END`,
         })
-        .where(eq(passwordResetTokens.id, tokenRow.id));
+        .where(eq(passwordResetTokens.id, tokenRow.id))
+        .returning({ attempts: passwordResetTokens.attempts });
+      const nextAttempts = bumped?.attempts ?? evalRes.nextAttempts;
+      const locked = nextAttempts >= OTP_MAX_ATTEMPTS;
       if (locked) {
         throw new ApiError(
           429,
@@ -302,7 +326,7 @@ storeAuthRoutes.post("/verify-reset-otp", async (c) => {
       throw new ApiError(
         400,
         "otp_invalid",
-        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+        `Mã xác thực không chính xác (còn ${Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts)} lần thử)`,
       );
     }
     if (evalRes.reason === "locked" && tokenRow) {
@@ -355,14 +379,16 @@ storeAuthRoutes.post("/reset-password", async (c) => {
   const evalRes = evaluateResetToken({ token: tokenRow, email, code, now });
   if (!evalRes.ok) {
     if (evalRes.reason === "mismatch" && tokenRow) {
-      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
-      await db
+      const [bumped] = await db
         .update(passwordResetTokens)
         .set({
-          attempts: evalRes.nextAttempts,
-          ...(locked ? { usedAt: now } : {}),
+          attempts: sql`${passwordResetTokens.attempts} + 1`,
+          usedAt: sql`CASE WHEN ${passwordResetTokens.attempts} + 1 >= ${OTP_MAX_ATTEMPTS} THEN NOW() ELSE ${passwordResetTokens.usedAt} END`,
         })
-        .where(eq(passwordResetTokens.id, tokenRow.id));
+        .where(eq(passwordResetTokens.id, tokenRow.id))
+        .returning({ attempts: passwordResetTokens.attempts });
+      const nextAttempts = bumped?.attempts ?? evalRes.nextAttempts;
+      const locked = nextAttempts >= OTP_MAX_ATTEMPTS;
       if (locked) {
         throw new ApiError(
           429,
@@ -373,7 +399,7 @@ storeAuthRoutes.post("/reset-password", async (c) => {
       throw new ApiError(
         400,
         "otp_invalid",
-        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+        `Mã xác thực không chính xác (còn ${Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts)} lần thử)`,
       );
     }
     if (evalRes.reason === "locked" && tokenRow) {
@@ -420,7 +446,7 @@ storeAuthRoutes.post("/register/request-otp", async (c) => {
     .object({
       full_name: z.string().trim().min(1).max(200),
       email: z.string().trim().email(),
-      phone: z.string().trim().max(40).optional().nullable(),
+      phone: vietnamPhoneSchema,
       password: z.string().min(6, "Mật khẩu cần tối thiểu 6 ký tự").max(200),
     })
     .safeParse(await c.req.json());
@@ -564,14 +590,16 @@ storeAuthRoutes.post("/register/verify-otp", async (c) => {
 
   if (!evalRes.ok) {
     if (evalRes.reason === "mismatch" && challenge) {
-      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
-      await db
+      const [bumped] = await db
         .update(emailOtpChallenges)
         .set({
-          attempts: evalRes.nextAttempts,
-          ...(locked ? { usedAt: now } : {}),
+          attempts: sql`${emailOtpChallenges.attempts} + 1`,
+          usedAt: sql`CASE WHEN ${emailOtpChallenges.attempts} + 1 >= ${OTP_MAX_ATTEMPTS} THEN NOW() ELSE ${emailOtpChallenges.usedAt} END`,
         })
-        .where(eq(emailOtpChallenges.id, challenge.id));
+        .where(eq(emailOtpChallenges.id, challenge.id))
+        .returning({ attempts: emailOtpChallenges.attempts });
+      const nextAttempts = bumped?.attempts ?? evalRes.nextAttempts;
+      const locked = nextAttempts >= OTP_MAX_ATTEMPTS;
       if (locked) {
         throw new ApiError(
           429,
@@ -582,7 +610,7 @@ storeAuthRoutes.post("/register/verify-otp", async (c) => {
       throw new ApiError(
         400,
         "otp_invalid",
-        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+        `Mã xác thực không chính xác (còn ${Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts)} lần thử)`,
       );
     }
     if (evalRes.reason === "locked" && challenge) {
@@ -671,12 +699,12 @@ storeAuthRoutes.post("/login/request-otp", async (c) => {
   if (!account?.passwordHash) {
     throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
   }
-  if (account.status !== "active") {
-    throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
-  }
   const ok = await bcrypt.compare(body.data.password, account.passwordHash);
   if (!ok) {
     throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
+  }
+  if (account.status !== "active") {
+    throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
   }
 
   const cust = (
@@ -805,14 +833,16 @@ storeAuthRoutes.post("/login/verify-otp", async (c) => {
 
   if (!evalRes.ok) {
     if (evalRes.reason === "mismatch" && challenge) {
-      const locked = evalRes.nextAttempts >= OTP_MAX_ATTEMPTS;
-      await db
+      const [bumped] = await db
         .update(emailOtpChallenges)
         .set({
-          attempts: evalRes.nextAttempts,
-          ...(locked ? { usedAt: now } : {}),
+          attempts: sql`${emailOtpChallenges.attempts} + 1`,
+          usedAt: sql`CASE WHEN ${emailOtpChallenges.attempts} + 1 >= ${OTP_MAX_ATTEMPTS} THEN NOW() ELSE ${emailOtpChallenges.usedAt} END`,
         })
-        .where(eq(emailOtpChallenges.id, challenge.id));
+        .where(eq(emailOtpChallenges.id, challenge.id))
+        .returning({ attempts: emailOtpChallenges.attempts });
+      const nextAttempts = bumped?.attempts ?? evalRes.nextAttempts;
+      const locked = nextAttempts >= OTP_MAX_ATTEMPTS;
       if (locked) {
         throw new ApiError(
           429,
@@ -823,7 +853,7 @@ storeAuthRoutes.post("/login/verify-otp", async (c) => {
       throw new ApiError(
         400,
         "otp_invalid",
-        `Mã xác thực không chính xác (còn ${evalRes.remainingAttempts} lần thử)`,
+        `Mã xác thực không chính xác (còn ${Math.max(0, OTP_MAX_ATTEMPTS - nextAttempts)} lần thử)`,
       );
     }
     if (evalRes.reason === "locked" && challenge) {

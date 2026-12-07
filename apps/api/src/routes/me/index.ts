@@ -38,6 +38,14 @@ import {
 export const meRoutes = new Hono<AppVars>();
 meRoutes.use("*", requireCustomer);
 
+export const CLAIMABLE_REWARD_ACTIONS: Record<string, number> = {
+  birthday: 200,
+  instagram: 50,
+  facebook: 50,
+  sign_up: 200,
+  review: 50,
+};
+
 function parseCustomerInternalNote(rawNote: string | null | undefined) {
   let noteObj: {
     birthday?: string | null;
@@ -167,7 +175,7 @@ meRoutes.get("/rewards/birthday", async (c) => {
 meRoutes.post("/rewards/birthday", async (c) => {
   const body = z
     .object({
-      birthday: z.string().min(1),
+      birthday: z.string().regex(/^(0[1-9]|1[0-2])\/(0[1-9]|[12]\d|3[01])$/),
     })
     .safeParse(await c.req.json());
   if (!body.success) throw new ApiError(400, "validation_error", "Ngày sinh nhật không hợp lệ");
@@ -181,6 +189,9 @@ meRoutes.post("/rewards/birthday", async (c) => {
     .limit(1);
 
   const noteObj = parseCustomerInternalNote(row?.internalNote);
+  if (noteObj.birthday && noteObj.birthday !== body.data.birthday) {
+    throw new ApiError(409, "birthday_already_set", "Ngày sinh nhật đã được lưu trước đó");
+  }
   noteObj.birthday = body.data.birthday;
 
   await db
@@ -198,72 +209,81 @@ meRoutes.post("/rewards/claim", async (c) => {
   const body = z
     .object({
       action: z.string().min(1),
-      points: z.number().int().positive(),
+      points: z.number().int().positive().optional(),
     })
     .safeParse(await c.req.json());
   if (!body.success) throw new ApiError(400, "validation_error", "Thông tin nhận điểm không hợp lệ");
 
+  const action = body.data.action;
+  const authoritativePoints = CLAIMABLE_REWARD_ACTIONS[action];
+  if (!authoritativePoints) {
+    throw new ApiError(400, "invalid_reward_action", "Hoạt động nhận điểm không hợp lệ");
+  }
+
   const db = c.get("db");
   const customerId = c.get("customer")!.customerId;
 
-  const [customerRow] = await db
-    .select({ internalNote: customers.internalNote })
-    .from(customers)
-    .where(eq(customers.id, customerId))
-    .limit(1);
+  const updatedClaimed = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`);
+    const [customerRow] = await tx
+      .select({ internalNote: customers.internalNote })
+      .from(customers)
+      .where(eq(customers.id, customerId))
+      .limit(1);
 
-  const noteObj = parseCustomerInternalNote(customerRow?.internalNote);
-  const claimedActions = noteObj.claimed_actions || [];
+    const noteObj = parseCustomerInternalNote(customerRow?.internalNote);
+    const claimedActions = noteObj.claimed_actions || [];
 
-  if (claimedActions.includes(body.data.action)) {
-    throw new ApiError(409, "already_claimed", "Bạn đã nhận phần thưởng cho hoạt động này rồi");
-  }
-
-  // Real review verification: Must have submitted at least 1 product review
-  if (body.data.action === "review") {
-    const [reviewCountRow] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(productReviews)
-      .where(eq(productReviews.customerId, customerId));
-    const count = reviewCountRow?.count ?? 0;
-    if (count <= 0) {
-      throw new ApiError(
-        400,
-        "review_required",
-        "Bạn chưa đánh giá sản phẩm nào. Chỉ có thể nhận điểm sau khi đã hoàn thành đánh giá sản phẩm đã mua."
-      );
+    if (claimedActions.includes(action)) {
+      throw new ApiError(409, "already_claimed", "Bạn đã nhận phần thưởng cho hoạt động này rồi");
     }
-  }
 
-  // Real birthday verification: Must match today's date
-  if (body.data.action === "birthday") {
-    const bday = noteObj.birthday;
-    if (!bday) throw new ApiError(400, "birthday_required", "Vui lòng lưu ngày sinh nhật trước");
-    const now = new Date();
-    const mmdd = `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}`;
-    if (bday !== mmdd) {
-      throw new ApiError(400, "not_birthday_yet", "Hôm nay không phải ngày sinh nhật của bạn");
+    // Real review verification: Must have submitted at least 1 product review
+    if (action === "review") {
+      const [reviewCountRow] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(productReviews)
+        .where(eq(productReviews.customerId, customerId));
+      const count = reviewCountRow?.count ?? 0;
+      if (count <= 0) {
+        throw new ApiError(
+          400,
+          "review_required",
+          "Bạn chưa đánh giá sản phẩm nào. Chỉ có thể nhận điểm sau khi đã hoàn thành đánh giá sản phẩm đã mua."
+        );
+      }
     }
-  }
 
-  // Insert reward transaction
-  await db.insert(rewardTransactions).values({
-    customerId,
-    kind: "earned",
-    points: body.data.points,
+    // Real birthday verification: Must match today's date
+    if (action === "birthday") {
+      const bday = noteObj.birthday;
+      if (!bday) throw new ApiError(400, "birthday_required", "Vui lòng lưu ngày sinh nhật trước");
+      const now = new Date();
+      const mmdd = `${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")}`;
+      if (bday !== mmdd) {
+        throw new ApiError(400, "not_birthday_yet", "Hôm nay không phải ngày sinh nhật của bạn");
+      }
+    }
+
+    await tx.insert(rewardTransactions).values({
+      customerId,
+      kind: "earned",
+      points: authoritativePoints,
+    });
+
+    const nextClaimed = [...claimedActions, action];
+    noteObj.claimed_actions = nextClaimed;
+
+    await tx
+      .update(customers)
+      .set({
+        internalNote: JSON.stringify(noteObj),
+        updatedAt: new Date(),
+      })
+      .where(eq(customers.id, customerId));
+
+    return nextClaimed;
   });
-
-  // Record claimed action into internalNote
-  const updatedClaimed = [...claimedActions, body.data.action];
-  noteObj.claimed_actions = updatedClaimed;
-
-  await db
-    .update(customers)
-    .set({
-      internalNote: JSON.stringify(noteObj),
-      updatedAt: new Date(),
-    })
-    .where(eq(customers.id, customerId));
 
   // Re-fetch customer orders and reviews for fresh review_status
   const customerOrders = await db
@@ -338,34 +358,39 @@ meRoutes.post("/rewards/redeem", async (c) => {
   const db = c.get("db");
   const customerId = c.get("customer")!.customerId;
 
-  const currentRewards = await getCustomerRewards(db, customerId);
-  if (currentRewards.balance < points) {
-    throw new ApiError(400, "insufficient_points", "Bạn không có đủ điểm để đổi");
-  }
-
   const discountVnd = (points / 100) * 10000;
-  let code = "";
-  for (let attempt = 0; attempt < 10; attempt++) {
-    const candidate = generateVoucherCode(8);
-    const existing = await db
-      .select({ id: discountCodes.id })
-      .from(discountCodes)
-      .where(eq(discountCodes.code, candidate))
-      .limit(1);
-    if (!existing.length) {
-      code = candidate;
-      break;
-    }
-  }
-  if (!code) {
-    throw new ApiError(500, "code_generation_failed", "Không thể tạo mã voucher, vui lòng thử lại sau");
-  }
-
   const now = new Date();
   const endsAt = new Date(now);
   endsAt.setFullYear(endsAt.getFullYear() + 1);
 
-  await db.transaction(async (tx) => {
+  const code = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM customers WHERE id = ${customerId} FOR UPDATE`);
+
+    const [balRow] = await tx
+      .select({ balance: sql`coalesce(sum(${rewardTransactions.points}), 0)`.mapWith(Number) })
+      .from(rewardTransactions)
+      .where(eq(rewardTransactions.customerId, customerId));
+    if ((balRow?.balance ?? 0) < points) {
+      throw new ApiError(400, "insufficient_points", "Bạn không có đủ điểm để đổi");
+    }
+
+    let generatedCode = "";
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const candidate = generateVoucherCode(8);
+      const existing = await tx
+        .select({ id: discountCodes.id })
+        .from(discountCodes)
+        .where(eq(discountCodes.code, candidate))
+        .limit(1);
+      if (!existing.length) {
+        generatedCode = candidate;
+        break;
+      }
+    }
+    if (!generatedCode) {
+      throw new ApiError(500, "code_generation_failed", "Không thể tạo mã voucher, vui lòng thử lại sau");
+    }
+
     await tx.insert(rewardTransactions).values({
       customerId,
       kind: "redeemed",
@@ -373,7 +398,7 @@ meRoutes.post("/rewards/redeem", async (c) => {
     });
 
     await tx.insert(discountCodes).values({
-      code,
+      code: generatedCode,
       name: `Voucher giảm ${discountVnd.toLocaleString("vi-VN")}đ`,
       type: "fixed",
       value: discountVnd,
@@ -396,7 +421,7 @@ meRoutes.post("/rewards/redeem", async (c) => {
     const noteObj = parseCustomerInternalNote(customerRow?.internalNote);
     const vouchers = Array.isArray(noteObj.vouchers) ? noteObj.vouchers : [];
     vouchers.unshift({
-      code,
+      code: generatedCode,
       points,
       discount_vnd: discountVnd,
       created_at: now.toISOString(),
@@ -413,6 +438,8 @@ meRoutes.post("/rewards/redeem", async (c) => {
         updatedAt: now,
       })
       .where(eq(customers.id, customerId));
+
+    return generatedCode;
   });
 
   const rewards = await getCustomerRewards(db, customerId);
@@ -933,8 +960,9 @@ meRoutes.post("/orders", async (c) => {
   const body = z
     .object({
       items: z
-        .array(z.object({ variant_id: z.string().uuid(), qty: z.number().int().positive() }))
-        .min(1),
+        .array(z.object({ variant_id: z.string().uuid(), qty: z.number().int().positive().max(99) }))
+        .min(1)
+        .max(50),
       shipping: z.object({
         full_name: z.string().trim().min(1),
         phone: z.string().trim().min(1),
@@ -1101,7 +1129,7 @@ meRoutes.post("/orders", async (c) => {
     }
 
     discountVnd += rewardsPoints * rewardRules.redeem_value_vnd;
-    const grand = subtotal + shipping - discountVnd;
+    const grand = Math.max(0, subtotal + shipping - discountVnd);
 
     for (const line of lines) {
       const bal = (

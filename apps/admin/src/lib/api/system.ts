@@ -97,7 +97,7 @@ export const systemApi = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
-  resetStaffPassword: (id: string, password = "Trang1234@") =>
+  resetStaffPassword: (id: string, password: string) =>
     req<{ ok: boolean; employee_id: string }>(`/admin/staff/${id}/reset-password`, {
       method: "POST",
       body: JSON.stringify({ password }),

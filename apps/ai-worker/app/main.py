@@ -17,8 +17,8 @@ logger = logging.getLogger("ai_worker")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    key_preview = f"{settings.openai_api_key[:12]}... (len={len(settings.openai_api_key)})" if settings.openai_api_key else "EMPTY / NOT SET"
-    kie_preview = f"{settings.kie_api_key[:8]}... (len={len(settings.kie_api_key)})" if settings.kie_api_key else "EMPTY / NOT SET"
+    key_preview = "CONFIGURED" if settings.openai_api_key else "NOT SET"
+    kie_preview = "CONFIGURED" if settings.kie_api_key else "NOT SET"
     logger.info("=" * 70)
     logger.info(f"[system] {settings.app_name} starting...")
     logger.info(f"  - Environment:            {settings.app_env}")
@@ -31,7 +31,6 @@ async def lifespan(app: FastAPI):
     logger.info(f"  - OpenAI Key Configured:  {key_preview}")
     logger.info(f"  - Kie Model:              {settings.kie_model}")
     logger.info(f"  - Kie Key Configured:     {kie_preview}")
-    logger.info(f"  - Supabase Bucket:        {settings.supabase_ai_bucket}")
     logger.info("=" * 70)
     yield
     logger.info(f"[system] Shutting down {settings.app_name}...")
@@ -69,7 +68,7 @@ async def log_requests_middleware(request: Request, call_next):
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

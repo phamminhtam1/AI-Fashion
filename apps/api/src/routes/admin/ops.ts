@@ -1141,7 +1141,7 @@ adminOpsRoutes.post("/staff", async (c) => {
     notes: z.string().trim().max(500).optional(),
     avatar_url: z.string().trim().min(1).nullable().optional(),
     role_code: z.string().trim().min(1).max(80),
-    password: z.string().min(8).max(120).default("Trang1234@"),
+    password: z.string().min(8).max(120),
   }).safeParse(await c.req.json());
   if (!body.success) throw new ApiError(400, "validation_error", "Thông tin nhân viên không hợp lệ");
   const db = c.get("db");
@@ -1218,7 +1218,7 @@ adminOpsRoutes.patch("/staff/:id/profile", async (c) => {
 adminOpsRoutes.post("/staff/:id/reset-password", async (c) => {
   const user = c.get("user")!;
   requirePerm(user, "staff.manage");
-  const body = z.object({ password: z.string().min(8).max(120).default("Trang1234@") }).safeParse(await c.req.json().catch(() => ({})));
+  const body = z.object({ password: z.string().min(8).max(120) }).safeParse(await c.req.json().catch(() => ({})));
   if (!body.success) throw new ApiError(400, "validation_error", "Mật khẩu không hợp lệ");
   const db = c.get("db");
   const employee = (await db.select({ id: employees.id, accountId: employees.accountId }).from(employees).where(eq(employees.id, c.req.param("id"))).limit(1))[0];

@@ -5,12 +5,6 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 config({ path: path.join(root, ".env") });
 
-function normalizeSupabaseUrl(raw?: string) {
-  if (!raw) return undefined;
-  // Accept pasted Data API URL ending in /rest/v1/
-  return raw.replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
-}
-
 export const env = {
   databaseUrl: process.env.DATABASE_URL ?? "postgres://elane:elane@localhost:5432/elane",
   sessionSecret: process.env.SESSION_SECRET ?? "dev-change-me-elane-phase1-secret",
@@ -22,10 +16,7 @@ export const env = {
     : [],
   storefrontOrigin: process.env.STOREFRONT_ORIGIN ?? "http://localhost:8090",
   adminOrigin: process.env.ADMIN_ORIGIN ?? "http://localhost:8081",
-  supabaseUrl: normalizeSupabaseUrl(process.env.SUPABASE_URL),
-  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || undefined,
-  supabaseMediaBucket: process.env.SUPABASE_MEDIA_BUCKET ?? "products",
-  mediaStorageProvider: process.env.MEDIA_STORAGE_PROVIDER ?? "supabase",
+  mediaStorageProvider: process.env.MEDIA_STORAGE_PROVIDER ?? "local",
   r2Endpoint: process.env.R2_ENDPOINT?.replace(/\/$/, ""),
   r2Region: process.env.R2_REGION ?? "auto",
   r2AccessKeyId: process.env.R2_ACCESS_KEY_ID || undefined,
@@ -62,3 +53,31 @@ export const env = {
   smtpPass: process.env.SMTP_PASS ?? "",
   smtpFrom: process.env.SMTP_FROM ?? process.env.SMTP_USER ?? "ÉLANE <no-reply@elane.vn>",
 };
+
+function validateProductionEnv() {
+  if (process.env.NODE_ENV !== "production") return;
+  const weakSecrets: string[] = [];
+  if (
+    !process.env.SESSION_SECRET ||
+    env.sessionSecret === "dev-change-me-elane-phase1-secret" ||
+    env.sessionSecret.length < 32
+  ) {
+    weakSecrets.push("SESSION_SECRET");
+  }
+  if (
+    !process.env.AI_KEY_ENCRYPTION_SECRET ||
+    env.aiKeyEncryptionSecret === "elane-ai-key-encryption-secret-default-32B!" ||
+    env.aiKeyEncryptionSecret.length < 32
+  ) {
+    weakSecrets.push("AI_KEY_ENCRYPTION_SECRET");
+  }
+  if (weakSecrets.length > 0) {
+    const msg = `[security] Production environment has weak or default secrets: ${weakSecrets.join(", ")}. Rotate these immediately.`;
+    console.error(msg);
+    if (process.env.STRICT_ENV_CHECK === "true") {
+      throw new Error(msg);
+    }
+  }
+}
+
+validateProductionEnv();

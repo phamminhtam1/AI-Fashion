@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { storeApi } from "@/lib/api";
-import { AuthLayout, authInputClass } from "@/components/site/AuthLayout";
+import { AuthLayout, authInputClass, authLabelClass } from "@/components/site/AuthLayout";
 import { OtpCodeInput } from "@/components/site/OtpCodeInput";
 import { seo } from "@/components/site/PageHeader";
 import { toast } from "sonner";
@@ -18,6 +18,15 @@ export const Route = createFileRoute("/dang-ky")({
   component: Register,
 });
 
+const VN_PHONE_REGEX = /^0(3|5|7|8|9)\d{8}$/;
+
+function normalizeVietnamPhone(raw: string): string {
+  const compact = raw.replace(/[\s.-]/g, "");
+  if (compact.startsWith("+84")) return `0${compact.slice(3)}`;
+  if (compact.startsWith("84") && compact.length === 11) return `0${compact.slice(2)}`;
+  return compact;
+}
+
 function Register() {
   const { refreshSession } = useStore();
   const nav = useNavigate();
@@ -26,7 +35,9 @@ function Register() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [busy, setBusy] = useState(false);
@@ -44,13 +55,20 @@ function Register() {
   const code = digits.join("");
 
   async function requestOtp(isResend = false) {
+    const normalizedPhone = normalizeVietnamPhone(phone.trim());
+    if (!VN_PHONE_REGEX.test(normalizedPhone)) {
+      const msg = "Vui lòng nhập số điện thoại Việt Nam hợp lệ (VD: 090 123 4567)";
+      setPhoneError(msg);
+      toast.error(msg);
+      return;
+    }
+    setPhoneError(null);
     setBusy(true);
     try {
-      const phoneTrim = phone.trim();
       const res = await storeApi.requestRegisterOtp({
         full_name: fullName.trim(),
         email: email.trim(),
-        ...(phoneTrim ? { phone: phoneTrim } : {}),
+        phone: normalizedPhone,
         password,
       });
       setCooldown(res.cooldown_seconds || 60);
@@ -88,7 +106,7 @@ function Register() {
           }}
         >
           <div>
-            <label htmlFor="register-name" className="text-[15px] font-medium text-[#26231f]">
+            <label htmlFor="register-name" className={authLabelClass}>
               Họ và tên
             </label>
             <input
@@ -103,7 +121,7 @@ function Register() {
             />
           </div>
           <div>
-            <label htmlFor="register-email" className="text-[15px] font-medium text-[#26231f]">
+            <label htmlFor="register-email" className={authLabelClass}>
               Email
             </label>
             <input
@@ -119,37 +137,66 @@ function Register() {
             />
           </div>
           <div>
-            <label htmlFor="register-phone" className="text-[15px] font-medium text-[#26231f]">
-              Số điện thoại{" "}
-              <span className="font-normal text-[#8a867f]">(không bắt buộc)</span>
+            <label htmlFor="register-phone" className={authLabelClass}>
+              Số điện thoại
             </label>
             <input
               id="register-phone"
               name="phone"
+              required
               type="tel"
+              inputMode="tel"
               autoComplete="tel"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              aria-invalid={Boolean(phoneError)}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                setPhone(nextVal);
+                if (phoneError && VN_PHONE_REGEX.test(normalizeVietnamPhone(nextVal.trim()))) {
+                  setPhoneError(null);
+                }
+              }}
+              onBlur={() => {
+                const trimmed = phone.trim();
+                if (trimmed && !VN_PHONE_REGEX.test(normalizeVietnamPhone(trimmed))) {
+                  setPhoneError("Vui lòng nhập số điện thoại Việt Nam hợp lệ (VD: 090 123 4567)");
+                }
+              }}
               placeholder="090 000 0000"
               className={authInputClass}
             />
+            {phoneError && <p className="mt-1.5 text-xs text-[#b42318]">{phoneError}</p>}
           </div>
           <div>
-            <label htmlFor="register-password" className="text-[15px] font-medium text-[#26231f]">
+            <label htmlFor="register-password" className={authLabelClass}>
               Mật khẩu
             </label>
-            <input
-              id="register-password"
-              name="password"
-              required
-              type="password"
-              minLength={6}
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Tối thiểu 6 ký tự"
-              className={authInputClass}
-            />
+            <div className="relative mt-2">
+              <input
+                id="register-password"
+                name="password"
+                required
+                type={showPassword ? "text" : "password"}
+                minLength={6}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Tối thiểu 6 ký tự"
+                className={`${authInputClass.replace("mt-2 ", "")} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center text-[#8c877f] transition-colors hover:text-[#111111]"
+              >
+                {showPassword ? (
+                  <EyeOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
           <label className="flex items-start gap-3 py-1 text-sm leading-relaxed text-[#6e6a64]">
             <input
@@ -164,16 +211,16 @@ function Register() {
           <button
             type="submit"
             disabled={busy}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
           >
             {busy ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Đang gửi mã xác thực...
+                Đang đăng ký...
               </>
             ) : (
               <>
-                Tiếp tục
+                Đăng ký
                 <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
               </>
             )}
@@ -253,7 +300,7 @@ function Register() {
           <button
             type="submit"
             disabled={busy || code.length !== 6}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
           >
             {busy ? (
               <>

@@ -1,4 +1,5 @@
 import { adminErrorMessage, adminLabel } from "@/lib/admin-language";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 import { AdminPagination } from "@/components/AdminPagination";
 import { AnimatedPanel } from "@/components/ui/AnimatedPanel";
 import { AnimatedValue } from "@/components/ui/AnimatedValue";
@@ -2333,7 +2334,7 @@ export function ProductsManager({
                             {otherHtml && (
                               <div
                                 className="text-sm font-medium text-slate-600 leading-relaxed prose prose-sm max-w-none"
-                                dangerouslySetInnerHTML={{ __html: otherHtml }}
+                                dangerouslySetInnerHTML={{ __html: sanitizeHtml(otherHtml) }}
                               />
                             )}
                             {specs.length > 0 ? (
@@ -2356,7 +2357,7 @@ export function ProductsManager({
                             ) : (
                               <div
                                 className="text-sm font-medium text-slate-600 leading-relaxed prose prose-sm max-w-none"
-                                dangerouslySetInnerHTML={{ __html: desc }}
+                                dangerouslySetInnerHTML={{ __html: sanitizeHtml(desc) }}
                               />
                             )}
                           </div>

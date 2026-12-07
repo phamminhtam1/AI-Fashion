@@ -135,7 +135,7 @@ async def extract_garment(req: GarmentExtractRequest):
     Gửi ảnh sản phẩm lên Kie.ai (gpt-image-2-5-sunburst-image-to-image) với background='transparent':
     - Tách toàn bộ trang phục trong ảnh đặt lên nền trong suốt (PNG)
     - Xóa sạch người mẫu, phông nền, phụ kiện không liên quan
-    - Lưu vào Supabase Storage bucket 'AI' và trả về public URL + Metadata
+    - Lưu vào Cloudflare R2 và trả về public URL + Metadata
     """
     logger.info(f"[routes] Incoming /v1/garment/extract (variant_id='{req.variant_id}', url={bool(req.product_image_url)}, path={bool(req.product_image_path)})")
     variant_id = req.variant_id or "default"
@@ -185,7 +185,7 @@ async def run_kie_tryon(req: TryOnGenerateRequest):
     - Nếu gửi từ Storefront (có product_image_url / product_image_path): Tự động chạy full pipeline 3 bước
       (1: OpenAI classify, 2: Kie garment extract transparent, 3: Kie try-on combine)
     - Nếu gửi trực tiếp 2 ảnh URL/path (User + Garment): Ghép ảnh trực tiếp qua Kie.ai
-    - Kết quả luôn được lưu lên Supabase Storage bucket 'AI' và trả về public URL
+    - Kết quả luôn được lưu lên Cloudflare R2 và trả về public URL
     """
     logger.info(f"[routes] Incoming Virtual Try-On job '{req.job_id}'")
 

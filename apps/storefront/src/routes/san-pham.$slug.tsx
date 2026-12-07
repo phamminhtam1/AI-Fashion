@@ -1,4 +1,5 @@
 import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { sanitizeHtml } from "@/lib/sanitize-html";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Heart, Minus, Plus, RefreshCw, Sparkles, Star, Truck } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -688,7 +689,7 @@ function ProductDetail({
                       ) : p.description ? (
                         <div
                           className="prose prose-sm max-w-none text-xs sm:text-[13px] my-1 text-foreground"
-                          dangerouslySetInnerHTML={{ __html: p.description }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(p.description) }}
                         />
                       ) : null}
                     </AccordionContent>

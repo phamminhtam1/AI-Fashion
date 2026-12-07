@@ -3,10 +3,13 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { compress } from "hono/compress";
 import { cors } from "hono/cors";
+import { secureHeaders } from "hono/secure-headers";
 import { createDb } from "@elane/db";
 import fs from "node:fs";
 import { env } from "./env.js";
+import { resolveCorsOrigin } from "./lib/cors.js";
 import { ApiError, ensureRequestId, errorBody } from "./lib/errors.js";
+import { rateLimit } from "./middleware/rate-limit.js";
 import {
   attachDb,
   attachUser,
@@ -67,21 +70,14 @@ const staticAllowedOrigins = [
   ...env.corsOrigins,
 ];
 
+const isProd = process.env.NODE_ENV === "production";
+
+app.use("*", secureHeaders());
+
 app.use(
   "*",
   cors({
-    origin: (origin) => {
-      if (!origin) return "*";
-      if (
-        staticAllowedOrigins.includes(origin) ||
-        origin.startsWith("http://192.168.56.") ||
-        origin.startsWith("http://localhost:") ||
-        origin.startsWith("http://127.0.0.1:")
-      ) {
-        return origin;
-      }
-      return staticAllowedOrigins[0] ?? "*";
-    },
+    origin: (origin) => resolveCorsOrigin(origin, isProd, staticAllowedOrigins),
     credentials: true,
   }),
 );
@@ -92,6 +88,19 @@ app.use("*", attachDb(db));
 app.use("/api/v1/admin/*", attachUser);
 app.use("/api/v1/me/*", attachCustomer);
 app.use("/api/v1/store/*", attachCustomer);
+
+const storeAuthLimiter = rateLimit({ windowMs: 60_000, max: 20, keyPrefix: "store_auth" });
+app.use("/api/v1/store/auth/*", async (c, next) => {
+  if (c.req.method === "GET" && c.req.path === "/api/v1/store/auth/me") {
+    return next();
+  }
+  return storeAuthLimiter(c, next);
+});
+app.use("/api/v1/admin/auth/login", rateLimit({ windowMs: 60_000, max: 10, keyPrefix: "admin_login" }));
+app.use("/api/v1/store/coupons/*", rateLimit({ windowMs: 60_000, max: 30, keyPrefix: "store_coupons" }));
+app.use("/api/v1/store/try-ons", rateLimit({ windowMs: 60_000, max: 15, keyPrefix: "store_tryons" }));
+app.use("/api/v1/products/*/reviews", rateLimit({ windowMs: 60_000, max: 20, keyPrefix: "public_reviews" }));
+app.use("/api/v1/reviews/*/like", rateLimit({ windowMs: 60_000, max: 20, keyPrefix: "public_review_likes" }));
 
 app.get("/health", (c) => c.json({ ok: true }));
 
@@ -132,6 +141,8 @@ app.use("/media/*", async (c, next) => {
   await next();
   if (c.res.ok) {
     c.res.headers.set("Cache-Control", "public, max-age=86400, stale-while-revalidate=604800");
+    c.res.headers.set("X-Content-Type-Options", "nosniff");
+    c.res.headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
   }
 });
 

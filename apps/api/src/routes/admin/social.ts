@@ -249,7 +249,7 @@ export async function publishDueSocialContent(db: AppVars["Variables"]["db"]) {
 
 export const adminSocialRoutes = new Hono<AppVars>();
 adminSocialRoutes.use("*", async (c, next) => {
-  if (c.req.path.includes("/instagram/callback")) {
+  if (c.req.path === "/api/v1/admin/social/instagram/callback") {
     return next();
   }
   return requireAuth(c, next);
@@ -461,7 +461,15 @@ adminSocialRoutes.get("/instagram/callback", async (c) => {
   if (!code || !payload || !sig) throw new ApiError(400, "invalid_oauth", "Phản hồi OAuth không hợp lệ");
   const expected = createHmac("sha256", meta.appSecret).update(payload).digest("base64url");
   if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) throw new ApiError(400, "invalid_state", "OAuth state không hợp lệ");
-  const stateData = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  let stateData: { accountId?: string; exp?: number };
+  try {
+    stateData = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    throw new ApiError(400, "invalid_state", "OAuth state không hợp lệ");
+  }
+  if (typeof stateData?.exp !== "number" || stateData.exp < Date.now()) {
+    throw new ApiError(400, "expired_state", "Phiên kết nối OAuth đã hết hạn");
+  }
   const currentUser = c.get("user");
   if (currentUser && stateData.accountId !== currentUser.accountId) throw new ApiError(403, "oauth_user_mismatch", "Phiên kết nối không thuộc tài khoản hiện tại");
   const tokenParams = new URLSearchParams({ client_id: meta.appId, client_secret: meta.appSecret, redirect_uri: meta.redirectUri, code });
@@ -476,7 +484,6 @@ adminSocialRoutes.get("/instagram/callback", async (c) => {
     const debugUrl = `https://graph.facebook.com/${meta.graphVersion}/debug_token?input_token=${encodeURIComponent(tokenData.access_token)}&access_token=${encodeURIComponent(`${meta.appId}|${meta.appSecret}`)}`;
     const debugRes = await fetch(debugUrl);
     const debugData = (await debugRes.json().catch(() => ({}))) as any;
-    console.log("Token debug metadata:", JSON.stringify(debugData));
 
     const granularScopes: Array<{ scope: string; target_ids?: string[] }> = debugData?.data?.granular_scopes || [];
     for (const item of granularScopes) {
@@ -500,7 +507,6 @@ adminSocialRoutes.get("/instagram/callback", async (c) => {
         undefined,
         meta.graphVersion
       );
-      console.log(`Page info for ${targetPage.id}:`, JSON.stringify(pageInfo));
       if (pageInfo.name) targetPage.name = pageInfo.name;
       if (pageInfo.access_token) targetPage.access_token = pageInfo.access_token;
       if (pageInfo.instagram_business_account?.id && !instagramId) {
@@ -523,8 +529,6 @@ adminSocialRoutes.get("/instagram/callback", async (c) => {
           connected_instagram_account?: { id: string };
         }>;
       }>("/me/accounts?fields=id,name,access_token,instagram_business_account,connected_instagram_account", tokenData.access_token, undefined, meta.graphVersion);
-
-      console.log("Pages found in /me/accounts:", JSON.stringify(pages));
 
       for (const page of pages.data || []) {
         if (page.instagram_business_account?.id) {
@@ -1185,7 +1189,14 @@ async function autoReplyToInteraction(db: AppVars["Variables"]["db"], id: string
 export const instagramWebhookRoutes = new Hono<AppVars>();
 instagramWebhookRoutes.get("/", async (c) => {
   const meta = await loadMetaConfig(c.get("db"), c.req.url);
-  if (c.req.query("hub.mode") === "subscribe" && c.req.query("hub.verify_token") === meta.webhookVerifyToken) return c.text(c.req.query("hub.challenge") || "");
+  const mode = c.req.query("hub.mode");
+  const verifyToken = c.req.query("hub.verify_token") || "";
+  const expectedToken = meta.webhookVerifyToken || "";
+  const a = Buffer.from(verifyToken);
+  const b = Buffer.from(expectedToken);
+  if (mode === "subscribe" && expectedToken && a.length === b.length && timingSafeEqual(a, b)) {
+    return c.text(c.req.query("hub.challenge") || "");
+  }
   return c.text("Forbidden", 403);
 });
 instagramWebhookRoutes.post("/", async (c) => {
@@ -1194,7 +1205,12 @@ instagramWebhookRoutes.post("/", async (c) => {
   const signature = c.req.header("x-hub-signature-256") || "";
   const expected = `sha256=${createHmac("sha256", meta.appSecret).update(raw).digest("hex")}`;
   if (!meta.appSecret || signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return c.text("Invalid signature", 401);
-  const payload = JSON.parse(raw) as any;
+  let payload: any;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    return c.json({ error: "Invalid JSON" }, 400);
+  }
   for (const entry of payload.entry || []) {
     const connection = (await c.get("db").select().from(instagramConnections).where(eq(instagramConnections.instagramUserId, String(entry.id))).limit(1))[0];
     if (!connection) continue;

@@ -191,7 +191,7 @@ export function EmployeesManager({ embedded = false, permissions = [] }: { embed
   const [selectedRoleCode, setSelectedRoleCode] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [createSaving, setCreateSaving] = useState(false);
-  const [createForm, setCreateForm] = useState({ full_name: "", work_email: "", phone: "", role_code: "ops_manager", password: "Trang1234@" });
+  const [createForm, setCreateForm] = useState({ full_name: "", work_email: "", phone: "", role_code: "ops_manager", password: "" });
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -270,8 +270,13 @@ export function EmployeesManager({ embedded = false, permissions = [] }: { embed
   };
 
   const createEmployee = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setCreateSaving(true);
-    try { const payload: Parameters<typeof adminApi.createStaff>[0] = { full_name: createForm.full_name, work_email: createForm.work_email, role_code: createForm.role_code, password: createForm.password }; if (createForm.phone) payload.phone = createForm.phone; await adminApi.createStaff(payload); toast.success("Đã thêm nhân viên mới"); setCreateOpen(false); setCreateForm((current) => ({ ...current, full_name: "", work_email: "", phone: "" })); await loadEmployees(); }
+    event.preventDefault();
+    if (createForm.password.length < 8) {
+      toast.error("Mật khẩu cần tối thiểu 8 ký tự");
+      return;
+    }
+    setCreateSaving(true);
+    try { const payload: Parameters<typeof adminApi.createStaff>[0] = { full_name: createForm.full_name, work_email: createForm.work_email, role_code: createForm.role_code, password: createForm.password }; if (createForm.phone) payload.phone = createForm.phone; await adminApi.createStaff(payload); toast.success("Đã thêm nhân viên mới"); setCreateOpen(false); setCreateForm((current) => ({ ...current, full_name: "", work_email: "", phone: "", password: "" })); await loadEmployees(); }
     catch (err) { toast.error(err instanceof Error ? adminErrorMessage(err) : "Không thể thêm nhân viên"); }
     finally { setCreateSaving(false); }
   };
@@ -298,10 +303,17 @@ export function EmployeesManager({ embedded = false, permissions = [] }: { embed
   };
 
   const resetPassword = async (employee: Employee) => {
-    if (!window.confirm(`Đặt lại mật khẩu của ${employee.name} về Trang1234@?`)) return;
+    const nextPassword = window
+      .prompt(`Nhập mật khẩu mới cho ${employee.name} (tối thiểu 8 ký tự):`)
+      ?.trim();
+    if (!nextPassword) return;
+    if (nextPassword.length < 8) {
+      toast.error("Mật khẩu mới cần tối thiểu 8 ký tự");
+      return;
+    }
     setActionId(employee.id);
     try {
-      await adminApi.resetStaffPassword(employee.id);
+      await adminApi.resetStaffPassword(employee.id, nextPassword);
       toast.success(`Đã đặt lại mật khẩu cho ${employee.name}`);
     } catch (err) {
       toast.error(err instanceof Error ? adminErrorMessage(err) : "Không đặt lại được mật khẩu");

@@ -72,7 +72,7 @@ const fallbackRoles: RoleItem[] = [
 ];
 
 function emptyForm(): FormState {
-  return { full_name: "", work_email: "", phone: "", job_title: "", notes: "", role_code: "ops_manager", password: "Trang1234@", password_confirm: "Trang1234@", avatar_url: null };
+  return { full_name: "", work_email: "", phone: "", job_title: "", notes: "", role_code: "ops_manager", password: "", password_confirm: "", avatar_url: null };
 }
 
 function roleDescription(code: string) {
@@ -160,12 +160,13 @@ export function EmployeeFormPage({ mode, employeeId, permissions = [], onBack }:
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canManage || saving) return;
+    if (mode === "create" && form.password.length < 8) { toast.error("Mật khẩu cần tối thiểu 8 ký tự"); return; }
     if (mode === "create" && form.password !== form.password_confirm) { toast.error("Mật khẩu xác nhận không khớp"); return; }
     if (!form.role_code) { toast.error("Vui lòng chọn vai trò"); return; }
     setSaving(true);
     try {
       if (mode === "create") {
-        await adminApi.createStaff({ full_name: form.full_name.trim(), work_email: form.work_email.trim(), phone: form.phone.trim() || undefined, job_title: form.job_title.trim() || undefined, notes: form.notes.trim() || undefined, avatar_url: form.avatar_url, role_code: form.role_code, password: form.password || "Trang1234@" });
+        await adminApi.createStaff({ full_name: form.full_name.trim(), work_email: form.work_email.trim(), phone: form.phone.trim() || undefined, job_title: form.job_title.trim() || undefined, notes: form.notes.trim() || undefined, avatar_url: form.avatar_url, role_code: form.role_code, password: form.password });
         toast.success("Đã tạo nhân viên");
       } else if (employeeId) {
         await adminApi.updateStaffProfile(employeeId, { full_name: form.full_name.trim(), work_email: form.work_email.trim(), phone: form.phone.trim() || null, job_title: form.job_title.trim() || null, notes: form.notes.trim() || null, avatar_url: form.avatar_url });

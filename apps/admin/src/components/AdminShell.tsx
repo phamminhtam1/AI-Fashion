@@ -86,8 +86,8 @@ type Me = {
 export function AuthGate() {
   const [me, setMe] = useState<Me | null>(null);
   const [booting, setBooting] = useState(true);
-  const [email, setEmail] = useState("admin@elane.local");
-  const [password, setPassword] = useState("Trang1234@");
+  const [email, setEmail] = useState(import.meta.env.DEV ? "admin@elane.local" : "");
+  const [password, setPassword] = useState(import.meta.env.DEV ? "Trang1234@" : "");
 
   const refreshMe = useCallback(async () => {
     clearAdminApiCache();
@@ -129,19 +129,25 @@ export function AuthGate() {
             }
           }}
         >
-          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#6e6e73]">
-            ÉLANE · QUẢN TRỊ
-          </p>
-          <h1 className="mt-3 font-sans admin-page-title text-[#1d1d1f]">Đăng nhập</h1>
+          <h1 className="font-sans admin-page-title text-[#1d1d1f]">Đăng nhập</h1>
           <p className="mt-2 text-sm text-muted-foreground">
             Trung tâm quản trị — trung tâm điều hành thương mại.
           </p>
           <label className="mt-7 block text-sm font-medium text-[#1d1d1f]">Email</label>
-          <Input className="mt-2" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input
+            className="mt-2"
+            type="email"
+            autoComplete="username"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
           <label className="mt-4 block text-sm font-medium text-[#1d1d1f]">Mật khẩu</label>
           <Input
             className="mt-2"
             type="password"
+            autoComplete="current-password"
+            required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />

@@ -6,32 +6,9 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "../env.js";
 import { ApiError } from "./errors.js";
 
-function isNewSupabaseApiKey(value: string): boolean {
-  return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
-}
-
-function createSupabaseFetch(supabaseKey: string): typeof fetch {
-  return (input, init) => {
-    const headers = new Headers(
-      typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
-    );
-    if (init?.headers) {
-      new Headers(init.headers).forEach((value, key) => headers.set(key, value));
-    }
-    // New Supabase API keys are opaque strings, not bearer JWTs.
-    if (isNewSupabaseApiKey(supabaseKey) && headers.get("Authorization") === `Bearer ${supabaseKey}`) {
-      headers.delete("Authorization");
-    }
-    headers.set("apikey", supabaseKey);
-    return fetch(input, { ...init, headers });
-  };
-}
-
-let _client: SupabaseClient | undefined;
 let _r2Client: S3Client | undefined;
 
 function useR2(): boolean {
@@ -59,24 +36,23 @@ function requireR2() {
   return { client: _r2Client, bucket: env.r2MediaBucket };
 }
 
-function requireStorage() {
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    throw new ApiError(
-      503,
-      "storage_misconfigured",
-      "Thiếu SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY — chưa cấu hình lưu ảnh",
-    );
+export function resolveSafeLocalMediaPath(objectKey: string, baseDir = env.uploadDir): string {
+  if (!objectKey || objectKey.includes("\0") || objectKey.includes("\\") || objectKey.startsWith("/")) {
+    throw new ApiError(400, "invalid_object_key", "Đường dẫn tệp không hợp lệ");
   }
-  if (!_client) {
-    _client = createClient(env.supabaseUrl, env.supabaseServiceRoleKey, {
-      global: { fetch: createSupabaseFetch(env.supabaseServiceRoleKey) },
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+  const segments = objectKey.split("/");
+  if (segments.some((seg) => seg === ".." || seg === ".")) {
+    throw new ApiError(400, "invalid_object_key", "Đường dẫn tệp không hợp lệ");
   }
-  return { client: _client, bucket: env.supabaseMediaBucket };
+  const resolvedBase = path.resolve(baseDir);
+  const resolved = path.resolve(resolvedBase, objectKey);
+  if (!resolved.startsWith(resolvedBase + path.sep)) {
+    throw new ApiError(400, "invalid_object_key", "Đường dẫn tệp không hợp lệ");
+  }
+  return resolved;
 }
 
-/** Public URL for an object_key. Falls back to local /media when Supabase unset. */
+/** Public URL for an object_key. Falls back to local /media when R2 is not active. */
 export function mediaPublicUrl(objectKey: string): string {
   if (objectKey.startsWith("http://") || objectKey.startsWith("https://")) {
     return objectKey;
@@ -87,13 +63,8 @@ export function mediaPublicUrl(objectKey: string): string {
     }
     return `${env.r2PublicBaseUrl}/${objectKey}`;
   }
-  if (env.supabaseUrl) {
-    const base = env.supabaseUrl.replace(/\/$/, "");
-    return `${base}/storage/v1/object/public/${env.supabaseMediaBucket}/${objectKey}`;
-  }
   return `/media/${objectKey}`;
 }
-
 
 export async function uploadMediaObject(
   objectKey: string,
@@ -122,21 +93,9 @@ export async function uploadMediaObject(
       );
     }
   }
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    const filePath = path.resolve(env.uploadDir, objectKey);
-    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.promises.writeFile(filePath, body);
-    return;
-  }
-  const { client, bucket } = requireStorage();
-  const { error } = await client.storage.from(bucket).upload(objectKey, body, {
-    contentType,
-    cacheControl: "3600",
-    upsert: false,
-  });
-  if (error) {
-    throw new ApiError(502, "storage_upload_failed", error.message || "Upload ảnh thất bại");
-  }
+  const filePath = resolveSafeLocalMediaPath(objectKey);
+  await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+  await fs.promises.writeFile(filePath, body);
 }
 
 export async function deleteMediaObject(objectKey: string): Promise<void> {
@@ -170,19 +129,10 @@ export async function deleteMediaObjects(objectKeys: string[]): Promise<void> {
     }
     return;
   }
-  if (!env.supabaseUrl || !env.supabaseServiceRoleKey) {
-    for (const key of objectKeys) {
-      try {
-        const filePath = path.resolve(env.uploadDir, key);
-        await fs.promises.unlink(filePath);
-      } catch {}
-    }
-    return;
-  }
-  const { client, bucket } = requireStorage();
-  const { error } = await client.storage.from(bucket).remove(objectKeys);
-  if (error) {
-    // ponytail: ignore missing remote objects; DB rows already removed
-    console.warn("[media] batch delete failed:", objectKeys.length, error.message);
+  for (const key of objectKeys) {
+    try {
+      const filePath = resolveSafeLocalMediaPath(key);
+      await fs.promises.unlink(filePath);
+    } catch {}
   }
 }

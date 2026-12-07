@@ -45,7 +45,7 @@ npm run dev:admin        # :8081
 ```
 
 ### Tài khoản seed
-
+s
 - Email: `admin@elane.local`
 - Password: `ElaneAdmin1!`
 

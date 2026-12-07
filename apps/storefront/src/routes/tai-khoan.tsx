@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState, useCallback } from "react";
 import {
   Clock,
@@ -105,6 +105,7 @@ function Account() {
     addToCart,
     setCartOpen,
   } = useStore();
+  const navigate = useNavigate();
   const search = Route.useSearch();
   const [tab, setTab] = useState<"overview" | "orders" | "tryon" | "profile" | "wishlist">(
     search.tab || "orders",
@@ -282,36 +283,26 @@ function Account() {
     );
     toast.success("Đã xóa ảnh thử đồ khỏi danh sách");
   };
-  if (!sessionReady) {
+  useEffect(() => {
+    if (sessionReady && !user) {
+      const nextPath =
+        typeof window !== "undefined" && window.location.search
+          ? `${window.location.pathname}${window.location.search}`
+          : undefined;
+      void navigate({
+        to: "/dang-nhap",
+        search: nextPath ? { next: nextPath } : {},
+        replace: true,
+      });
+    }
+  }, [sessionReady, user, navigate]);
+
+  if (!sessionReady || !user) {
     return (
       <main className="flex min-h-[65vh] items-center justify-center bg-[#ffffff] px-5 text-[#171717]">
-        <AccountLoadingState label="Đang tải thông tin tài khoản…" />
-      </main>
-    );
-  }
-
-  if (!user) {
-    return (
-      <main className="flex min-h-[75vh] items-center justify-center bg-[#ffffff] px-4 py-14 text-[#171717] sm:px-6">
-        <div className="w-full max-w-lg rounded-3xl border border-[#e5e5e5] bg-white p-7 text-center shadow-[0_16px_60px_-32px_rgba(0,0,0,0.1)] sm:p-12">
-          <span className="mx-auto mb-7 flex h-16 w-16 items-center justify-center rounded-full bg-[#f2f2f2] text-[#111111]">
-            <UserRound aria-hidden="true" className="h-7 w-7 stroke-[1.3]" />
-          </span>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-[#666666]">My ÉLANE</p>
-          <h1 className="mt-3 font-serif text-4xl leading-tight">Không gian của bạn.</h1>
-          <p className="mx-auto mt-4 max-w-sm text-sm leading-7 text-[#666666]">
-            Đăng nhập để theo dõi đơn hàng, lưu những thiết kế yêu thích và khám phá phòng thử đồ AI của riêng bạn.
-          </p>
-          <div className="mt-8 grid gap-3 sm:grid-cols-2">
-            <Link to="/dang-nhap" className="flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#111111] px-5 text-sm font-medium text-white transition-colors hover:bg-[#333333] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2">
-              Đăng nhập <ArrowRight aria-hidden="true" className="h-4 w-4" />
-            </Link>
-            <Link to="/dang-ky" className="flex min-h-[52px] items-center justify-center rounded-xl border border-[#e5e5e5] px-5 text-sm font-medium text-[#111111] transition-colors hover:border-[#111111] hover:bg-[#f7f7f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2">
-              Tạo tài khoản
-            </Link>
-          </div>
-          <p className="mt-8 font-serif text-sm italic text-[#666666]">With love, ÉLANE.</p>
-        </div>
+        <AccountLoadingState
+          label={!sessionReady ? "Đang tải thông tin tài khoản…" : "Đang chuyển hướng đến trang đăng nhập…"}
+        />
       </main>
     );
   }

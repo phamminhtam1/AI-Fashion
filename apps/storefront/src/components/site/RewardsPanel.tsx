@@ -404,6 +404,18 @@ export function RewardsPanel() {
     animsRef.current = [];
   }, []);
 
+  const clearOpenInlineStyles = useCallback(() => {
+    const node = contentRef.current;
+    if (node) {
+      node.style.clipPath = "";
+      node.style.willChange = "";
+    }
+    if (coverRef.current) coverRef.current.style.opacity = "";
+    if (innerRef.current) innerRef.current.style.opacity = "";
+    if (overlayRef.current) overlayRef.current.style.opacity = "";
+    if (shadowRef.current) shadowRef.current.style.opacity = "";
+  }, []);
+
   const placeCoverLabel = useCallback((pill: DOMRect, panel: DOMRect) => {
     const label = coverLabelRef.current;
     if (!label) return;
@@ -424,27 +436,35 @@ export function RewardsPanel() {
       const pillRadius = pill.height / 2;
       const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
       const targetClip = getFullClip();
+      const startClip = insetClip(pill, panel, pillRadius);
 
       placeCoverLabel(pill, panel);
+      node.style.clipPath = startClip;
       node.style.willChange = "clip-path";
+      if (coverRef.current) coverRef.current.style.opacity = "1";
+      if (innerRef.current) innerRef.current.style.opacity = "0";
+      if (overlayRef.current) overlayRef.current.style.opacity = "0";
+      if (!isMobile && shadowRef.current) shadowRef.current.style.opacity = "0";
+      void node.offsetWidth;
 
       const T = OPEN_MS;
       const anims: Animation[] = [];
       const run = (el: Element | null, frames: Keyframe[], options: KeyframeAnimationOptions) => {
         if (!el) return null;
-        const a = el.animate(frames, { fill: "backwards", ...options });
+        const a = el.animate(frames, { fill: "both", ...options });
         anims.push(a);
         return a;
       };
 
       const clip = run(
         node,
-        [{ clipPath: insetClip(pill, panel, pillRadius) }, { clipPath: targetClip }],
+        [{ clipPath: startClip }, { clipPath: targetClip }],
         { duration: T, easing: EASE_OPEN },
       );
       if (clip) {
         clip.onfinish = () => {
-          node.style.willChange = "";
+          clearOpenInlineStyles();
+          cancelAnims();
         };
       }
 
@@ -490,7 +510,7 @@ export function RewardsPanel() {
 
       animsRef.current = anims;
     },
-    [cancelAnims, placeCoverLabel],
+    [cancelAnims, clearOpenInlineStyles, placeCoverLabel],
   );
 
   const setContentNode = useCallback(
@@ -498,15 +518,18 @@ export function RewardsPanel() {
       contentRef.current = node;
       if (!node) {
         cancelAnims();
+        clearOpenInlineStyles();
         closingRef.current = false;
         lastNodeRef.current = null;
+        if (triggerRef.current) triggerRef.current.style.visibility = "";
         return;
       }
       if (lastNodeRef.current === node) return;
       lastNodeRef.current = node;
+      if (triggerRef.current) triggerRef.current.style.visibility = "hidden";
       playOpen(node);
     },
-    [cancelAnims, playOpen],
+    [cancelAnims, clearOpenInlineStyles, playOpen],
   );
 
   function closePanel() {
@@ -551,6 +574,7 @@ export function RewardsPanel() {
     const opening = animsRef.current[0];
     const progress = opening ? Number(opening.currentTime ?? 0) / OPEN_MS : 1;
     cancelAnims();
+    clearOpenInlineStyles();
     placeCoverLabel(pill, panel);
     node.style.willChange = "clip-path";
 
@@ -1105,9 +1129,6 @@ export function RewardsPanel() {
     >
       <Dialog.Trigger
         ref={triggerRef}
-        style={{
-          visibility: open ? "hidden" : "visible",
-        }}
         aria-label="Điểm thưởng"
         className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 flex h-[50px] w-[50px] sm:h-[52px] sm:w-auto cursor-pointer items-center justify-center sm:justify-start gap-0 sm:gap-3 rounded-full bg-black p-0 sm:px-6 text-[15px] sm:text-[16px] font-bold tracking-tight text-white shadow-[0_12px_28px_-6px_rgba(0,0,0,0.35),0_4px_12px_rgba(0,0,0,0.15)] transition-transform duration-150 ease-out hover:scale-[1.04] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-black select-none ${introDone ? "" : "rewards-btn-bounce"
           }`}
@@ -1144,6 +1165,10 @@ export function RewardsPanel() {
 
         <Dialog.Content
           ref={setContentNode}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            contentRef.current?.focus({ preventScroll: true });
+          }}
           className="fixed inset-0 sm:inset-x-auto sm:top-auto sm:bottom-6 sm:right-6 z-[81] flex h-full sm:h-[min(650px,calc(100dvh-28px))] w-full sm:w-[370px] flex-col overflow-hidden rounded-none sm:rounded-[16px] bg-[#f7f7f7] text-[#1c1c1c] outline-none"
         >
           {}
@@ -1153,7 +1178,7 @@ export function RewardsPanel() {
             </Dialog.Description>
 
             {view === "home" ? (
-              <div className="flex flex-col h-full overflow-hidden relative animate-in fade-in-0 duration-200">
+              <div className="flex flex-col h-full overflow-hidden relative">
                 <Dialog.Title className="sr-only">Điểm thưởng</Dialog.Title>
 
                 <div

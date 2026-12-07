@@ -29,9 +29,13 @@ adminAuthRoutes.post("/login", async (c) => {
   const rows = await db.select().from(accounts).where(eq(accounts.email, email)).limit(1);
   const account = rows[0];
   if (!account?.passwordHash) throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
-  if (account.status !== "active") throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
   const ok = await bcrypt.compare(body.data.password, account.passwordHash);
   if (!ok) throw new ApiError(401, "invalid_credentials", "Sai email hoặc mật khẩu");
+  if (account.status !== "active") throw new ApiError(403, "account_locked", "Tài khoản đã bị khóa");
+
+  const emp = (await db.select().from(employees).where(eq(employees.accountId, account.id)).limit(1))[0];
+  if (!emp) throw new ApiError(403, "forbidden", "Tài khoản không có quyền truy cập quản trị");
+  if (emp.status !== "active") throw new ApiError(403, "account_locked", "Tài khoản nhân viên đã bị khóa");
 
   const { token, expiresAt } = await createSession(db, account.id);
   await db.update(accounts).set({ lastLoginAt: new Date(), updatedAt: new Date() }).where(eq(accounts.id, account.id));

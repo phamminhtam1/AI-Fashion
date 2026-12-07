@@ -9,7 +9,6 @@ from PIL import Image
 from ....config import settings
 from ..models.schemas import GarmentAssetResult
 from ..providers.kie_provider import KieTryOnProvider
-from ....shared.storage.supabase_storage import SupabaseStorageService
 from .metadata import GarmentMetadataExtractor
 
 logger = logging.getLogger(__name__)
@@ -52,21 +51,6 @@ class KieGarmentExtractor:
             ):
                 return clean
 
-        if product_image_path and os.path.exists(product_image_path):
-            with open(product_image_path, "rb") as f:
-                img_bytes = f.read()
-
-            if SupabaseStorageService.is_configured():
-                object_path = f"temp_inputs/prod_{variant_id}.png"
-                pub_url = await SupabaseStorageService.upload_bytes(
-                    data=img_bytes,
-                    object_path=object_path,
-                    content_type="image/png",
-                )
-                if pub_url:
-                    logger.info(f"[kie-garment] Staged product image to Supabase: {pub_url}")
-                    return pub_url
-
         return None
 
     async def extract_garment(
@@ -99,7 +83,7 @@ class KieGarmentExtractor:
         if not prod_url:
             raise ValueError(
                 f"Kie.ai requires a public URL for product image. "
-                f"Resolved: {prod_url}. Ensure Supabase credentials or public URL are provided."
+                f"Resolved: {prod_url}. Ensure public URL / R2 or public URL are provided."
             )
 
         # 2. Submit task to Kie.ai with background='transparent'
@@ -124,15 +108,9 @@ class KieGarmentExtractor:
             resp.raise_for_status()
             garment_bytes = resp.content
 
-        # 5. Upload directly to Supabase Storage (no local disk save)
+        # 5. Return public URL directly from Kie.ai
         storage_key = f"garments/{variant_id}.png"
-        public_url = await SupabaseStorageService.upload_bytes(
-            data=garment_bytes,
-            object_path=storage_key,
-            content_type="image/png",
-        )
-        if not public_url:
-            public_url = result_img_url
+        public_url = result_img_url
 
         # 6. Extract structured metadata using OpenAI catalog analyzer
         metadata = await self.metadata_extractor.extract_metadata(garment_bytes, api_key=active_key)
@@ -174,11 +152,7 @@ class KieGarmentExtractor:
                 f.write(garment_bytes)
 
         storage_key = f"garments/{variant_id}.png"
-        pub_url = await SupabaseStorageService.upload_bytes(
-            data=garment_bytes,
-            object_path=storage_key,
-            content_type="image/png",
-        )
+        pub_url = f"file://{target_file}" if target_file else None
         metadata = await self.metadata_extractor.extract_metadata(garment_bytes)
 
         return GarmentAssetResult(

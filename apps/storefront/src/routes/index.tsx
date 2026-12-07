@@ -109,7 +109,10 @@ function Home() {
 
   const resolveBannerSrc = (src: string | null | undefined) => {
     if (!src) return "";
-    return src.startsWith("/banners/") ? src : mediaUrl(src);
+    if (src.startsWith("http://") || src.startsWith("https://")) return src;
+    if (src.startsWith("/media/")) return mediaUrl(src);
+    if (src.startsWith("/")) return src;
+    return mediaUrl(src);
   };
 
   const heroSlides: BannerSlide[] = dynamicBanners

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { z } from "zod";
 import {
   and,
   desc,
@@ -780,111 +781,101 @@ publicCatalogRoutes.get("/products/:id/reviews", async (c) => {
 
 publicCatalogRoutes.post("/products/:id/reviews", async (c) => {
   const db = c.get("db");
-  const productId = c.req.param("id");
-  const body = await c.req.json().catch(() => ({}));
-  const rating = Math.max(1, Math.min(5, Number(body.rating) || 5));
-  const comment = String(body.comment || "").trim();
-  const customerName = String(body.customer_name || "Khách hàng").trim();
-  const title = body.title ? String(body.title).trim() : null;
-  const photos = Array.isArray(body.photos) ? body.photos.filter((p: unknown) => typeof p === "string") : [];
-  const variantInfo = body.variant_info ? String(body.variant_info).trim() : null;
+  const { getCookie } = await import("hono/cookie");
+  const { resolveCustomerSession, CUSTOMER_SESSION_COOKIE } = await import("../../lib/session.js");
+  const customer = await resolveCustomerSession(db, getCookie(c, CUSTOMER_SESSION_COOKIE));
+  if (!customer) {
+    throw new ApiError(401, "unauthorized", "Vui lòng đăng nhập để đánh giá sản phẩm");
+  }
 
-  if (!comment && photos.length === 0) {
+  const productId = c.req.param("id");
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRe.test(productId)) {
+    throw new ApiError(400, "validation_error", "Mã sản phẩm không hợp lệ");
+  }
+
+  const body = z
+    .object({
+      rating: z.coerce.number().int().min(1).max(5).default(5),
+      title: z.string().trim().max(120).optional().nullable(),
+      comment: z.string().trim().max(2000).default(""),
+      photos: z
+        .array(
+          z
+            .string()
+            .trim()
+            .max(2048)
+            .refine((u) => u.startsWith("https://") || u.startsWith("http://") || u.startsWith("/media/"), {
+              message: "URL ảnh không hợp lệ",
+            }),
+        )
+        .max(5)
+        .default([]),
+      variant_info: z.string().trim().max(200).optional().nullable(),
+    })
+    .safeParse(await c.req.json().catch(() => ({})));
+  if (!body.success) {
+    throw new ApiError(400, "invalid_review", "Nội dung đánh giá không hợp lệ");
+  }
+
+  if (!body.data.comment && body.data.photos.length === 0) {
     throw new ApiError(400, "invalid_review", "Vui lòng nhập nội dung đánh giá");
   }
 
-  // Find or create customer
-  let customer = (
-    await db
-      .select({ id: customers.id })
-      .from(customers)
-      .where(eq(customers.fullName, customerName))
-      .limit(1)
-  )[0];
-
-  if (!customer) {
-    const [created] = await db
-      .insert(customers)
-      .values({
-        fullName: customerName,
-        email: `guest.${Date.now()}.${Math.floor(Math.random() * 1000)}@customer.elane.vn`,
-      })
-      .returning({ id: customers.id });
-    customer = created;
+  const [product] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(eq(products.id, productId), eq(products.status, "published")))
+    .limit(1);
+  if (!product) {
+    throw new ApiError(404, "not_found", "Không tìm thấy sản phẩm");
   }
 
-  // Create dummy order and order_item for foreign key constraints if needed
-  let orderId: string | undefined;
-  let orderItemId: string | undefined;
+  const deliveredItems = await db
+    .select({ item: orderItems, order: orders })
+    .from(orderItems)
+    .innerJoin(orders, eq(orders.id, orderItems.orderId))
+    .where(and(eq(orderItems.productId, productId), eq(orders.customerId, customer.customerId)));
 
-  const existingOrder = (
-    await db
-      .select({ id: orders.id })
-      .from(orders)
-      .where(eq(orders.customerId, customer.id))
-      .limit(1)
-  )[0];
+  const eligibleItems = deliveredItems.filter(({ order }) => {
+    const f = order.fulfillmentStatus?.trim().toLowerCase();
+    return (
+      order.status === "completed" ||
+      Boolean(order.fulfilledAt) ||
+      ["fulfilled", "delivered", "completed"].includes(f ?? "")
+    );
+  });
 
-  if (existingOrder) {
-    orderId = existingOrder.id;
-  } else {
-    const [newOrder] = await db
-      .insert(orders)
-      .values({
-        orderNumber: `ELN-${Date.now().toString().slice(-6)}`,
-        customerId: customer.id,
-        status: "delivered",
-        currency: "VND",
-        subtotalVnd: 500000,
-        shippingVnd: 0,
-        discountVnd: 0,
-        grandTotalVnd: 500000,
-        paymentMethod: "cod",
-        recipientSnapshot: { full_name: customerName, phone: "0900000000" },
-        shippingAddressSnapshot: { address_line: "Việt Nam", city: "Hà Nội" },
-      })
-      .returning({ id: orders.id });
-    orderId = newOrder!.id;
+  if (eligibleItems.length === 0) {
+    throw new ApiError(
+      400,
+      "review_not_allowed",
+      "Bạn chỉ có thể đánh giá sản phẩm sau khi đã mua và nhận hàng thành công",
+    );
   }
 
-  // Find a variant of this product
-  const variant = (
-    await db
-      .select({ id: productVariants.id, sku: productVariants.sku })
-      .from(productVariants)
-      .where(eq(productVariants.productId, productId))
-      .limit(1)
-  )[0];
-
-  const [newOrderItem] = await db
-    .insert(orderItems)
-    .values({
-      orderId,
-      productId,
-      variantId: variant?.id || productId,
-      sku: variant?.sku || `SKU-${Date.now()}`,
-      productName: "Sản phẩm Élane",
-      colorLabel: "Tiêu chuẩn",
-      sizeLabel: "F",
-      unitPriceVnd: 500000,
-      qty: 1,
-      lineTotalVnd: 500000,
-    })
-    .returning({ id: orderItems.id });
-  orderItemId = newOrderItem!.id;
+  const existingReviews = await db
+    .select({ orderItemId: productReviews.orderItemId })
+    .from(productReviews)
+    .where(and(eq(productReviews.customerId, customer.customerId), eq(productReviews.productId, productId)));
+  const reviewedIds = new Set(existingReviews.map((r) => r.orderItemId));
+  const targetItem = eligibleItems.find((e) => !reviewedIds.has(e.item.id));
+  if (!targetItem) {
+    throw new ApiError(409, "already_reviewed", "Bạn đã đánh giá sản phẩm này rồi");
+  }
 
   const [review] = await db
     .insert(productReviews)
     .values({
       productId,
-      customerId: customer.id,
-      orderId,
-      orderItemId,
-      rating,
-      title,
-      comment,
-      photos,
-      variantInfo,
+      customerId: customer.customerId,
+      orderId: targetItem.order.id,
+      orderItemId: targetItem.item.id,
+      rating: body.data.rating,
+      title: body.data.title || null,
+      comment: body.data.comment,
+      photos: body.data.photos,
+      variantInfo: body.data.variant_info || null,
       status: "published",
     })
     .returning();
@@ -897,7 +888,7 @@ publicCatalogRoutes.post("/products/:id/reviews", async (c) => {
     photos: (review!.photos as string[]) ?? [],
     variant_info: review!.variantInfo ?? null,
     likes_count: review!.likesCount ?? 0,
-    customer_name: customerName,
+    customer_name: customer.fullName,
     verified: true,
     created_at: review!.createdAt,
     shop_reply: null,
@@ -907,13 +898,20 @@ publicCatalogRoutes.post("/products/:id/reviews", async (c) => {
 publicCatalogRoutes.post("/reviews/:id/like", async (c) => {
   const db = c.get("db");
   const reviewId = c.req.param("id");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(reviewId)) {
+    throw new ApiError(400, "validation_error", "Mã đánh giá không hợp lệ");
+  }
   const [updated] = await db
     .update(productReviews)
     .set({ likesCount: sql`coalesce(${productReviews.likesCount}, 0) + 1` })
     .where(eq(productReviews.id, reviewId))
     .returning({ id: productReviews.id, likesCount: productReviews.likesCount });
 
-  return c.json({ id: updated?.id, likes_count: updated?.likesCount ?? 0 });
+  if (!updated) {
+    throw new ApiError(404, "not_found", "Không tìm thấy đánh giá");
+  }
+
+  return c.json({ id: updated.id, likes_count: updated.likesCount ?? 0 });
 });
 
 publicCatalogRoutes.get("/products/:slug", async (c) => {

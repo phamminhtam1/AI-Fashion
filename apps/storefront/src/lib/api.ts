@@ -389,7 +389,7 @@ export async function fetchHomepage() {
     brand: Record<string, unknown>;
     blocks: Record<string, unknown>;
     banners?: HomepageBanner[];
-  }>("/homepage");
+  }>("/homepage", { cache: "no-store" });
 }
 
 export type StorefrontSettings = {
@@ -438,7 +438,7 @@ export const storeApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  requestRegisterOtp: (body: { full_name: string; email: string; phone?: string; password: string }) =>
+  requestRegisterOtp: (body: { full_name: string; email: string; phone: string; password: string }) =>
     storeReq<{
       ok: boolean;
       cooldown_seconds: number;

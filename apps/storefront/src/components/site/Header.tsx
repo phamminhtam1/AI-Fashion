@@ -25,7 +25,7 @@ function chunk<T>(arr: T[], size: number): T[][] {
 }
 
 export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navItems?: NavItem[]; onOpenDiscount: () => void }) {
-  const { cartCount, wishlist, setCartOpen, storeSettings } = useStore();
+  const { user, cartCount, wishlist, setCartOpen, storeSettings } = useStore();
   const isHome = useLocation().pathname === "/";
   const announcements = [
     storeSettings.shipping.freeShippingFromVnd > 0
@@ -225,7 +225,7 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
             <button className="header-icon-button hidden lg:grid tablet-touch:hidden!" onClick={() => setSearch(true)} aria-label="Tìm kiếm">
               <Search className="h-5 w-5" strokeWidth={1.5} />
             </button>
-            <Link to="/tai-khoan" aria-label="Tài khoản" className="header-icon-button hidden md:grid"><User className="h-5 w-5" strokeWidth={1.5} /></Link>
+            <Link to={user ? "/tai-khoan" : "/dang-nhap"} aria-label="Tài khoản" className="header-icon-button hidden md:grid"><User className="h-5 w-5" strokeWidth={1.5} /></Link>
             <Link to="/yeu-thich" aria-label="Yêu thích" className="header-icon-button relative grid max-md:min-h-11 max-md:min-w-11">
               <Heart className="h-5 w-5" strokeWidth={1.5} />
               {wishlist.length > 0 && <Badge n={wishlist.length} />}
@@ -473,7 +473,7 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
                 ) : null}
               </div>
             ))}
-            {([["/bo-suu-tap", "Bộ sưu tập"], ["/blog", "Tạp chí"], ["/tai-khoan", "Tài khoản"], ["/yeu-thich", "Yêu thích"], ["/cua-hang", "Cửa hàng"], ["/gioi-thieu", "Về chúng tôi"], ["/lien-he", "Liên hệ"]] as const).map(([to, l]) => (
+            {([["/bo-suu-tap", "Bộ sưu tập"], ["/blog", "Tạp chí"], [user ? "/tai-khoan" : "/dang-nhap", "Tài khoản"], ["/yeu-thich", "Yêu thích"], ["/cua-hang", "Cửa hàng"], ["/gioi-thieu", "Về chúng tôi"], ["/lien-he", "Liên hệ"]] as const).map(([to, l]) => (
               <Link key={to} to={to} onClick={() => setMobile(false)} className="py-3 text-sm text-muted-foreground">{l}</Link>
             ))}
           </nav>

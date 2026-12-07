@@ -49,4 +49,8 @@ export function AuthLayout({ mode, title, description, children }: AuthLayoutPro
   );
 }
 
-export const authInputClass = "mt-2 min-h-12 w-full rounded-none border border-[#d8d4cd] bg-white px-4 text-[15px] text-[#171717] outline-none transition-colors placeholder:text-[#9b978f] focus-visible:border-[#171717] focus-visible:ring-2 focus-visible:ring-[#171717]/10";
+export const authInputClass =
+  "auth-input mt-2 min-h-[52px] w-full rounded-tl-[16px] rounded-br-[16px] border border-[#ded9d0] bg-white px-4 text-[15px] text-[#171717] shadow-[0_1px_2px_rgba(23,23,23,0.03)] outline-none transition-[border-color,box-shadow,background-color] duration-200 placeholder:text-[#a29d94] hover:border-[#b9b1a4] focus-visible:border-[#111111] focus-visible:ring-2 focus-visible:ring-[#b69b72]/25";
+
+export const authLabelClass =
+  "block text-[13px] font-medium tracking-[0.02em] text-[#3d3832]";

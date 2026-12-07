@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { storeApi } from "@/lib/api";
-import { AuthLayout, authInputClass } from "@/components/site/AuthLayout";
+import { AuthLayout, authInputClass, authLabelClass } from "@/components/site/AuthLayout";
 import { OtpCodeInput } from "@/components/site/OtpCodeInput";
 import { seo } from "@/components/site/PageHeader";
 import { toast } from "sonner";
@@ -30,6 +30,7 @@ function Login() {
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [busy, setBusy] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -84,7 +85,7 @@ function Login() {
           }}
         >
           <div>
-            <label htmlFor="login-email" className="text-[15px] font-medium text-[#26231f]">
+            <label htmlFor="login-email" className={authLabelClass}>
               Email
             </label>
             <input
@@ -100,21 +101,35 @@ function Login() {
             />
           </div>
           <div>
-            <label htmlFor="login-password" className="text-[15px] font-medium text-[#26231f]">
+            <label htmlFor="login-password" className={authLabelClass}>
               Mật khẩu
             </label>
-            <input
-              id="login-password"
-              name="password"
-              required
-              type="password"
-              minLength={6}
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Nhập mật khẩu của bạn"
-              className={authInputClass}
-            />
+            <div className="relative mt-2">
+              <input
+                id="login-password"
+                name="password"
+                required
+                type={showPassword ? "text" : "password"}
+                minLength={6}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Nhập mật khẩu của bạn"
+                className={`${authInputClass.replace("mt-2 ", "")} pr-11`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center text-[#8c877f] transition-colors hover:text-[#111111]"
+              >
+                {showPassword ? (
+                  <EyeOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
           </div>
           <div className="flex justify-end text-sm">
             <Link
@@ -127,16 +142,16 @@ function Login() {
           <button
             type="submit"
             disabled={busy}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
           >
             {busy ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                Đang gửi mã xác thực...
+                Đang đăng nhập...
               </>
             ) : (
               <>
-                Tiếp tục
+                Đăng nhập
                 <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
               </>
             )}
@@ -217,7 +232,7 @@ function Login() {
           <button
             type="submit"
             disabled={busy || code.length !== 6}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
           >
             {busy ? (
               <>
