@@ -1,7 +1,15 @@
 import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from "react";
+import { useLocation, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { fetchProductsByIds, products, registerProducts, type Product } from "./products";
 import { fetchStorefrontSettings, storeApi, ApiError, type StoreOrderItem, type StoreOrderSummary, type StorefrontSettings } from "./api";
+import {
+  clearPendingAuthAction,
+  consumePendingAuthAction,
+  getCurrentReturnUrl,
+  isAuthRoute,
+  savePendingAuthAction,
+} from "./pending-auth";
 
 /** Free-shipping threshold (VND) — matches announcement bar. */
 export const FREE_SHIP = 1_000_000;
@@ -173,6 +181,8 @@ function clearLegacyGuestStorage() {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const pathname = useLocation({ select: (l) => l.pathname });
   const [storeSettings, setStoreSettings] = useState<StorefrontSettings>(DEFAULT_STOREFRONT_SETTINGS);
   const [storeSettingsReady, setStoreSettingsReady] = useState(false);
   const storeSettingsRequestRef = useRef<Promise<StorefrontSettings> | null>(null);
@@ -344,6 +354,130 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void refreshOrders().catch(() => setOrders([]));
   }, [sessionReady, user?.id]);
 
+  useEffect(() => {
+    if (!sessionReady) return;
+    if (!user) {
+      if (!isAuthRoute(pathname)) {
+        clearPendingAuthAction();
+      }
+      return;
+    }
+
+    const action = consumePendingAuthAction(["add_to_cart", "buy_now", "toggle_wishlist"]);
+    if (!action) return;
+
+    if (action.type === "toggle_wishlist") {
+      if (wishlist.includes(action.productId)) {
+        toast.info("Thiết kế đã có trong danh sách yêu thích");
+        return;
+      }
+      setWishlist((w) => (w.includes(action.productId) ? w : [...w, action.productId]));
+      void (async () => {
+        try {
+          await storeApi.addWishlist(action.productId);
+          toast.success("Đã thêm vào danh sách yêu thích");
+        } catch (e) {
+          setWishlist((w) => w.filter((x) => x !== action.productId));
+          toast.error(e instanceof Error ? e.message : "Không cập nhật được yêu thích");
+        }
+      })();
+      return;
+    }
+
+    if (action.type === "add_to_cart" || action.type === "buy_now") {
+      void (async () => {
+        try {
+          const [p] = await fetchProductsByIds([action.productId]);
+          if (!p) {
+            toast.error("Không tìm thấy sản phẩm");
+            return;
+          }
+          const v = p.variants.find((x) => x.id === action.variantId);
+          if (!v || v.available <= 0) {
+            toast.error("Sản phẩm này tạm thời đã hết hàng");
+            return;
+          }
+          const cw = p.colorways.find((c) => c.id === v.colorwayId);
+          const cwIndex = p.colorways.findIndex((c) => c.id === v.colorwayId);
+          const colorName = cw?.name ?? (cwIndex >= 0 ? p.colors[cwIndex]?.name : undefined);
+          const image = cw?.thumbnail || cw?.images?.[0] || p.images[0];
+          registerProducts([p]);
+          const unitPrice = typeof v.price === "number" ? v.price : p.salePrice ?? p.price;
+
+          if (action.type === "buy_now") {
+            const qty = Math.min(action.qty, v.available);
+            const item: CartItem = {
+              productId: p.id,
+              variantId: v.id,
+              sku: v.sku,
+              size: v.size,
+              qty,
+              colorwayId: v.colorwayId,
+              colorName,
+              image,
+              maxStock: v.available,
+              productName: p.name,
+              productSlug: p.slug,
+              unitPrice,
+            };
+            setBuyNowItem(item);
+            try {
+              sessionStorage.setItem(buyNowStorageKey(user.id), JSON.stringify(item));
+            } catch {}
+            setCartOpen(false);
+            void navigate({ to: "/thanh-toan", search: { buyNow: true } });
+            return;
+          }
+
+          setCart((c) => {
+            const i = c.findIndex((x) => x.variantId === v.id);
+            const currentQty = i >= 0 ? c[i]!.qty : 0;
+            const nextQty = Math.min(currentQty + action.qty, v.available);
+            if (i >= 0) {
+              return c.map((x, j) =>
+                j === i
+                  ? {
+                      ...x,
+                      qty: nextQty,
+                      maxStock: v.available,
+                      productName: p.name,
+                      productSlug: p.slug,
+                      unitPrice,
+                      image,
+                      colorName,
+                    }
+                  : x,
+              );
+            }
+            return [
+              ...c,
+              {
+                productId: p.id,
+                variantId: v.id,
+                sku: v.sku,
+                size: v.size,
+                qty: nextQty,
+                colorwayId: v.colorwayId,
+                colorName,
+                image,
+                maxStock: v.available,
+                productName: p.name,
+                productSlug: p.slug,
+                unitPrice,
+              },
+            ];
+          });
+          toast.success("Đã thêm vào giỏ hàng", {
+            description: `${p.name}${colorName ? ` · ${colorName}` : ""} · Size ${v.size} (SL: ${action.qty})`,
+          });
+          setCartOpen(true);
+        } catch {
+          toast.error("Không thể khôi phục thao tác trước đó");
+        }
+      })();
+    }
+  }, [sessionReady, user, pathname, navigate, wishlist]);
+
   const value: Store = {
     storeSettings,
     storeSettingsReady,
@@ -431,7 +565,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setBuyNowItem,
     prepareBuyNow: (p, variantId, qty = 1): boolean => {
       if (!user) {
-        toast.error("Vui lòng đăng nhập để mua hàng");
+        const returnTo = getCurrentReturnUrl();
+        savePendingAuthAction({
+          type: "buy_now",
+          returnTo,
+          productId: p.id,
+          variantId,
+          qty,
+        });
+        toast.info("Vui lòng đăng nhập để mua hàng");
+        setCartOpen(false);
+        void navigate({ to: "/dang-nhap", search: { next: returnTo } });
         return false;
       }
       const v = p.variants.find((x) => x.id === variantId);
@@ -487,7 +631,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       options?: { openDrawer?: boolean; showToast?: boolean }
     ): boolean => {
       if (!user) {
-        toast.error("Vui lòng đăng nhập để thêm vào giỏ hàng");
+        const returnTo = getCurrentReturnUrl();
+        savePendingAuthAction({
+          type: "add_to_cart",
+          returnTo,
+          productId: p.id,
+          variantId,
+          qty,
+        });
+        toast.info("Vui lòng đăng nhập để thêm vào giỏ hàng");
+        setCartOpen(false);
+        void navigate({ to: "/dang-nhap", search: { next: returnTo } });
         return false;
       }
       const v = p.variants.find((x) => x.id === variantId);
@@ -584,7 +738,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     clearCart: () => setCart([]),
     toggleWishlist: (id) => {
       if (!user) {
-        toast.error("Vui lòng đăng nhập để lưu yêu thích");
+        const returnTo = getCurrentReturnUrl();
+        savePendingAuthAction({
+          type: "toggle_wishlist",
+          returnTo,
+          productId: id,
+        });
+        toast.info("Vui lòng đăng nhập để lưu yêu thích");
+        void navigate({ to: "/dang-nhap", search: { next: returnTo } });
         return;
       }
       const has = wishlist.includes(id);

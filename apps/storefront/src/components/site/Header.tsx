@@ -15,6 +15,7 @@ import {
   type Product,
 } from "@/lib/products";
 import { useStore, getCartItemImage, getCartItemUnitPrice } from "@/lib/store";
+import { getCurrentReturnUrl } from "@/lib/pending-auth";
 import { toast } from "sonner";
 import heroImg from "@/assets/hero.jpg";
 
@@ -679,6 +680,7 @@ function MiniCart() {
               {!user && (
                 <Link
                   to="/dang-nhap"
+                  search={{ next: getCurrentReturnUrl() }}
                   onClick={() => setCartOpen(false)}
                   className="bg-primary px-8 py-3 text-xs uppercase tracking-widest text-primary-foreground"
                 >

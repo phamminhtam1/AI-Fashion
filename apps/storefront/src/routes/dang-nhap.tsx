@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -6,12 +6,13 @@ import { storeApi } from "@/lib/api";
 import { AuthLayout, authInputClass, authLabelClass } from "@/components/site/AuthLayout";
 import { OtpCodeInput } from "@/components/site/OtpCodeInput";
 import { seo } from "@/components/site/PageHeader";
+import { sanitizeReturnUrl } from "@/lib/pending-auth";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/dang-nhap")({
   validateSearch: (s: Record<string, unknown>): { next?: string } => {
-    if (typeof s["next"] === "string" && s["next"].length > 0) return { next: s["next"] };
-    return {};
+    const safe = sanitizeReturnUrl(s["next"]);
+    return safe ? { next: safe } : {};
   },
   head: () =>
     seo(
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/dang-nhap")({
 function Login() {
   const { refreshSession } = useStore();
   const nav = useNavigate();
+  const router = useRouter();
   const { next } = Route.useSearch();
 
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
@@ -134,6 +136,7 @@ function Login() {
           <div className="flex justify-end text-sm">
             <Link
               to="/quen-mat-khau"
+              search={next ? { next } : {}}
               className="text-[#6e6a64] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#171717]"
             >
               Quên mật khẩu?
@@ -172,8 +175,8 @@ function Login() {
                 await storeApi.verifyLoginOtp({ email: email.trim(), code });
                 await refreshSession();
                 toast.success("Đăng nhập thành công");
-                if (next?.startsWith("/")) window.location.assign(next);
-                else void nav({ to: "/tai-khoan" });
+                if (next?.startsWith("/")) void router.navigate({ href: next, replace: true });
+                else void nav({ to: "/tai-khoan", replace: true });
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : "Mã xác thực không hợp lệ");
               } finally {
@@ -253,6 +256,7 @@ function Login() {
         Chưa có tài khoản?{" "}
         <Link
           to="/dang-ky"
+          search={next ? { next } : {}}
           className="font-medium text-[#171717] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#8b6d43]"
         >
           Đăng ký ngay

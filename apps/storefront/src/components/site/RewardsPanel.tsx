@@ -24,6 +24,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import { storeApi, type StoreRewards, type StoreOrderSummary } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { consumePendingAuthAction, getCurrentReturnUrl, savePendingAuthAction } from "@/lib/pending-auth";
 
 const number = new Intl.NumberFormat("vi-VN");
 const date = new Intl.DateTimeFormat("vi-VN", {
@@ -997,9 +998,11 @@ export function RewardsPanel() {
       }
     } else if (item.id === "review") {
       if (!user) {
+        const returnTo = getCurrentReturnUrl();
+        savePendingAuthAction({ type: "open_rewards_review", returnTo });
         toast.error("Vui lòng đăng nhập để đánh giá sản phẩm và nhận thưởng.");
         closePanel();
-        navigate({ to: "/dang-nhap" });
+        navigate({ to: "/dang-nhap", search: { next: returnTo } });
         return;
       }
       if (!reviewStatus?.has_delivered_orders) {
@@ -1029,9 +1032,11 @@ export function RewardsPanel() {
 
   async function handleExecuteRedeem() {
     if (!user) {
+      const returnTo = getCurrentReturnUrl();
+      savePendingAuthAction({ type: "open_rewards_redeem", returnTo });
       toast.info("Vui lòng đăng nhập để thực hiện đổi điểm!");
       closePanel();
-      navigate({ to: "/dang-nhap" });
+      navigate({ to: "/dang-nhap", search: { next: returnTo } });
       return;
     }
     if (balance < redeemPoints) {
@@ -1063,6 +1068,14 @@ export function RewardsPanel() {
       setIsRedeeming(false);
     }
   }
+
+  useEffect(() => {
+    if (!sessionReady || !user) return;
+    const action = consumePendingAuthAction(["open_rewards_review", "open_rewards_redeem"]);
+    if (!action) return;
+    setOpen(true);
+    setView(action.type === "open_rewards_review" ? "earn" : "redeem");
+  }, [sessionReady, user]);
 
   useEffect(() => {
     if (!open || !sessionReady || !userId) return;

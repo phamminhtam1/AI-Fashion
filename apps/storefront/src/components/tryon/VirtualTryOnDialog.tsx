@@ -23,6 +23,7 @@ import { type Product, formatVND } from "@/lib/products";
 import { findVariant } from "@/lib/variant-stock";
 import { storeApi, type StoreTryOnJob, ApiError } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { getCurrentReturnUrl, savePendingAuthAction } from "@/lib/pending-auth";
 import { cn } from "@/lib/utils";
 import { TryOnImageLightbox } from "./TryOnImageLightbox";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
@@ -655,12 +656,32 @@ export function VirtualTryOnDialog({
                     <div className="mt-7 flex flex-wrap items-center gap-4">
                       <Link
                         to="/dang-nhap"
+                        search={{ next: getCurrentReturnUrl() }}
+                        onClick={() =>
+                          savePendingAuthAction({
+                            type: "open_tryon",
+                            returnTo: getCurrentReturnUrl(),
+                            productId: product.id,
+                            size,
+                            colorwayId: selectedColorwayId,
+                          })
+                        }
                         className="bg-neutral-950 px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition-opacity hover:opacity-85"
                       >
                         Đăng nhập
                       </Link>
                       <Link
                         to="/dang-ky"
+                        search={{ next: getCurrentReturnUrl() }}
+                        onClick={() =>
+                          savePendingAuthAction({
+                            type: "open_tryon",
+                            returnTo: getCurrentReturnUrl(),
+                            productId: product.id,
+                            size,
+                            colorwayId: selectedColorwayId,
+                          })
+                        }
                         className="inline-flex items-center gap-2 border border-neutral-300 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-900 transition-colors hover:border-neutral-950"
                       >
                         Tạo tài khoản →

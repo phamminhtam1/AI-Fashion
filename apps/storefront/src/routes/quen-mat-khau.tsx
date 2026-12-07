@@ -4,9 +4,14 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, Loader2 } from "lucid
 import { AuthLayout, authInputClass } from "@/components/site/AuthLayout";
 import { seo } from "@/components/site/PageHeader";
 import { storeApi } from "@/lib/api";
+import { sanitizeReturnUrl } from "@/lib/pending-auth";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/quen-mat-khau")({
+  validateSearch: (s: Record<string, unknown>): { next?: string } => {
+    const safe = sanitizeReturnUrl(s["next"]);
+    return safe ? { next: safe } : {};
+  },
   head: () =>
     seo(
       "Quên mật khẩu — ÉLANE",
@@ -22,6 +27,7 @@ const OTP_LENGTH = 6;
 
 function ForgotPassword() {
   const nav = useNavigate();
+  const { next } = Route.useSearch();
   const [step, setStep] = useState<Step>("email");
   const [email, setEmail] = useState("");
   const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(""));
@@ -435,7 +441,7 @@ function ForgotPassword() {
 
           <button
             type="button"
-            onClick={() => void nav({ to: "/dang-nhap" })}
+            onClick={() => void nav({ to: "/dang-nhap", search: next ? { next } : {} })}
             className="group flex min-h-14 w-full items-center justify-center gap-3 bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d]"
           >
             Đăng nhập ngay
@@ -448,6 +454,7 @@ function ForgotPassword() {
         <p className="mt-7 border-t border-[#e5e1da] pt-6 text-[15px] text-[#6e6a64]">
           <Link
             to="/dang-nhap"
+            search={next ? { next } : {}}
             className="inline-flex items-center gap-2 font-medium text-[#171717] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#8b6d43]"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />

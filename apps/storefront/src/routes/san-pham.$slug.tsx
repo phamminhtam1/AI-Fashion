@@ -5,6 +5,7 @@ import { Heart, Minus, Plus, RefreshCw, Sparkles, Star, Truck } from "lucide-rea
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { fetchProductsByIds, formatVND, products, type Product } from "@/lib/products";
 import { useStore } from "@/lib/store";
+import { consumePendingAuthAction } from "@/lib/pending-auth";
 import { ProductCard } from "@/components/site/ProductCard";
 import { ProductReviews } from "@/components/site/ProductReviews";
 import { CustomerReviewsCarousel } from "@/components/site/CustomerReviewsCarousel";
@@ -102,7 +103,7 @@ function ProductDetail({
   initialReviews?: { summary: { count: number; average: number }; items: PublicProductReview[] } | null;
   featuredReviewSummary: { count: number; average: number } | null;
 }) {
-  const { addToCart, toggleWishlist, wishlist, cart, prepareBuyNow, storeSettings } = useStore();
+  const { user, sessionReady, addToCart, toggleWishlist, wishlist, cart, prepareBuyNow, storeSettings } = useStore();
   const navigate = useNavigate();
 
   const initialCw = p.colorways[0];
@@ -127,6 +128,15 @@ function ProductDetail({
   );
   const [recentlyViewed, setRecentlyViewed] = useState<Product[]>([]);
   const trackedViewRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!sessionReady || !user) return;
+    const action = consumePendingAuthAction(["open_tryon"]);
+    if (!action || action.productId !== p.id) return;
+    if (action.colorwayId) setColorwayId(action.colorwayId);
+    if (action.size) setSize(action.size);
+    setTryOnOpen(true);
+  }, [sessionReady, user, p.id]);
 
   const currentVariant = size ? findVariant(p.variants, colorwayId, size) : null;
   const currentStock = currentVariant ? currentVariant.available : null;

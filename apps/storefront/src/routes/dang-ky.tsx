@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useStore } from "@/lib/store";
@@ -6,9 +6,14 @@ import { storeApi } from "@/lib/api";
 import { AuthLayout, authInputClass, authLabelClass } from "@/components/site/AuthLayout";
 import { OtpCodeInput } from "@/components/site/OtpCodeInput";
 import { seo } from "@/components/site/PageHeader";
+import { sanitizeReturnUrl } from "@/lib/pending-auth";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/dang-ky")({
+  validateSearch: (s: Record<string, unknown>): { next?: string } => {
+    const safe = sanitizeReturnUrl(s["next"]);
+    return safe ? { next: safe } : {};
+  },
   head: () =>
     seo(
       "Đăng ký thành viên — ÉLANE",
@@ -30,6 +35,8 @@ function normalizeVietnamPhone(raw: string): string {
 function Register() {
   const { refreshSession } = useStore();
   const nav = useNavigate();
+  const router = useRouter();
+  const { next } = Route.useSearch();
 
   const [step, setStep] = useState<"form" | "otp">("form");
   const [fullName, setFullName] = useState("");
@@ -241,7 +248,8 @@ function Register() {
                 const res = await storeApi.verifyRegisterOtp({ email: email.trim(), code });
                 await refreshSession();
                 toast.success(`Chào mừng, ${res.full_name || fullName.trim()}`);
-                void nav({ to: "/tai-khoan" });
+                if (next?.startsWith("/")) void router.navigate({ href: next, replace: true });
+                else void nav({ to: "/tai-khoan", replace: true });
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : "Mã xác thực không hợp lệ");
               } finally {
@@ -321,6 +329,7 @@ function Register() {
         Đã có tài khoản?{" "}
         <Link
           to="/dang-nhap"
+          search={next ? { next } : {}}
           className="font-medium text-[#171717] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#8b6d43]"
         >
           Đăng nhập
