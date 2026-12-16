@@ -146,7 +146,6 @@ export function Footer() {
             <AccordionContent>
               <ul className="space-y-1 text-sm text-[#5f5a54]">
                 <li><Link to="/lien-he" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Liên hệ</Link></li>
-                <li><Link to="/faq" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Câu hỏi thường gặp</Link></li>
                 <li><Link to="/huong-dan-chon-size" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Hướng dẫn chọn size</Link></li>
                 {[ ["van-chuyen", "Vận chuyển"], ["doi-tra", "Đổi trả"], ["thanh-toan", "Thanh toán"], ["bao-mat", "Bảo mật"], ["dieu-khoan", "Điều khoản"] ].map(([slug, label]) => (
                   <li key={slug}><Link to="/chinh-sach/$slug" params={{ slug }} className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">{label}</Link></li>
@@ -204,7 +203,6 @@ export function Footer() {
           <FooterColumnHeading>Dịch vụ khách hàng</FooterColumnHeading>
           <ul className="mt-5 space-y-3 text-sm text-[#5f5a54]">
             <li><Link to="/lien-he" className="transition-colors hover:text-[#211f1c]">Liên hệ</Link></li>
-            <li><Link to="/faq" className="transition-colors hover:text-[#211f1c]">Câu hỏi thường gặp</Link></li>
             <li><Link to="/huong-dan-chon-size" className="transition-colors hover:text-[#211f1c]">Hướng dẫn chọn size</Link></li>
             {[["van-chuyen", "Vận chuyển"], ["doi-tra", "Đổi trả"], ["thanh-toan", "Thanh toán"], ["bao-mat", "Bảo mật"], ["dieu-khoan", "Điều khoản"]].map(([slug, label]) => (
               <li key={slug}>

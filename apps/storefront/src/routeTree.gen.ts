@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CuaHangRouteImport } from './routes/cua-hang'
 import { Route as DangKyRouteImport } from './routes/dang-ky'
 import { Route as DangNhapRouteImport } from './routes/dang-nhap'
-import { Route as FaqRouteImport } from './routes/faq'
 import { Route as GioHangRouteImport } from './routes/gio-hang'
 import { Route as GioiThieuRouteImport } from './routes/gioi-thieu'
 import { Route as HuongDanChonSizeRouteImport } from './routes/huong-dan-chon-size'
@@ -49,11 +48,6 @@ const DangKyRoute = DangKyRouteImport.update({
 const DangNhapRoute = DangNhapRouteImport.update({
   id: '/dang-nhap',
   path: '/dang-nhap',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FaqRoute = FaqRouteImport.update({
-  id: '/faq',
-  path: '/faq',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GioHangRoute = GioHangRouteImport.update({
@@ -142,7 +136,6 @@ export interface FileRoutesByFullPath {
   '/cua-hang': typeof CuaHangRoute
   '/dang-ky': typeof DangKyRoute
   '/dang-nhap': typeof DangNhapRoute
-  '/faq': typeof FaqRoute
   '/gio-hang': typeof GioHangRoute
   '/gioi-thieu': typeof GioiThieuRoute
   '/huong-dan-chon-size': typeof HuongDanChonSizeRoute
@@ -165,7 +158,6 @@ export interface FileRoutesByTo {
   '/cua-hang': typeof CuaHangRoute
   '/dang-ky': typeof DangKyRoute
   '/dang-nhap': typeof DangNhapRoute
-  '/faq': typeof FaqRoute
   '/gio-hang': typeof GioHangRoute
   '/gioi-thieu': typeof GioiThieuRoute
   '/huong-dan-chon-size': typeof HuongDanChonSizeRoute
@@ -189,7 +181,6 @@ export interface FileRoutesById {
   '/cua-hang': typeof CuaHangRoute
   '/dang-ky': typeof DangKyRoute
   '/dang-nhap': typeof DangNhapRoute
-  '/faq': typeof FaqRoute
   '/gio-hang': typeof GioHangRoute
   '/gioi-thieu': typeof GioiThieuRoute
   '/huong-dan-chon-size': typeof HuongDanChonSizeRoute
@@ -214,7 +205,6 @@ export interface FileRouteTypes {
     | '/cua-hang'
     | '/dang-ky'
     | '/dang-nhap'
-    | '/faq'
     | '/gio-hang'
     | '/gioi-thieu'
     | '/huong-dan-chon-size'
@@ -237,7 +227,6 @@ export interface FileRouteTypes {
     | '/cua-hang'
     | '/dang-ky'
     | '/dang-nhap'
-    | '/faq'
     | '/gio-hang'
     | '/gioi-thieu'
     | '/huong-dan-chon-size'
@@ -260,7 +249,6 @@ export interface FileRouteTypes {
     | '/cua-hang'
     | '/dang-ky'
     | '/dang-nhap'
-    | '/faq'
     | '/gio-hang'
     | '/gioi-thieu'
     | '/huong-dan-chon-size'
@@ -284,7 +272,6 @@ export interface RootRouteChildren {
   CuaHangRoute: typeof CuaHangRoute
   DangKyRoute: typeof DangKyRoute
   DangNhapRoute: typeof DangNhapRoute
-  FaqRoute: typeof FaqRoute
   GioHangRoute: typeof GioHangRoute
   GioiThieuRoute: typeof GioiThieuRoute
   HuongDanChonSizeRoute: typeof HuongDanChonSizeRoute
@@ -331,13 +318,6 @@ declare module '@tanstack/react-router' {
       path: '/dang-nhap'
       fullPath: '/dang-nhap'
       preLoaderRoute: typeof DangNhapRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/faq': {
-      id: '/faq'
-      path: '/faq'
-      fullPath: '/faq'
-      preLoaderRoute: typeof FaqRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/gio-hang': {
@@ -460,7 +440,6 @@ const rootRouteChildren: RootRouteChildren = {
   CuaHangRoute: CuaHangRoute,
   DangKyRoute: DangKyRoute,
   DangNhapRoute: DangNhapRoute,
-  FaqRoute: FaqRoute,
   GioHangRoute: GioHangRoute,
   GioiThieuRoute: GioiThieuRoute,
   HuongDanChonSizeRoute: HuongDanChonSizeRoute,

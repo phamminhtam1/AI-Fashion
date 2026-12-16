@@ -866,86 +866,6 @@ const RAW: Raw[] = [
   ],
 ];
 
-async function ensureElaneWomanPosts() {
-  try {
-    const existing = await db.select().from(s.elaneWomanPosts).limit(1);
-    if (existing.length > 0) return;
-
-    const prods = await db
-      .select()
-      .from(s.products)
-      .where(eq(s.products.status, "published"))
-      .limit(10);
-    const samplePosts = [
-      {
-        title: "ÉLANE · La Parisienne",
-        imageUrl:
-          "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&auto=format&fit=crop&q=80",
-        sortOrder: 1,
-        status: "published",
-        productId: prods[0]?.id ?? null,
-        linkUrl: prods[0] ? `/san-pham/${prods[0].slug}` : null,
-        instagramUrl: "https://instagram.com/elane.official",
-      },
-      {
-        title: "Autumn Elegance · Bộ sưu tập Thu Đông",
-        imageUrl:
-          "https://images.unsplash.com/photo-1539109136881-3be0616acf4b?w=800&auto=format&fit=crop&q=80",
-        sortOrder: 2,
-        status: "published",
-        productId: prods[1]?.id ?? null,
-        linkUrl: prods[1] ? `/san-pham/${prods[1].slug}` : null,
-        instagramUrl: "https://instagram.com/elane.official",
-      },
-      {
-        title: "Urban Chic · Quý cô công sở",
-        imageUrl:
-          "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&auto=format&fit=crop&q=80",
-        sortOrder: 3,
-        status: "published",
-        productId: prods[2]?.id ?? null,
-        linkUrl: prods[2] ? `/san-pham/${prods[2].slug}` : null,
-        instagramUrl: "https://instagram.com/elane.official",
-      },
-      {
-        title: "Satin Mood · Đầm lụa dạ tiệc",
-        imageUrl:
-          "https://images.unsplash.com/photo-1496747611176-843222e1e57c?w=800&auto=format&fit=crop&q=80",
-        sortOrder: 4,
-        status: "published",
-        productId: prods[3]?.id ?? null,
-        linkUrl: prods[3] ? `/san-pham/${prods[3].slug}` : null,
-        instagramUrl: "https://instagram.com/elane.official",
-      },
-      {
-        title: "Minimalist Modern · Tinh giản & Sang trọng",
-        imageUrl:
-          "https://images.unsplash.com/photo-1509631179647-0177331693ae?w=800&auto=format&fit=crop&q=80",
-        sortOrder: 5,
-        status: "published",
-        productId: prods[4]?.id ?? null,
-        linkUrl: prods[4] ? `/san-pham/${prods[4].slug}` : null,
-        instagramUrl: "https://instagram.com/elane.official",
-      },
-      {
-        title: "Cozy Cashmere · Ấm áp ngày se lạnh",
-        imageUrl:
-          "https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&auto=format&fit=crop&q=80",
-        sortOrder: 6,
-        status: "published",
-        productId: prods[5]?.id ?? null,
-        linkUrl: prods[5] ? `/san-pham/${prods[5].slug}` : null,
-        instagramUrl: "https://instagram.com/elane.official",
-      },
-    ];
-
-    await db.insert(s.elaneWomanPosts).values(samplePosts);
-    console.log("Seeded 6 sample posts for elane_woman_posts.");
-  } catch (err) {
-    console.warn("ensureElaneWomanPosts failed:", err);
-  }
-}
-
 async function ensurePantioCollections() {
   try {
     const [featured] = await db
@@ -1061,7 +981,6 @@ async function main() {
     await ensureDefaultSizeChart();
     await ensureCustomerModule();
     await ensureStaffDirectory();
-    await ensureElaneWomanPosts();
     await ensurePantioCollections();
     console.log(
       "Seed already applied (admin exists). Ensured size chart + customer perms + staff directory + content samples. Skipping full seed.",
@@ -1227,23 +1146,6 @@ async function main() {
     updatedBy: adminAccount!.id,
   });
 
-  await db.insert(s.faqs).values([
-    {
-      groupName: "Đơn hàng",
-      question: "Thời gian giao hàng bao lâu?",
-      answer: "Nội thành 1–3 ngày; tỉnh thành 3–5 ngày làm việc.",
-      sortOrder: 1,
-      status: "published",
-    },
-    {
-      groupName: "Đổi trả",
-      question: "Chính sách đổi trả?",
-      answer: "Đổi trả trong 30 ngày với sản phẩm còn tem mác.",
-      sortOrder: 1,
-      status: "published",
-    },
-  ]);
-
   const [homePage] = await db
     .insert(s.contentPages)
     .values({
@@ -1373,7 +1275,6 @@ async function main() {
     .values({ productId: draft!.id, categoryId: catBySlug["dam-suong"]!.id });
 
   await ensureCustomerModule();
-  await ensureElaneWomanPosts();
   await ensurePantioCollections();
 
   console.log(

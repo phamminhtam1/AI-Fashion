@@ -367,12 +367,6 @@ export async function fetchCategories() {
   }>("/categories");
 }
 
-export async function fetchFaqs() {
-  return get<{ items: Array<{ id: string; group: string; question: string; answer: string }> }>(
-    "/faqs",
-  );
-}
-
 export type HomepageBanner = {
   id: string;
   placement: string;

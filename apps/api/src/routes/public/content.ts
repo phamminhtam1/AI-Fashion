@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { and, asc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
-import { banners, contentPages, contentRevisions, faqs, mediaAssets, settings } from "@elane/db";
+import { banners, contentPages, contentRevisions, mediaAssets, settings } from "@elane/db";
 import type { AppVars } from "../../middleware/auth.js";
 import { env } from "../../env.js";
 import { readStoreSettings, toPublicStoreSettings } from "../../lib/store-settings.js";
@@ -81,22 +81,4 @@ publicContentRoutes.get("/storefront-settings", async (c) => {
   );
   c.header("Cache-Control", "no-store");
   return c.json(toPublicStoreSettings(value));
-});
-
-publicContentRoutes.get("/faqs", async (c) => {
-  const db = c.get("db");
-  const rows = await db
-    .select()
-    .from(faqs)
-    .where(eq(faqs.status, "published"))
-    .orderBy(faqs.groupName, faqs.sortOrder);
-  c.header("Cache-Control", "no-store");
-  return c.json({
-    items: rows.map((f) => ({
-      id: f.id,
-      group: f.groupName,
-      question: f.question,
-      answer: f.answer,
-    })),
-  });
 });
