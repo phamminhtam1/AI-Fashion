@@ -145,8 +145,10 @@ adminOrderRoutes.get("/", async (c) => {
         qty: orderItems.qty,
         variantId: orderItems.variantId,
         productId: orderItems.productId,
+        colorwayId: productVariants.colorwayId,
       })
       .from(orderItems)
+      .leftJoin(productVariants, eq(productVariants.id, orderItems.variantId))
       .where(inArray(orderItems.orderId, orderIds));
 
     for (const it of rawItems) {
@@ -158,22 +160,31 @@ adminOrderRoutes.get("/", async (c) => {
       const mediaRows = await db
         .select({
           productId: productMedia.productId,
+          colorwayId: productMedia.colorwayId,
           objectKey: mediaAssets.objectKey,
         })
         .from(productMedia)
         .innerJoin(mediaAssets, eq(mediaAssets.id, productMedia.assetId))
-        .where(inArray(productMedia.productId, productIds));
+        .where(inArray(productMedia.productId, productIds))
+        .orderBy(desc(productMedia.isCover), productMedia.sortOrder);
 
+      const mediaByColorway = new Map<string, string>();
       const mediaByProduct = new Map<string, string>();
       for (const m of mediaRows) {
-        if (!mediaByProduct.has(m.productId) && m.objectKey) {
-          mediaByProduct.set(m.productId, mediaPublicUrl(m.objectKey));
+        const url = mediaPublicUrl(m.objectKey);
+        if (m.colorwayId && !mediaByColorway.has(m.colorwayId)) {
+          mediaByColorway.set(m.colorwayId, url);
+        }
+        if (!mediaByProduct.has(m.productId)) {
+          mediaByProduct.set(m.productId, url);
         }
       }
 
       for (const it of rawItems) {
         const arr = itemsMap.get(it.orderId) ?? [];
-        const img = mediaByProduct.get(it.productId) ?? null;
+        const img = (it.colorwayId ? mediaByColorway.get(it.colorwayId) : null)
+          ?? mediaByProduct.get(it.productId)
+          ?? null;
         if (img && !arr.some((a) => a.imageUrl === img)) {
           arr.push({ imageUrl: img });
         }
