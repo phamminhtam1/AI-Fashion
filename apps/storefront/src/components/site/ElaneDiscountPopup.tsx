@@ -99,9 +99,9 @@ export function ElaneDiscountPopup({
               <span className="tab-discount-shimmer" aria-hidden="true" />
             </div>
 
-            {/* Vertical text: "Get 5% OFF" */}
+            {/* Vertical discount label */}
             <span className="relative z-1 [writing-mode:vertical-lr] rotate-180 text-white font-bold text-[12.5px] tracking-wider uppercase">
-              Get 5% OFF
+              Giảm ngay 5%
             </span>
           </button>
 
@@ -143,14 +143,14 @@ export function ElaneDiscountPopup({
                 <>
                   {/* Header Title */}
                   <h2 className="text-[28px] font-bold leading-[1.4] tracking-tight text-[#141414] sm:text-[32px]">
-                    Subscribe to Get
+                    Đăng ký nhận
                     <br />
-                    10% Off 🎀
+                    ưu đãi 10% 🎀
                   </h2>
 
                   {/* Subtitle */}
                   <p className="mt-3 text-base leading-6 text-[#333333] sm:text-[18px]">
-                    Your First Order
+                    Cho đơn hàng đầu tiên
                   </p>
 
                   {/* Subscription Form */}
@@ -163,7 +163,7 @@ export function ElaneDiscountPopup({
                           setEmail(e.target.value);
                           if (error) setError("");
                         }}
-                        placeholder="Email address"
+                        placeholder="Địa chỉ email"
                         className="h-[46px] w-full rounded-[8px] border border-[#d1d0d6] px-3 text-base text-[#141414] placeholder:text-[#767680] transition-colors focus:border-[#141414] focus:outline-none sm:h-[50px]"
                       />
                       {error && (
@@ -177,7 +177,7 @@ export function ElaneDiscountPopup({
                       type="submit"
                       className="mt-4 flex h-[46px] w-full cursor-pointer items-center justify-center rounded-[8px] bg-[#141414] text-base font-medium text-white shadow-xs transition-colors hover:bg-[#2B2B2B] sm:mt-5 sm:h-[50px] sm:text-[18px]"
                     >
-                      Claim discount
+                      Nhận ưu đãi
                     </button>
                   </form>
 
@@ -187,24 +187,24 @@ export function ElaneDiscountPopup({
                     onClick={handleCloseModal}
                     className="mt-5 cursor-pointer text-base leading-6 text-[#737373] transition-colors hover:text-[#141414] sm:text-[18px]"
                   >
-                    No, I don't want discount.
+                    Không, tôi xin bỏ qua.
                   </button>
 
                   {/* Disclaimer / Legal */}
                   <p className="mt-4 max-w-[280px] text-[13px] leading-[1.5] text-[#555555] sm:text-[14px]">
-                    By submitting, I agree to subscribe to promotional and personalized emails. For more details, please view our{" "}
+                    Khi gửi thông tin, tôi đồng ý nhận email quảng cáo và nội dung cá nhân hóa. Xem thêm tại{" "}
                     <a
                       href="/chinh-sach/dieu-khoan-dich-vu"
                       className="text-[#141414] underline-offset-2 hover:underline focus-visible:underline"
                     >
-                      Terms of Service
+                      Điều khoản dịch vụ
                     </a>{" "}
-                    and{" "}
+                    và{" "}
                     <a
                       href="/chinh-sach/chinh-sach-bao-mat"
                       className="text-[#141414] underline-offset-2 hover:underline focus-visible:underline"
                     >
-                      Privacy Policy
+                      Chính sách bảo mật
                     </a>
                     .
                   </p>
@@ -212,11 +212,11 @@ export function ElaneDiscountPopup({
               ) : (
                 <div className="flex w-full max-w-[320px] flex-col items-center pt-2 md:pt-0">
                   <h2 className="whitespace-nowrap text-[28px] font-bold leading-tight tracking-tight text-[#141414] sm:text-[31px]">
-                    Discount unlocked
+                    Đã nhận ưu đãi
                   </h2>
                   <span aria-hidden="true" className="mt-3 text-[30px] leading-none">🎉</span>
                   <p className="mt-4 max-w-[296px] text-[17px] leading-[26px] text-[#333333] sm:text-[18px] sm:leading-[27px]">
-                    Thanks for subscribing. Copy your discount code and apply to your next order.
+                    Cảm ơn bạn đã đăng ký. Sao chép mã giảm giá để sử dụng cho đơn hàng tiếp theo.
                   </p>
 
                   <div className="mt-5 flex h-[50px] w-full max-w-[280px] items-center justify-between rounded-[8px] border border-[#d1d0d6] pl-3 pr-1.5 text-[#141414]">
@@ -238,7 +238,7 @@ export function ElaneDiscountPopup({
                     onClick={handleCloseModal}
                     className="mt-5 h-[50px] w-full max-w-[280px] cursor-pointer rounded-[8px] bg-[#141414] text-base font-medium text-white transition-shadow hover:shadow-md sm:text-[18px]"
                   >
-                    Shop now
+                    Mua sắm ngay
                   </button>
                 </div>
               )}
@@ -247,8 +247,8 @@ export function ElaneDiscountPopup({
             {/* Right Column: Editorial Photo with Overlay (Exactly 240px / 40%) */}
             <div className="relative hidden overflow-hidden bg-stone-100 md:block md:w-[240px] md:shrink-0">
               <img
-                src="/images/discount-popup-banner.png"
-                alt="ÉLANE Fashion Promotion"
+                src="/images/discount-popup-banner-vi.png"
+                alt="Ưu đãi thời trang ÉLANE giảm đến 50%"
                 className="w-full h-full object-cover object-center"
                 loading="lazy"
               />
