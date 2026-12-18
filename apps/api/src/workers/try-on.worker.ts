@@ -10,6 +10,7 @@ import { getRedisConnection, TRY_ON_QUEUE_NAME } from "../lib/queue.js";
 import { AiWorkerClient } from "../modules/ai/try-on/ai-worker.client.js";
 import { TryOnRepository } from "../modules/ai/try-on/try-on.repository.js";
 import { AiKeyManagerService } from "../modules/ai/keys/ai-key-manager.service.js";
+import { imageUrlExists, storeGarmentCache } from "../modules/ai/try-on/garment-cache.js";
 import type { AiWorkerGenerateResponse, TryOnJobPayload } from "../modules/ai/try-on/try-on.types.js";
 
 const db = createDb(env.databaseUrl);
@@ -67,9 +68,17 @@ export async function processTryOnJob(job: Job<TryOnJobPayload>) {
     let cachedGarmentMetadata = null;
 
     if (variantInfo.cachedGarmentAsset) {
-      cachedGarmentUrl = mediaPublicUrl(variantInfo.cachedGarmentAsset.storageKey);
-      cachedGarmentPath = path.resolve(env.uploadDir, variantInfo.cachedGarmentAsset.storageKey);
-      cachedGarmentMetadata = variantInfo.variant.tryonMetadata;
+      const candidateUrl = mediaPublicUrl(variantInfo.cachedGarmentAsset.storageKey);
+      if (await imageUrlExists(candidateUrl)) {
+        cachedGarmentUrl = candidateUrl;
+        cachedGarmentPath = path.resolve(env.uploadDir, variantInfo.cachedGarmentAsset.storageKey);
+        cachedGarmentMetadata = variantInfo.variant.tryonMetadata;
+      } else {
+        console.warn(`[tryon-worker] Cached garment is missing for variant ${tryonJob.variantId}; extracting again.`);
+      }
+    }
+    if (!cachedGarmentUrl && !(await imageUrlExists(productImageUrl))) {
+      throw new ApiError(422, "product_image_missing", "Ảnh sản phẩm không còn truy cập được. Vui lòng chọn sản phẩm khác hoặc cập nhật lại ảnh.");
     }
 
     // 4. Request Python AI Worker with Key Rotation & Failover
@@ -181,19 +190,10 @@ export async function processTryOnJob(job: Job<TryOnJobPayload>) {
     // 5. Handle extracted garment caching if newly generated
     let garmentAssetId: string | null = tryonJob.garmentAssetId;
     if (aiResponse.garment && !aiResponse.garment.reused_cache) {
-      let gStorageKey = aiResponse.garment.storage_key;
-      let gBytes = 0;
-      let gMime = "image/png";
-
-      // If output_path provided on shared volume
-      if (aiResponse.garment.output_path && fs.existsSync(aiResponse.garment.output_path)) {
-        const buf = await fs.promises.readFile(aiResponse.garment.output_path);
-        gBytes = buf.byteLength;
-        if (!gStorageKey) {
-          gStorageKey = `try-on/garments/${tryonJob.variantId}/${randomUUID()}.png`;
-          await uploadMediaObject(gStorageKey, buf, gMime);
-        }
-      }
+      const stored = await storeGarmentCache(tryonJob.variantId, aiResponse.garment);
+      const gStorageKey = stored.storageKey;
+      const gBytes = stored.bytes;
+      const gMime = stored.mimeType;
 
       if (gStorageKey) {
         const gAsset = await repo.createAsset({

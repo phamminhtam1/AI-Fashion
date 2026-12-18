@@ -225,6 +225,27 @@
       "when": 1797296400000,
       "tag": "0031_remove_faqs_elane_woman_posts",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797552000000,
+      "tag": "0032_category_image_url",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797552000001,
+      "tag": "0033_complete_schema_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797552000002,
+      "tag": "0034_fractional_ai_key_credits",
+      "breakpoints": true
     }
   ]
 }

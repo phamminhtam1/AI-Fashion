@@ -62,6 +62,7 @@ export interface AiWorkerGenerateResponse {
   };
   garment?: {
     reused_cache: boolean;
+    image_url?: string;
     storage_key?: string;
     output_path?: string;
     sha256?: string;

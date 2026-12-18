@@ -2,7 +2,18 @@ import { and, asc, desc, eq, isNull, lt, or } from "drizzle-orm";
 import type { Db } from "@elane/db";
 import { aiApiKeys } from "@elane/db";
 import { ApiError } from "../../../lib/errors.js";
-import { decryptApiKey, encryptApiKey, maskApiKey } from "../../../lib/crypto-keys.js";
+import { maskApiKey } from "../../../lib/crypto-keys.js";
+
+type AiKeyRow = typeof aiApiKeys.$inferSelect;
+
+function publicKey(row: AiKeyRow) {
+  const { apiKey: _apiKey, ...visible } = row;
+  return visible;
+}
+
+function isLegacyEncryptedKey(value: string) {
+  return /^[a-f0-9]{24}:[a-f0-9]{32}:[a-f0-9]+$/i.test(value);
+}
 
 export interface KeyCreditCheckResult {
   ok: boolean;
@@ -13,6 +24,19 @@ export interface KeyCreditCheckResult {
 
 export class AiKeyManagerService {
   constructor(private db: Db) {}
+
+  private async disableLegacyKey(id: string) {
+    const [updated] = await this.db
+      .update(aiApiKeys)
+      .set({
+        status: "DISABLED",
+        lastErrorMessage: "Khóa này được lưu theo định dạng cũ. Vui lòng thêm lại API key gốc để tiếp tục sử dụng.",
+        updatedAt: new Date(),
+      })
+      .where(eq(aiApiKeys.id, id))
+      .returning();
+    return publicKey(updated);
+  }
 
   /**
    * Directly queries Kie.ai API with the given raw API key to test connectivity and retrieve remaining credits.
@@ -178,7 +202,7 @@ export class AiKeyManagerService {
 
   /**
    * Lists all registered keys with masked preview and operational status.
-   * Encrypted ciphertext is intentionally excluded for security.
+   * The stored API key is excluded from dashboard responses.
    */
   async listKeys() {
     const rows = await this.db
@@ -250,7 +274,6 @@ export class AiKeyManagerService {
       }
     }
 
-    const encryptedKey = encryptApiKey(rawKey);
     const maskedKey = maskApiKey(rawKey);
 
     const [created] = await this.db
@@ -258,7 +281,7 @@ export class AiKeyManagerService {
       .values({
         provider,
         label,
-        encryptedKey,
+        apiKey: rawKey,
         maskedKey,
         status: initialStatus,
         creditsRemaining: initialCredits,
@@ -329,8 +352,11 @@ export class AiKeyManagerService {
         updatePayload.status = (check.credits == null || check.credits > 0) ? "ACTIVE" : "EXHAUSTED";
         updatePayload.lastCheckedAt = new Date();
       }
-      updatePayload.encryptedKey = encryptApiKey(rawKey);
+      updatePayload.apiKey = rawKey;
       updatePayload.maskedKey = maskApiKey(rawKey);
+      updatePayload.lastErrorMessage = null;
+      updatePayload.cooldownUntil = null;
+      updatePayload.errorCount = 0;
     }
 
     const [updated] = await this.db
@@ -360,9 +386,12 @@ export class AiKeyManagerService {
       throw new ApiError(404, "not_found", "Không tìm thấy API Key");
     }
 
-    const rawKey = decryptApiKey(existing[0].encryptedKey);
+    if (isLegacyEncryptedKey(existing[0].apiKey)) {
+      return this.disableLegacyKey(id);
+    }
+    const rawKey = existing[0].apiKey;
     if (existing[0].provider !== "kie" && existing[0].provider !== "openai") {
-      return existing[0];
+      return publicKey(existing[0]);
     }
 
     const check =
@@ -384,7 +413,7 @@ export class AiKeyManagerService {
         .where(eq(aiApiKeys.id, id));
 
       return {
-        ...existing[0],
+        ...publicKey(existing[0]),
         status: isAuthError ? "REVOKED" : existing[0].status,
         lastErrorMessage: check.error,
         lastCheckedAt: now,
@@ -411,7 +440,7 @@ export class AiKeyManagerService {
       .where(eq(aiApiKeys.id, id))
       .returning();
 
-    return updated;
+    return publicKey(updated);
   }
 
   /**
@@ -426,6 +455,10 @@ export class AiKeyManagerService {
         results.push(updated);
       } catch (err: unknown) {
         console.error(`Failed to refresh key ${key.id}:`, err);
+        results.push({
+          ...publicKey(key),
+          lastErrorMessage: "Không thể đồng bộ số dư khóa này. Số dư trước đó được giữ nguyên; vui lòng thử lại.",
+        });
       }
     }
     return results;
@@ -440,6 +473,15 @@ export class AiKeyManagerService {
       .where(eq(aiApiKeys.id, id))
       .returning({ id: aiApiKeys.id });
     return { success: !!deleted, id };
+  }
+
+  async getKeyForCopy(id: string) {
+    const [key] = await this.db.select().from(aiApiKeys).where(eq(aiApiKeys.id, id)).limit(1);
+    if (!key) throw new ApiError(404, "not_found", "Không tìm thấy API Key");
+    if (isLegacyEncryptedKey(key.apiKey)) {
+      throw new ApiError(409, "legacy_api_key", "Khóa dùng định dạng cũ. Vui lòng thêm lại API key gốc trước khi sao chép.");
+    }
+    return { rawKey: key.apiKey };
   }
 
   /**
@@ -473,6 +515,10 @@ export class AiKeyManagerService {
 
     // Filter out candidates with 0 credits and auto-mark them
     for (const candidate of candidates) {
+      if (isLegacyEncryptedKey(candidate.apiKey)) {
+        await this.disableLegacyKey(candidate.id);
+        continue;
+      }
       if (candidate.creditsRemaining !== null && candidate.creditsRemaining <= 0) {
         void this.db
           .update(aiApiKeys)
@@ -481,17 +527,12 @@ export class AiKeyManagerService {
         continue;
       }
 
-      try {
-        const rawKey = decryptApiKey(candidate.encryptedKey);
-        return {
-          id: candidate.id,
-          rawKey,
-          label: candidate.label,
-          creditsRemaining: candidate.creditsRemaining,
-        };
-      } catch (err) {
-        console.error(`Failed to decrypt key ${candidate.id}:`, err);
-      }
+      return {
+        id: candidate.id,
+        rawKey: candidate.apiKey,
+        label: candidate.label,
+        creditsRemaining: candidate.creditsRemaining,
+      };
     }
 
     return null;

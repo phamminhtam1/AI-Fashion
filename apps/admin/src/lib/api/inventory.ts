@@ -8,7 +8,7 @@ import type {
 
 export const inventoryApi = {
   inventory: () =>
-    req<{ warehouse: { id: string; code: string; name: string }; items: InventoryItem[] }>(
+    req<{ warehouse: { id: string; code: string; name: string } | null; items: InventoryItem[] }>(
       "/admin/inventory",
     ),
   inventoryDocuments: (params?: { status?: string; type?: string }) => {

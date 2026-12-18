@@ -29,6 +29,9 @@ NODE
 echo "[api-entrypoint] Running database migrations..."
 npm run db:migrate
 
+echo "[api-entrypoint] Checking database schema..."
+npm run check:schema -w @elane/db
+
 echo "[api-entrypoint] Checking/applying database seeds..."
 npm run db:seed
 

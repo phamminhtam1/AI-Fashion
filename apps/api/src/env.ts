@@ -33,6 +33,7 @@ export const env = {
   aiTryonMaxDaily: Number(process.env.AI_TRYON_MAX_DAILY ?? 5),
   aiInputRetentionHours: Number(process.env.AI_INPUT_RETENTION_HOURS ?? 72),
   aiResultRetentionDays: Number(process.env.AI_RESULT_RETENTION_DAYS ?? 30),
+  // Legacy setting retained for social integration tokens; AI API keys do not use it.
   aiKeyEncryptionSecret:
     process.env.AI_KEY_ENCRYPTION_SECRET ??
     process.env.SESSION_SECRET ??
@@ -63,13 +64,6 @@ function validateProductionEnv() {
     env.sessionSecret.length < 32
   ) {
     weakSecrets.push("SESSION_SECRET");
-  }
-  if (
-    !process.env.AI_KEY_ENCRYPTION_SECRET ||
-    env.aiKeyEncryptionSecret === "elane-ai-key-encryption-secret-default-32B!" ||
-    env.aiKeyEncryptionSecret.length < 32
-  ) {
-    weakSecrets.push("AI_KEY_ENCRYPTION_SECRET");
   }
   if (weakSecrets.length > 0) {
     const msg = `[security] Production environment has weak or default secrets: ${weakSecrets.join(", ")}. Rotate these immediately.`;

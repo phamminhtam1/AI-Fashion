@@ -6,6 +6,18 @@ import { env } from "../env.js";
  */
 function getDerivedKey(): Buffer {
   const secret = env.aiKeyEncryptionSecret;
+  // Only social integration tokens still require encryption. Do not require
+  // this secret at startup for deployments that only use plaintext AI API keys.
+  if (
+    process.env.NODE_ENV === "production" &&
+    (!process.env.AI_KEY_ENCRYPTION_SECRET ||
+      secret === "elane-ai-key-encryption-secret-default-32B!" ||
+      secret.length < 32)
+  ) {
+    const message = "[security] Configure a strong AI_KEY_ENCRYPTION_SECRET for social integration tokens.";
+    console.error(message);
+    if (process.env.STRICT_ENV_CHECK === "true") throw new Error(message);
+  }
   return createHash("sha256").update(secret).digest();
 }
 

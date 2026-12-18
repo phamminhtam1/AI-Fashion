@@ -70,7 +70,7 @@ adminInventoryRoutes.get("/", async (c) => {
   requirePerm(c.get("user")!, "inventory.read");
   const db = c.get("db");
   const wh = await db.select().from(warehouses).where(eq(warehouses.code, "MAIN")).limit(1);
-  if (!wh[0]) throw new ApiError(500, "config_error", "Chưa có kho MAIN");
+  if (!wh[0]) return c.json({ warehouse: null, items: [] });
   const rows = await db
     .select({
       warehouse_id: inventoryBalances.warehouseId,

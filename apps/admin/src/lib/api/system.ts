@@ -201,6 +201,7 @@ export const systemApi = {
     }),
   notifications: () => req<{ items: AdminNotification[] }>("/admin/notifications"),
   aiKeys: () => req<{ items: AiApiKey[] }>("/admin/ai-keys"),
+  copyAiKey: (id: string) => req<{ rawKey: string }>(`/admin/ai-keys/${id}/copy`, { method: "POST" }),
   testAiKey: (rawKey: string, provider: string = "kie") =>
     req<{ ok: boolean; credits?: number; error?: string; statusCode?: number }>(
       "/admin/ai-keys/test",

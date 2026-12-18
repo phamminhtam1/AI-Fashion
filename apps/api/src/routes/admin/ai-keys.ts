@@ -37,6 +37,13 @@ adminAiKeyRoutes.get("/", async (c) => {
   return c.json({ items: keys });
 });
 
+adminAiKeyRoutes.post("/:id/copy", async (c) => {
+  requirePerm(c.get("user")!, "settings.write");
+  c.header("Cache-Control", "no-store");
+  const service = new AiKeyManagerService(c.get("db"));
+  return c.json(await service.getKeyForCopy(c.req.param("id")));
+});
+
 // 2. Test a raw key against provider directly
 adminAiKeyRoutes.post("/test", async (c) => {
   requirePerm(c.get("user")!, "settings.write");

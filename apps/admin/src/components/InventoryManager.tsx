@@ -259,7 +259,7 @@ export function InventoryManager({
   const loadStock = useCallback(async () => {
     const res = await adminApi.inventory();
     setItems(res.items);
-    setWarehouseLabel(res.warehouse.code);
+    setWarehouseLabel(res.warehouse?.code ?? "Chưa có kho");
   }, []);
 
   const loadDocs = useCallback(async () => {

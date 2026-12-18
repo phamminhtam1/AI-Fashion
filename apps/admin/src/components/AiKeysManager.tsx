@@ -48,6 +48,7 @@ export function AiKeysManager() {
   const [loading, setLoading] = useState(true);
   const [refreshingAll, setRefreshingAll] = useState(false);
   const [refreshingId, setRefreshingId] = useState<string | null>(null);
+  const [copyingId, setCopyingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [providerFilter, setProviderFilter] = useState("all");
@@ -123,6 +124,10 @@ export function AiKeysManager() {
       setRefreshingId(id);
       const updated = await adminApi.refreshAiKeyCredits(id);
       setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, ...updated } : k)));
+      if (updated.lastErrorMessage) {
+        toast.error(adminErrorMessage(updated.lastErrorMessage));
+        return;
+      }
       const unit = updated.provider === "openai" ? "đơn vị xử lý" : "điểm sử dụng";
       const count =
         updated.creditsRemaining !== null && updated.creditsRemaining !== undefined
@@ -149,7 +154,11 @@ export function AiKeysManager() {
       } else {
         await fetchKeys();
       }
-      toast.success("Đã đồng bộ số dư tất cả khóa AI!");
+      if (res.items?.some((key) => key.lastErrorMessage)) {
+        toast.error("Một số khóa chưa thể kiểm tra số dư. Vui lòng xem thông báo tại từng khóa.");
+      } else {
+        toast.success("Đã đồng bộ số dư tất cả khóa AI!");
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? adminErrorMessage(err) : String(err);
       toast.error("Không thể đồng bộ số dư: " + msg);
@@ -319,9 +328,17 @@ export function AiKeysManager() {
     });
   }, [keys, search, statusFilter, providerFilter]);
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success("Đã sao chép vào bộ nhớ tạm");
+  const copyApiKey = async (id: string) => {
+    try {
+      setCopyingId(id);
+      const { rawKey } = await adminApi.copyAiKey(id);
+      await navigator.clipboard.writeText(rawKey);
+      toast.success("Đã sao chép API key");
+    } catch (error) {
+      toast.error("Không thể sao chép API key: " + adminErrorMessage(error));
+    } finally {
+      setCopyingId(null);
+    }
   };
 
   return (
@@ -488,7 +505,7 @@ export function AiKeysManager() {
               <thead className="border-b border-border/60 bg-muted/40 text-xs font-medium text-muted-foreground uppercase tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Tài khoản / Nhà cung cấp</th>
-                  <th className="py-3 px-4">khóa API (Đã mã hóa & Masked)</th>
+                  <th className="py-3 px-4">Khóa API</th>
                   <th className="py-3 px-4">Trạng thái</th>
                   <th className="py-3 px-4 text-center">Hạn mức còn lại</th>
                   <th className="py-3 px-4 text-center">Ưu tiên</th>
@@ -530,11 +547,13 @@ export function AiKeysManager() {
                           <span>{key.maskedKey}</span>
                           <button
                             type="button"
-                            onClick={() => copyToClipboard(key.maskedKey)}
-                            title="Sao chép gợi ý khóa"
+                            onClick={() => copyApiKey(key.id)}
+                            title="Sao chép API key"
+                            aria-label="Sao chép API key"
+                            disabled={copyingId !== null}
                             className="text-muted-foreground hover:text-foreground transition-colors ml-1"
                           >
-                            <Copy className="size-3" />
+                            {copyingId === key.id ? <Loader2 className="size-3 animate-spin" /> : <Copy className="size-3" />}
                           </button>
                         </div>
                         {key.lastErrorMessage && (
@@ -712,7 +731,7 @@ export function AiKeysManager() {
             <DialogHeader>
               <DialogTitle className="font-sans admin-section-title">Thêm AI khóa API Mới</DialogTitle>
               <DialogDescription className="text-sm">
-                Khóa sẽ được kiểm tra kết nối với {createForm.provider === "openai" ? "OpenAI / TuongTacGPT" : "Kie.ai"} và mã hóa AES-256 trước khi lưu.
+                Khóa sẽ được kiểm tra kết nối với {createForm.provider === "openai" ? "OpenAI / TuongTacGPT" : "Kie.ai"} trước khi lưu.
               </DialogDescription>
             </DialogHeader>
 

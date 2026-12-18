@@ -837,10 +837,10 @@ export const aiApiKeys = pgTable("ai_api_keys", {
   id: id(),
   provider: text("provider").notNull().default("kie"), // 'kie' | 'openai'
   label: text("label").notNull(), // e.g. "Kie Free 01 (tam@...)"
-  encryptedKey: text("encrypted_key").notNull(), // AES-256-GCM encrypted ciphertext
+  apiKey: text("encrypted_key").notNull(), // Plaintext API key; retain legacy column name for existing databases.
   maskedKey: text("masked_key").notNull(), // e.g. "kie_4a9b••••••••12ef"
   status: text("status").notNull().default("ACTIVE"), // ACTIVE | RATE_LIMITED | EXHAUSTED | REVOKED | DISABLED
-  creditsRemaining: integer("credits_remaining"), // Remaining credits from provider
+  creditsRemaining: numeric("credits_remaining", { mode: "number" }), // Provider balances may include fractional credits.
   cooldownUntil: ts("cooldown_until"), // Cooldown for 429 rate limit
   priority: integer("priority").notNull().default(1), // Higher priority keys are used first
   successCount: integer("success_count").notNull().default(0),
