@@ -1346,8 +1346,8 @@ export function PostsPage({ ctx, initialPostId }: { ctx: SocialCtx; initialPostI
   return (
     <div className="space-y-5 pb-8 text-slate-900">
       {actionLoading && createPortal(
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/25 p-4 backdrop-blur-[2px]" role="status" aria-live="polite">
-          <div className="flex w-full max-w-xs flex-col items-center rounded-2xl border border-white/70 bg-white px-6 py-5 text-center shadow-2xl">
+        <div className="fixed inset-0 z-[80] grid place-items-center liquid-scrim p-4" role="status" aria-live="polite">
+          <div className="glass-elevated flex w-full max-w-xs flex-col items-center rounded-2xl px-6 py-5 text-center shadow-2xl">
             <span className="grid size-12 place-items-center rounded-full bg-[#f2f2f5] text-[#1d1d1f]"><RefreshCw className="size-6 animate-spin" /></span>
             <p className="mt-3 text-sm font-semibold text-slate-900">Đang xử lý bài viết…</p>
             <p className="mt-1 text-xs leading-5 text-slate-500">Đang gửi yêu cầu lên nền tảng. Vui lòng chờ.</p>

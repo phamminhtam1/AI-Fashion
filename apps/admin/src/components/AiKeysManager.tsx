@@ -729,7 +729,7 @@ export function AiKeysManager() {
         <DialogContent className="sm:max-w-[480px]">
           <form onSubmit={handleCreateKey}>
             <DialogHeader>
-              <DialogTitle className="font-sans admin-section-title">Thêm AI khóa API Mới</DialogTitle>
+              <DialogTitle className="font-sans admin-section-title">Thêm khóa API mới</DialogTitle>
               <DialogDescription className="text-sm">
                 Khóa sẽ được kiểm tra kết nối với {createForm.provider === "openai" ? "OpenAI / TuongTacGPT" : "Kie.ai"} trước khi lưu.
               </DialogDescription>

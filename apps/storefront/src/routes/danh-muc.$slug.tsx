@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   ChevronDown,
@@ -14,7 +14,6 @@ import {
   formatVND,
   getCategory,
   getChildCategories,
-  isAccessory,
   type Product,
 } from "@/lib/products";
 import { type FeaturedReview } from "@/lib/api";
@@ -29,11 +28,12 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/danh-muc/$slug")({
   loader: async ({ params }) => {
     const { fetchListingPage, mapApiProduct } = await import("@/lib/products");
-    const { fetchFeaturedReviews, fetchProducts } = await import("@/lib/api");
-    const [data, reviewsRes, saleRes] = await Promise.all([
+    const { fetchFeaturedReviews, fetchProducts, fetchCategoryCounts } = await import("@/lib/api");
+    const [data, reviewsRes, saleRes, countsRes] = await Promise.all([
       fetchListingPage({ slug: params.slug, page: 1, limit: 36 }),
       fetchFeaturedReviews().catch(() => ({ summary: { count: 6164, average: 4.99 }, items: [] })),
       fetchProducts({ sort: "sale", limit: "18" }).catch(() => ({ items: [], total: 0 })),
+      fetchCategoryCounts().catch(() => null),
     ]);
     if (!data) throw notFound();
     const rawSaleItems = (saleRes.items ?? []).map(mapApiProduct);
@@ -48,6 +48,7 @@ export const Route = createFileRoute("/danh-muc/$slug")({
     });
     return {
       ...data,
+      categoryCounts: countsRes?.items ?? null,
       reviewsSummary: reviewsRes?.summary ?? { count: 6164, average: 4.99 },
       featuredReviews: (reviewsRes?.items as FeaturedReview[]) ?? [],
       blackFridayProducts,
@@ -145,6 +146,7 @@ function ListingContent({
   slug,
 }: {
   initialData: Awaited<ReturnType<typeof fetchListingPage>> & {
+    categoryCounts: Array<{ slug: string; name: string; count: number }> | null;
     reviewsSummary: { count: number; average: number };
     featuredReviews: FeaturedReview[];
     blackFridayProducts?: Product[];
@@ -227,32 +229,16 @@ function ListingContent({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [showFilterMobile]);
 
-  // Category counts (Product types) seeded from child categories + current products
+  // Counts come from the full catalog, independently of infinite scrolling.
   const categoryOptions = useMemo(() => {
-    const counts = new Map<string, { slug: string; name: string; count: number }>();
-    for (const child of getChildCategories(slug)) {
-      counts.set(child.slug, { ...child });
-    }
-    const rawCounts = new Map<string, number>();
-    for (const p of rawItems) {
-      if (p.category) {
-        rawCounts.set(p.category, (rawCounts.get(p.category) ?? 0) + 1);
-      }
-    }
-    for (const [catSlug, cnt] of rawCounts.entries()) {
-      const existing = counts.get(catSlug);
-      if (existing) {
-        existing.count = Math.max(existing.count, cnt);
-      } else {
-        counts.set(catSlug, {
-          slug: catSlug,
-          name: getCategory(catSlug)?.name ?? catSlug,
-          count: cnt,
-        });
-      }
-    }
-    return Array.from(counts.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "vi"));
-  }, [rawItems, slug]);
+    const counts = new Map((initialData.categoryCounts ?? []).map((c) => [c.slug, c]));
+    const children = getChildCategories(slug);
+    const candidates = children.length ? children : [...new Set(rawItems.map((p) => p.category).filter(Boolean))]
+      .map((key) => ({ slug: key!, name: getCategory(key!)?.name ?? key! }));
+    return candidates.map((child) => ({
+      slug: child.slug, name: child.name, count: counts.get(child.slug)?.count ?? null,
+    })).sort((a, b) => (b.count ?? -1) - (a.count ?? -1) || a.name.localeCompare(b.name, "vi"));
+  }, [initialData.categoryCounts, rawItems, slug]);
 
   // Size options
   const sizeOptions = useMemo(() => {
@@ -271,60 +257,42 @@ function ListingContent({
     );
   }, [rawItems, initialData.facets]);
 
-  // Filtered & Sorted items
-  const items = useMemo(() => {
-    const price = (p: Product) => p.salePrice ?? p.price;
-    let r = rawItems.filter((product) => {
-      // Category filter
-      if (
-        selectedCategory &&
-        product.category !== selectedCategory &&
-        getCategory(product.category)?.name !== selectedCategory
-      ) {
-        return false;
-      }
-      // In stock filter
-      if (
-        inStockOnly &&
-        product.variants.length > 0 &&
-        !product.variants.some((v) => v.available > 0)
-      ) {
-        return false;
-      }
-      // Size filter
-      if (
-        size &&
-        !product.sizes.includes(size) &&
-        !product.variants.some((v) => v.size === size)
-      ) {
-        return false;
-      }
-      // Price filter
-      const pVal = price(product);
-      if (pVal < minPrice || (maxPrice !== null && pVal > maxPrice)) {
-        return false;
-      }
-      return true;
-    });
+  const items = rawItems;
+  const requestScope = JSON.stringify({ minPrice, maxPrice, size, category: selectedCategory, inStockOnly, sort });
+  const activeScope = useRef(requestScope);
+  const requestController = useRef<AbortController | null>(null);
+  const [listingError, setListingError] = useState("");
 
-    if (sort === "asc") r = [...r].sort((a, b) => price(a) - price(b));
-    else if (sort === "desc") r = [...r].sort((a, b) => price(b) - price(a));
-    else if (sort === "best")
-      r = [...r].sort(
-        (a, b) =>
-          Number(!!b.bestSeller) - Number(!!a.bestSeller) || b.reviews - a.reviews,
-      );
-    else if (sort === "title-asc") r = [...r].sort((a, b) => a.name.localeCompare(b.name, "vi"));
-    else if (sort === "title-desc") r = [...r].sort((a, b) => b.name.localeCompare(a.name, "vi"));
-    else if (sort === "new") {
-      if (slug === "hang-moi") {
-        r = [...r].sort((a, b) => Number(isAccessory(a)) - Number(isAccessory(b)));
-      } else {
-        r = [...r].sort((a, b) => Number(!!b.isNew) - Number(!!a.isNew));
-      }
+  async function requestPage(targetPage: number, append = false) {
+    requestController.current?.abort();
+    const controller = new AbortController();
+    requestController.current = controller;
+    loadingPage.current = true;
+    setIsLoadingMore(true);
+    setListingError("");
+    try {
+      const listing = await fetchListingPage({ slug, page: targetPage, limit: initialData.limit,
+        filters: JSON.parse(requestScope), signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setRawItems((prev) => append ? [...prev, ...listing.items.filter((p) => !prev.some((old) => old.id === p.id))] : listing.items);
+      setPage(listing.page); setTotal(listing.total); setHasMore(listing.hasMore);
+    } catch (error) {
+      if (!controller.signal.aborted) setListingError("Không thể tải sản phẩm. Vui lòng thử lại.");
+    } finally {
+      if (!controller.signal.aborted) { loadingPage.current = false; setIsLoadingMore(false); }
     }
-    return r;
-  }, [rawItems, sort, selectedCategory, inStockOnly, size, minPrice, maxPrice, slug]);
+  }
+
+  useEffect(() => {
+    if (activeScope.current === requestScope) return;
+    activeScope.current = requestScope;
+    requestController.current?.abort();
+    setRawItems([]); setTotal(0); setPage(1); setHasMore(false);
+    loadingPage.current = true; setIsLoadingMore(true);
+    const timer = setTimeout(() => { void requestPage(1); }, 200);
+    return () => clearTimeout(timer);
+  }, [requestScope]);
+  useEffect(() => () => requestController.current?.abort(), []);
 
   const activeFilterCount =
     Number(Boolean(selectedCategory)) +
@@ -339,17 +307,7 @@ function ListingContent({
   const handlePageChange = (pNum: number) => {
     if (pNum === currentPage || pNum < 1 || pNum > totalPages) return;
     window.scrollTo({ top: 0, behavior: "smooth" });
-    fetchListingPage({
-      slug,
-      page: pNum,
-      limit: initialData.limit,
-      filters: { minPrice, maxPrice, size },
-    }).then((listing) => {
-      setRawItems(listing.items);
-      setPage(listing.page);
-      setTotal(listing.total);
-      setHasMore(listing.hasMore);
-    });
+    void requestPage(pNum);
   };
 
   const paginationPages = useMemo(() => {
@@ -368,31 +326,10 @@ function ListingContent({
   }, [totalPages, currentPage]);
 
   // Load more (Infinite scroll)
-  const loadMore = useCallback(async () => {
+  const loadMore = () => {
     if (loadingPage.current || !hasMore) return;
-    loadingPage.current = true;
-    setIsLoadingMore(true);
-    try {
-      const res = await fetchListingPage({
-        slug,
-        page: page + 1,
-        limit: initialData.limit,
-        filters: { minPrice, maxPrice, size },
-      });
-      setRawItems((prev) => {
-        const seen = new Set(prev.map((p) => p.id));
-        return [...prev, ...res.items.filter((p) => !seen.has(p.id))];
-      });
-      setPage(res.page);
-      setTotal(res.total);
-      setHasMore(res.hasMore);
-    } catch (err) {
-      console.error("Lỗi tải thêm sản phẩm:", err);
-    } finally {
-      loadingPage.current = false;
-      setIsLoadingMore(false);
-    }
-  }, [hasMore, slug, page, initialData.limit, minPrice, maxPrice, size]);
+    void requestPage(page + 1, true);
+  };
 
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const productGridRef = useRef<HTMLDivElement | null>(null);
@@ -547,7 +484,7 @@ function ListingContent({
 
           {/* Center: Product Count (hidden on small mobile) */}
           <div className="hidden sm:block text-xs uppercase tracking-[0.16em] text-muted-foreground select-none">
-            {(activeFilterCount > 0 ? items.length : total).toLocaleString("vi-VN")} sản phẩm
+            {total.toLocaleString("vi-VN")} sản phẩm
           </div>
 
           {/* Right: Layout Switcher (Chuẩn 1:1 Mishow layout switch) */}
@@ -692,7 +629,7 @@ function ListingContent({
                               >
                                 <span className="truncate">{cat.name}</span>
                                 <span className="text-xs tabular-nums opacity-75">
-                                  ({cat.count})
+                                  ({cat.count ?? "—"})
                                 </span>
                               </button>
                             );
@@ -877,7 +814,7 @@ function ListingContent({
                 )}
 
                 {/* Product Grid */}
-                {items.length === 0 ? (
+                {items.length === 0 && isLoadingMore ? <div role="status" className="col-span-full py-20 text-center">Đang tải sản phẩm…</div> : listingError ? <div role="alert" className="col-span-full py-20 text-center">{listingError}<button className="ml-3 underline" onClick={() => void requestPage(1)}>Thử lại</button></div> : items.length === 0 ? (
                   <div className="py-24 text-center">
                     <p className="font-serif text-2xl text-foreground">Không có sản phẩm phù hợp</p>
                     <p className="mt-2 text-sm text-muted-foreground">
@@ -1059,7 +996,7 @@ function ListingContent({
                               )}
                             >
                               <span className="truncate">{cat.name}</span>
-                              <span className="text-[11px] tabular-nums opacity-75">({cat.count})</span>
+                              <span className="text-[11px] tabular-nums opacity-75">({cat.count ?? "—"})</span>
                             </button>
                           );
                         })}
@@ -1171,7 +1108,7 @@ function ListingContent({
                     onClick={() => setShowFilterMobile(false)}
                     className="flex-1 rounded-full bg-foreground py-2.5 text-xs font-semibold uppercase tracking-wider text-background cursor-pointer hover:opacity-90 transition-opacity"
                   >
-                    Xem {items.length} sản phẩm
+                    Xem {total} sản phẩm
                   </button>
                 </div>
               </aside>

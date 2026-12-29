@@ -5,18 +5,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium cursor-pointer transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/15 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "liquid-action inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium cursor-pointer transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-black/15 disabled:pointer-events-none disabled:opacity-50 disabled:cursor-not-allowed [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-[#1d1d1f] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_12px_-3px_rgba(29,29,31,0.34)] hover:bg-[#323236]",
+          "action-primary bg-[#1d1d1f] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_12px_-3px_rgba(29,29,31,0.34)] hover:bg-[#323236]",
         destructive:
           "bg-destructive text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:bg-destructive/90",
         outline:
-          "border border-white/75 bg-white/60 text-[#1d1d1f] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_2px_8px_-3px_rgba(15,23,42,0.08)] hover:bg-white/85 hover:border-white/95",
+          "action-outline border border-white/75 bg-white/60 text-[#1d1d1f] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.88),0_2px_8px_-3px_rgba(15,23,42,0.08)] hover:bg-white/85 hover:border-white/95",
         secondary: "bg-black/[0.055] text-[#1d1d1f] hover:bg-black/[0.09]",
-        ghost: "text-[#1d1d1f] hover:bg-black/[0.055]",
+        ghost: "text-[#263955] hover:bg-black/[0.06]",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

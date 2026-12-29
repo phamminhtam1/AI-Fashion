@@ -147,7 +147,7 @@ export function Modal({ open, onClose, children, maxW = "max-w-2xl" }: { open: b
   useBodyScrollLock(open);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 p-4 backdrop-blur-xs" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="fixed inset-0 z-50 grid place-items-center liquid-scrim p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" className={cn("glass-elevated max-h-[92vh] w-full overflow-y-auto rounded-2xl p-6", maxW)}>{children}</div>
     </div>, document.body);
 }

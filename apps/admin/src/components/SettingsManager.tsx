@@ -1,3 +1,4 @@
+import { ThemePicker, type ThemePreference } from "./ThemePicker";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Check,
@@ -36,7 +37,8 @@ function updatedLabel(value: string | null) {
   return `Đã lưu ${date.toLocaleDateString("vi-VN")} lúc ${date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
-export function SettingsManager({ permissions }: { permissions: string[] }) {
+export function SettingsManager({ permissions, theme }: { permissions: string[]; theme: ThemePreference }) {
+  const [appearance, setAppearance] = useState(false);
   const canWrite = permissions.includes("*") || permissions.includes("settings.write");
   const [saved, setSaved] = useState<AdminStoreSettings | null>(null);
   const [draft, setDraft] = useState<EditableSettings | null>(null);
@@ -102,14 +104,19 @@ export function SettingsManager({ permissions }: { permissions: string[] }) {
     <div className="space-y-5 pb-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-sans admin-page-title">Cài đặt cửa hàng</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Quản lý thông tin hiển thị, thanh toán, vận chuyển và trải nghiệm sau mua.</p>
+          <h1 className="font-sans admin-page-title">Cài đặt</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{appearance ? "Tùy chỉnh không gian quản trị của bạn." : "Quản lý thông tin hiển thị, thanh toán, vận chuyển và trải nghiệm sau mua."}</p>
         </div>
-        <div className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+        {!appearance && <div className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
           <Check className="size-4 text-emerald-600" aria-hidden="true" />
           <span>{updatedLabel(saved?.updatedAt ?? null)}</span>
-        </div>
+        </div>}
       </header>
+      <div className="liquid-segmented" role="group" aria-label="Nhóm cài đặt">
+        <button type="button" className="liquid-segmented-item" aria-pressed={!appearance} data-active={!appearance} onClick={() => setAppearance(false)}>Cửa hàng{dirty ? " •" : ""}</button>
+        <button type="button" className="liquid-segmented-item" aria-pressed={appearance} data-active={appearance} onClick={() => setAppearance(true)}>Giao diện</button>
+      </div>
+      {appearance ? <ThemePicker {...theme} /> : <>
 
       {loadError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
@@ -202,6 +209,7 @@ export function SettingsManager({ permissions }: { permissions: string[] }) {
           </footer>
         </div>
       ) : null}
+      </>}
     </div>
   );
 }

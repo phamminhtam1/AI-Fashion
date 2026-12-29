@@ -558,7 +558,7 @@ publicCatalogRoutes.get("/products", async (c) => {
     .where(and(...conditions, eq(productVariants.status, "active")))
     .groupBy(sizes.label, sizes.sortOrder)
     .orderBy(sizes.sortOrder) : null;
-  if (category) {
+  {
     const min = c.req.query("min_price");
     const max = c.req.query("max_price");
     const size = c.req.query("size")?.trim();
@@ -579,6 +579,14 @@ publicCatalogRoutes.get("/products", async (c) => {
     }
   }
 
+  if (c.req.query("in_stock") === "1") {
+    conditions.push(sql`exists (select 1 from ${productVariants}
+      inner join ${inventoryBalances} on ${inventoryBalances.variantId} = ${productVariants.id}
+      inner join ${warehouses} on ${warehouses.id} = ${inventoryBalances.warehouseId}
+      where ${productVariants.productId} = ${products.id} and ${productVariants.status} = 'active'
+        and ${warehouses.code} = 'MAIN'
+        and ${inventoryBalances.onHand} - ${inventoryBalances.reserved} > 0)`);
+  }
   if (listing === "sale") {
     conditions.push(sql`exists (
       select 1 from ${productVariants} pv
@@ -616,6 +624,16 @@ publicCatalogRoutes.get("/products", async (c) => {
       desc(products.publishedAt),
     ];
   }
+
+  const sort = c.req.query("sort");
+  const lowestPrice = sql`(select min(${productVariants.priceVnd}) from ${productVariants}
+    where ${productVariants.productId} = ${products.id} and ${productVariants.status} = 'active')`;
+  if (sort === "asc") orderByClause = [sql`${lowestPrice} asc nulls last`];
+  if (sort === "desc") orderByClause = [sql`${lowestPrice} desc nulls last`];
+  if (sort === "title-asc") orderByClause = [sql`${products.name} asc`];
+  if (sort === "title-desc") orderByClause = [sql`${products.name} desc`];
+  if (sort === "best") orderByClause = [sql`${deliveredUnits} desc nulls last`];
+  orderByClause.push(sql`${products.id} asc`);
 
   const [rows, countRows] = await Promise.all([
     db
@@ -951,6 +969,60 @@ publicCatalogRoutes.post("/products/:id/view", async (c) => {
     .returning({ view_count: products.viewCount });
   if (!row) throw new ApiError(404, "not_found", "Không tìm thấy sản phẩm");
   return c.json(row);
+});
+
+// One compact aggregate per process per minute. Concurrent misses share the same query.
+type CategoryCount = { slug: string; name: string; count: number };
+const categoryCountCache = new WeakMap<object, {
+  expires: number; items?: CategoryCount[]; pending?: Promise<CategoryCount[]>;
+}>();
+
+publicCatalogRoutes.get("/categories/counts", async (c) => {
+  const db = c.get("db");
+  let entry = categoryCountCache.get(db);
+  if (!entry) {
+    entry = { expires: 0 };
+    categoryCountCache.set(db, entry);
+  }
+  if (!entry.items || entry.expires <= Date.now()) {
+    const cache = entry;
+    cache.pending ??= (async () => {
+      // UNION terminates cycles and removes duplicate paths in the category graph.
+      const rows = await db.execute(sql`
+        with recursive edges(parent_id, child_id) as (
+          select parent_id, id from categories where parent_id is not null
+          union
+          select cp.parent_id, cp.child_id from category_parents cp
+          join categories p on p.id = cp.parent_id and p.status = 'active'
+          join categories ch on ch.id = cp.child_id and ch.status = 'active'
+        ), tree(root_id, child_id) as (
+          select id, id from categories where status = 'active'
+          union
+          select tree.root_id, edges.child_id from tree
+          join edges on edges.parent_id = tree.child_id
+        ), membership(category_id, product_id) as (
+          select primary_category_id, id from products
+          where status = 'published' and primary_category_id is not null
+          union
+          select pc.category_id, pc.product_id from product_categories pc
+          join products p on p.id = pc.product_id and p.status = 'published'
+        )
+        select c.slug, c.name, count(distinct m.product_id)::int as count
+        from categories c
+        join tree t on t.root_id = c.id
+        left join membership m on m.category_id = t.child_id
+        where c.status = 'active'
+        group by c.id, c.slug, c.name
+      `);
+      const items = Array.from(rows) as CategoryCount[];
+      cache.items = items;
+      cache.expires = Date.now() + 60_000;
+      return items;
+    })().finally(() => { cache.pending = undefined; });
+    await cache.pending;
+  }
+  c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=30");
+  return c.json({ items: entry.items! });
 });
 
 publicCatalogRoutes.get("/categories", async (c) => {

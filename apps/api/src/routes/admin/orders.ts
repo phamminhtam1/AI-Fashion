@@ -1,5 +1,6 @@
+import { orderSearchSchema, orderSearchWhere, orderDateWhere } from "../../lib/order-search.js";
 import { Hono } from "hono";
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   inventoryBalances,
@@ -58,7 +59,15 @@ adminOrderRoutes.get("/customer-options", async (c) => {
 adminOrderRoutes.get("/", async (c) => {
   requirePerm(c.get("user")!, "order.read");
   const db = c.get("db");
-  const limitParam = Math.min(1000, Math.max(1, Number(c.req.query("limit")) || 200));
+  const filters = orderSearchSchema.parse(c.req.query());
+  const where = orderSearchWhere(filters);
+  const statsWhere = orderDateWhere(filters.stats_from, filters.stats_to);
+  const limitParam = filters.limit;
+  const [countRow] = filters.mode === "stats" ? [{ total: 0 }] : await db.select({ total: sql<number>`count(*)::int` }).from(orders)
+    .leftJoin(customers, eq(customers.id, orders.customerId)).where(where);
+  if (filters.mode === "count") return c.json({ total: countRow.total });
+  const sort = filters.sort === "oldest" ? asc(orders.placedAt) : filters.sort === "highest" ? desc(orders.grandTotalVnd)
+    : filters.sort === "lowest" ? asc(orders.grandTotalVnd) : desc(orders.placedAt);
   const analyticsDays = [7, 30, 90].includes(Number(c.req.query("analytics_days")))
     ? Number(c.req.query("analytics_days"))
     : 7;
@@ -68,7 +77,7 @@ adminOrderRoutes.get("/", async (c) => {
   const chartEnd = sql`${vnTodayStart} + interval '1 day'`;
 
   const [rows, statsRows, stageRows, dailyRows] = await Promise.all([
-    db
+    filters.mode === "stats" ? Promise.resolve([]) : db
       .select({
         id: orders.id,
         orderNumber: orders.orderNumber,
@@ -89,9 +98,10 @@ adminOrderRoutes.get("/", async (c) => {
       })
       .from(orders)
       .leftJoin(customers, eq(customers.id, orders.customerId))
-      .orderBy(desc(orders.placedAt))
-      .limit(limitParam),
-    db
+      .where(where)
+      .orderBy(sort, desc(orders.id))
+      .limit(limitParam).offset((filters.page - 1) * limitParam),
+    filters.mode === "list" ? Promise.resolve([]) : db
       .select({
         total: sql<number>`count(*)::int`,
         revenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
@@ -105,8 +115,8 @@ adminOrderRoutes.get("/", async (c) => {
         todayOrders: sql<number>`count(*) filter (where ${orders.placedAt} >= ${vnTodayStart})::int`,
         todayRevenueVnd: sql<number>`coalesce(sum(case when ${orders.status} != 'cancelled' and ${orders.fulfillmentStatus} = 'delivered' and ${orders.paymentStatus} = 'paid' and ${orders.placedAt} >= ${vnTodayStart} then ${orders.grandTotalVnd} else 0 end), 0)::bigint`,
       })
-      .from(orders),
-    db
+      .from(orders).where(statsWhere),
+    filters.mode === "list" ? Promise.resolve([]) : db
       .select({
         status: sql<string>`case
         when ${orders.status} = 'cancelled' then 'cancelled'
@@ -120,8 +130,8 @@ adminOrderRoutes.get("/", async (c) => {
         count: sql<number>`count(*)::int`,
       })
       .from(orders)
-      .groupBy(sql`1`),
-    db
+      .where(statsWhere).groupBy(sql`1`),
+    filters.mode === "list" ? Promise.resolve([]) : db
       .select({
         date: sql<string>`to_char(${localPlacedDay}, 'YYYY-MM-DD')`,
         orders: sql<number>`count(*)::int`,
@@ -194,6 +204,7 @@ adminOrderRoutes.get("/", async (c) => {
   }
 
   return c.json({
+    total: Number(countRow.total), page: filters.page, limit: limitParam,
     stats: {
       total: Number(stats?.total ?? 0),
       revenue_vnd: Number(stats?.revenueVnd ?? 0),

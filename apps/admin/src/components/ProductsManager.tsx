@@ -164,7 +164,7 @@ export function ProductsManager({
     archived: 0,
   });
   const [salesOverview, setSalesOverview] = useState<Pick<Overview, "top_products" | "top_wishlisted_products" | "wishlist_total" | "category_performance" | "period_items_sold" | "period_revenue_vnd" | "previous_period_items_sold" | "previous_period_revenue_vnd" | "items_sold_by_day"> | null>(null);
-  const [salesPeriod, setSalesPeriod] = useState<"7" | "30" | "90" | "all">("7");
+  const [salesPeriod, setSalesPeriod] = useState<"7" | "30" | "90" | "all">("30");
   const [salesMetric, setSalesMetric] = useState<"sold" | "revenue_vnd" | "favorites">("sold");
   const [availableCollections, setAvailableCollections] = useState<
     Array<{ id: string; name: string; slug: string; category?: string }>
@@ -2177,7 +2177,7 @@ export function ProductsManager({
             {/* Top Row: Product media (left, 4/7) & Product overview (right, 3/7) side-by-side */}
             <div className="grid grid-cols-1 gap-4 2xl:grid-cols-7 items-stretch">
               {/* Card 1: Product media (4/7) */}
-              <div className="2xl:col-span-4 min-w-0 rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col h-full">
+              <div className="glass-surface 2xl:col-span-4 min-w-0 rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col h-full">
                 <div className="flex-1 flex flex-col min-h-0">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -2297,7 +2297,7 @@ export function ProductsManager({
               </div>
 
               {/* Card 2: Product overview (3/7) */}
-              <div className="2xl:col-span-3 min-w-0 rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+              <div className="glass-surface 2xl:col-span-3 min-w-0 rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between">
                     <h2 className="text-slate-950 admin-section-title">Tổng quan sản phẩm</h2>
@@ -3459,7 +3459,7 @@ export function ProductsManager({
             {/* Top Row: Media (50%) & Details (50%) */}
             <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2 items-stretch">
               {/* Card 1: Product images / Media (Đồng bộ theo Màu 1, Màu 2...) */}
-              <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col h-full">
+              <div className="glass-surface rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col h-full">
                 <div className="flex-1 flex flex-col min-h-0">
                   <div className="flex items-center justify-between">
                     <div>
@@ -3724,7 +3724,7 @@ export function ProductsManager({
               </div>
 
               {/* Card 2: Product details */}
-              <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3.5">
+              <div className="glass-surface rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col justify-between space-y-3.5">
                 <div>
                   <h2 className="text-slate-950 admin-section-title">Thông tin sản phẩm</h2>
 
@@ -4310,7 +4310,7 @@ export function ProductsManager({
             </div>
 
             {/* Card: Bảng thông số & mô tả (cùng cột trái, dài ngang Biến thể theo Màu & Size) */}
-            <div className="rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col space-y-3">
+            <div className="glass-surface rounded-xs border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs flex flex-col space-y-3">
               <div className="flex items-center justify-between">
                 <h2 className="text-slate-950 admin-section-title">Bảng thông số & mô tả</h2>
                 <span className="text-xs text-slate-500 font-medium">Tự do thêm hàng / cột</span>
@@ -5140,7 +5140,7 @@ export function ProductsManager({
                 </div>
                 <div className="flex items-center gap-3">
                   {[{ id: "sold", label: "Lượt bán" }, { id: "favorites", label: "Yêu thích" }, { id: "revenue_vnd", label: "Doanh thu" }].map((metric) => (
-                    <button key={metric.id} type="button" aria-pressed={salesMetric === metric.id} onClick={() => setSalesMetric(metric.id as typeof salesMetric)} className={cn("relative py-1.5 text-xs font-medium after:absolute after:inset-x-0 after:-bottom-[1px] after:h-0.5", salesMetric === metric.id ? "text-[#1d1d1f] after:bg-[#1d1d1f]" : "text-[#6e6e73] after:bg-transparent hover:text-[#1d1d1f]")}>{metric.label}</button>
+                    <button key={metric.id} type="button" aria-pressed={salesMetric === metric.id} onClick={() => setSalesMetric(metric.id as typeof salesMetric)} className={cn("relative py-1.5 text-xs font-medium after:absolute after:inset-x-0 after:-bottom-[1px] after:h-0.5", salesMetric === metric.id ? "text-[#222222] after:bg-[#242424]" : "text-[#6e6e73] after:bg-transparent hover:text-[#1d1d1f]")}>{metric.label}</button>
                   ))}
                   <select
                     aria-label="Khoảng thời gian thống kê sản phẩm"
@@ -5175,7 +5175,7 @@ export function ProductsManager({
                             <span className="block truncate text-xs font-medium text-[#1d1d1f] group-hover:underline">{product.name}</span>
                             <span className="mt-0.5 block truncate text-[11px] text-[#6e6e73]">{product.category}{product.sku ? ` · ${product.sku}` : ""}</span>
                             <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-black/[0.06]">
-                              <span className={cn("block h-full rounded-full transition-[width] duration-500", salesMetric === "favorites" ? "bg-rose-500" : salesMetric === "sold" ? "bg-emerald-500" : "bg-[#1d1d1f]")} style={{ width: `${Math.max(product.value > 0 ? 2 : 0, (product.value / performanceMax) * 100)}%` }} />
+                              <span className={cn("block h-full rounded-full transition-[width] duration-500", "bg-[var(--detail)]")} style={{ width: `${Math.max(product.value > 0 ? 2 : 0, (product.value / performanceMax) * 100)}%` }} />
                             </span>
                           </span>
                         </span>
@@ -5239,7 +5239,7 @@ export function ProductsManager({
                             if (!active || !item) return null;
                             return <div className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs shadow-lg"><p className="font-medium text-[#1d1d1f]">{item.name}</p><p className="mt-1 text-[#6e6e73]">{Number(item.sold).toLocaleString("vi-VN")} sản phẩm đã bán</p><p className="text-[#6e6e73]">{Number(item.favorites).toLocaleString("vi-VN")} lượt yêu thích</p></div>;
                           }} />
-                          <Bar dataKey="sold" fill="#1d1d1f" radius={[0, 6, 6, 0]} maxBarSize={17}>
+                          <Bar dataKey="sold" fill="var(--detail)" radius={[0, 6, 6, 0]} maxBarSize={17}>
                             <LabelList dataKey="sold" position="right" formatter={(value: number) => value.toLocaleString("vi-VN")} style={{ fill: "#6e6e73", fontSize: 10 }} />
                           </Bar>
                         </BarChart>
@@ -5255,12 +5255,12 @@ export function ProductsManager({
                   {itemsSoldTrend.length ? (
                     <div className="h-[190px]">
                       <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={itemsSoldTrend} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
+                        <LineChart data={itemsSoldTrend} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
                           <CartesianGrid vertical={false} stroke="rgba(29,29,31,0.06)" />
                           <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={20} tick={{ fill: "#6e6e73", fontSize: 9 }} />
-                          <YAxis axisLine={false} tickLine={false} width={32} allowDecimals={false} tick={{ fill: "#6e6e73", fontSize: 9 }} />
+                          <YAxis axisLine={false} tickLine={false} width={38} allowDecimals={false} tick={{ fill: "#6e6e73", fontSize: 9 }} />
                           <Tooltip contentStyle={{ backgroundColor: "#ffffff", borderRadius: "12px", border: "1px solid rgba(29,29,31,0.08)", boxShadow: "0 12px 32px -12px rgba(15,23,42,0.16)" }} formatter={(value: number) => [`${value.toLocaleString("vi-VN")} sản phẩm`, "Đã bán"]} />
-                          <Line type="monotone" dataKey="sold" stroke="#1d1d1f" strokeWidth={2} dot={itemsSoldTrend.length <= 31 ? { r: 2.5, fill: "white", stroke: "#1d1d1f", strokeWidth: 1.5 } : false} activeDot={{ r: 4, fill: "#1d1d1f", stroke: "white", strokeWidth: 2 }} />
+                          <Line type="monotone" dataKey="sold" stroke="var(--ink)" strokeWidth={2} dot={itemsSoldTrend.length <= 31 ? { r: 2.5, fill: "white", stroke: "var(--ink)", strokeWidth: 1.5 } : false} activeDot={{ r: 4, fill: "var(--ink)", stroke: "white", strokeWidth: 2 }} />
                         </LineChart>
                       </ResponsiveContainer>
                     </div>

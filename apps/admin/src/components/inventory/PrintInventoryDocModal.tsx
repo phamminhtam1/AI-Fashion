@@ -26,7 +26,7 @@ export function PrintInventoryDocModal({
   const totalCost = doc.lines.reduce((s, l) => s + (l.unit_cost_vnd ?? 0) * l.qty, 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm print:static print:bg-white print:p-0">
+    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-scrim p-4  print:static print:bg-white print:p-0">
       <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xs border border-border bg-card shadow-2xl print:max-h-none print:w-full print:border-none print:shadow-none">
         <div className="flex items-center justify-between border-b border-border px-6 py-4 print:hidden">
           <div className="flex items-center gap-2">

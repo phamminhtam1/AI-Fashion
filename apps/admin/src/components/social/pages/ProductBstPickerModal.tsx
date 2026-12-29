@@ -354,7 +354,7 @@ export function ProductBstPickerModal({
   const total = singleSelect ? Math.min(ids.length, 1) : ids.length;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/35 p-3 backdrop-blur-xs sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-scrim p-3 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-labelledby="pick-title"
         className="social-product-picker glass-elevated grid h-full max-h-[900px] w-full max-w-[1340px] grid-rows-[minmax(0,1fr)] gap-4 overflow-y-auto rounded-2xl p-4 font-sans text-sm text-[#1d1d1f] lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
 

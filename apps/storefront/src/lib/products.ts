@@ -359,7 +359,7 @@ export async function fetchListingPage(params: {
   slug: string;
   page?: number;
   limit?: number;
-  filters?: { minPrice: number; maxPrice: number | null; size: string | null };
+  filters?: { minPrice: number; maxPrice: number | null; size: string | null; category?: string | null; inStockOnly?: boolean; sort?: string };
   signal?: AbortSignal | undefined;
 }): Promise<{
   title: string;
@@ -415,8 +415,11 @@ export async function fetchListingPage(params: {
     }
   }
 
+  if (params.filters?.category) queryParams.category = params.filters.category;
+  if (params.filters?.inStockOnly) queryParams.in_stock = "1";
+  if (params.filters?.sort) queryParams.sort = params.filters.sort;
   if (queryParams.category && page === 1 && !params.filters) queryParams.facets = "1";
-  if (queryParams.category && params.filters) {
+  if (params.filters) {
     const { minPrice, maxPrice, size } = params.filters;
     if (minPrice > 0) queryParams.min_price = String(minPrice);
     if (maxPrice !== null) queryParams.max_price = String(maxPrice);

@@ -1597,11 +1597,11 @@ export function CreateOrderView({
       {/* ── Add Products Slide-over Drawer (Reference Screenshot Design) ── */}
       {isAddProductOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px] transition-opacity animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex justify-end liquid-scrim transition-opacity animate-in fade-in duration-200"
           onClick={() => setIsAddProductOpen(false)}
         >
           <div
-            className="relative flex h-full w-full max-w-5xl flex-col bg-white shadow-2xl overflow-hidden rounded-l-2xl animate-in slide-in-from-right duration-250"
+            className="glass-elevated relative flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-l-2xl animate-in slide-in-from-right duration-250"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Drawer Header */}

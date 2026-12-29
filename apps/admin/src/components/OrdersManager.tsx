@@ -1,3 +1,4 @@
+import { orderStageColors } from "./order-stage-colors";
 import { PaymentStatusBadge } from "./OrderStatusBadges";
 import { AdminPagination } from "@/components/AdminPagination";
 import { AnimatedPanel } from "@/components/ui/AnimatedPanel";
@@ -351,7 +352,7 @@ function PackingSlipModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm print:static print:bg-white print:p-0">
+    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-scrim p-4  print:static print:bg-white print:p-0">
       <div className="relative flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xs border border-border bg-card shadow-2xl print:max-h-none print:w-full print:border-none print:shadow-none">
         {/* Modal Top Bar */}
         <div className="flex items-center justify-between border-b border-border px-6 py-4 print:hidden">
@@ -525,111 +526,20 @@ const DEFAULT_ADVANCED_FILTERS: AdvancedFilters = {
   city: "all",
 };
 
-function matchesAdvancedFilter(o: EnhancedOrder, f: AdvancedFilters) {
-  // 1. Payment Method
-  if (f.paymentMethod !== "all") {
-    const pm = (o.payment_method || "").toLowerCase();
-    if (f.paymentMethod === "cod" && !pm.includes("cod") && pm !== "cash") return false;
-    if (f.paymentMethod === "vietqr" && !pm.includes("vietqr") && !pm.includes("bank") && !pm.includes("qr")) return false;
-    if (f.paymentMethod === "card" && !pm.includes("card") && !pm.includes("visa") && !pm.includes("mastercard")) return false;
+function orderDateParams(label: string, from: string, to: string) {
+  if (label === "Toàn bộ thời gian" || label === "Tất cả thời gian") return {};
+  const start = new Date(); start.setHours(0,0,0,0);
+  const end = new Date(start); end.setDate(end.getDate()+1);
+  if(label==="Tùy chỉnh") {
+    return { from: from ? new Date(from+"T00:00:00").toISOString() : undefined,
+      to: to ? new Date(new Date(to+"T00:00:00").setDate(new Date(to+"T00:00:00").getDate()+1)).toISOString() : undefined };
   }
-
-  // 2. Payment Status
-  if (f.paymentStatus !== "all") {
-    const ps = (o.payment_status || "").toLowerCase();
-    if (f.paymentStatus === "paid" && ps !== "paid" && ps !== "completed") return false;
-    if (f.paymentStatus === "unpaid" && ps !== "pending" && ps !== "unpaid" && ps !== "awaiting") return false;
-    if (f.paymentStatus === "failed" && ps !== "failed" && ps !== "cancelled") return false;
-    if (f.paymentStatus === "refunded" && ps !== "refunded") return false;
-  }
-
-  // 3. Fulfillment Status
-  if (f.fulfillmentStatus !== "all") {
-    const fs = (o.fulfillment_status || "").toLowerCase();
-    const st = (o.status || "").toLowerCase();
-    if (f.fulfillmentStatus === "pending_warehouse") {
-      if (st === "cancelled" || fs === "shipping" || fs === "delivered" || fs === "returned") return false;
-      const isPaidOrCod = o.payment_status === "paid" || (o.payment_method || "").toLowerCase().includes("cod");
-      if (!isPaidOrCod) return false;
-    } else if (f.fulfillmentStatus === "shipping") {
-      if (fs !== "shipping" && fs !== "fulfilled") return false;
-    } else if (f.fulfillmentStatus === "delivered") {
-      if (fs !== "delivered") return false;
-    } else if (f.fulfillmentStatus === "cancelled") {
-      if (fs !== "cancelled" && st !== "cancelled") return false;
-    } else if (f.fulfillmentStatus === "returned") {
-      if (fs !== "returned" && o.payment_status !== "refunded") return false;
-    }
-  }
-
-  // 4. Price Range
-  if (f.priceRange !== "all") {
-    const total = o.grand_total_vnd || 0;
-    if (f.priceRange === "under_500k" && total >= 500000) return false;
-    if (f.priceRange === "500k_1m" && (total < 500000 || total > 1000000)) return false;
-    if (f.priceRange === "1m_2m" && (total <= 1000000 || total > 2000000)) return false;
-    if (f.priceRange === "above_2m" && total <= 2000000) return false;
-  }
-
-  // 5. City
-  if (f.city !== "all") {
-    const loc = (o.customer_location || "").toLowerCase();
-    const isHanoi = loc.includes("hà nội") || loc.includes("ha noi");
-    const isHcm = loc.includes("hồ chí minh") || loc.includes("tp.hcm") || loc.includes("sài gòn");
-    const isDanang = loc.includes("đà nẵng") || loc.includes("da nang");
-
-    if (f.city === "hanoi" && !isHanoi) return false;
-    if (f.city === "hcm" && !isHcm) return false;
-    if (f.city === "danang" && !isDanang) return false;
-    if (f.city === "other" && (isHanoi || isHcm || isDanang)) return false;
-  }
-
-  return true;
-}
-
-function isOrderInDateRange(
-  placedAtStr: string,
-  rangeLabel: string,
-  startDateStr?: string,
-  endDateStr?: string,
-): boolean {
-  if (rangeLabel === "Toàn bộ thời gian" || rangeLabel === "Tất cả thời gian") return true;
-  const orderDate = new Date(placedAtStr);
-  const now = new Date();
-
-  if (rangeLabel === "Tùy chỉnh") {
-    if (startDateStr) {
-      const [y, m, d] = startDateStr.split("-").map(Number);
-      const start = new Date(y, m - 1, d, 0, 0, 0, 0);
-      if (orderDate < start) return false;
-    }
-    if (endDateStr) {
-      const [y, m, d] = endDateStr.split("-").map(Number);
-      const end = new Date(y, m - 1, d, 23, 59, 59, 999);
-      if (orderDate > end) return false;
-    }
-    return true;
-  }
-
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-
-  if (rangeLabel === "Hôm nay") {
-    // start today 00:00:00, end today 23:59:59
-  } else if (rangeLabel === "Hôm qua") {
-    start.setDate(start.getDate() - 1);
-    end.setDate(end.getDate() - 1);
-  } else if (rangeLabel === "7 ngày qua") {
-    start.setDate(start.getDate() - 6);
-  } else if (rangeLabel === "30 ngày qua") {
-    start.setDate(start.getDate() - 29);
-  } else if (rangeLabel === "Tháng này") {
-    start.setDate(1);
-  } else if (rangeLabel === "Tháng trước") {
-    start.setMonth(start.getMonth() - 1, 1);
-    end.setDate(0); // last day of prev month
-  }
-  return orderDate >= start && orderDate <= end;
+  if(label==="Hôm qua") {start.setDate(start.getDate()-1);end.setDate(end.getDate()-1);}
+  if(label==="7 ngày qua") start.setDate(start.getDate()-6);
+  if(label==="30 ngày qua") start.setDate(start.getDate()-29);
+  if(label==="Tháng này") start.setDate(1);
+  if(label==="Tháng trước") {start.setMonth(start.getMonth()-1,1);end.setDate(1);}
+  return {from:start.toISOString(),to:end.toISOString()};
 }
 
 function DateRangePicker({
@@ -849,7 +759,7 @@ export function OrdersManager({
   const [orders, setOrders] = useState<EnhancedOrder[]>([]);
   const [orderTrendOverview, setOrderTrendOverview] = useState<{ revenue_by_day?: Array<{ date: string; revenue: number; orders: number }> } | null>(null);
   const [orderStageDistribution, setOrderStageDistribution] = useState<Array<{ status: string; count: number }>>([]);
-  const [analyticsDays, setAnalyticsDays] = useState<"7" | "30" | "90">("7");
+  const [analyticsDays, setAnalyticsDays] = useState<"7" | "30" | "90">("30");
   const [orderStats, setOrderStats] = useState({
     total: 0, revenue_vnd: 0, pending_payment: 0, pending_warehouse: 0, processing: 0, shipping: 0,
     delivered: 0, cancelled: 0, returned: 0, today_orders: 0, today_revenue_vnd: 0,
@@ -950,10 +860,27 @@ export function OrdersManager({
     payment_status: "paid",
   });
 
-  const fetchOrders = useCallback(async () => {
+  const [matchTotal, setMatchTotal] = useState(0);
+  const [previewMatchCount, setPreviewMatchCount] = useState<number | null>(null);
+  const requestSequence = useRef(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [listLoading, setListLoading] = useState(false);
+  const [listError, setListError] = useState("");
+  const tableScope = JSON.stringify({ status: statusFilter, q: search.trim(),
+    ...orderDateParams(tableDateRangeLabel, tableCustomStartDate, tableCustomEndDate), sort: sortByOption });
+  useEffect(() => { setPage(1); }, [tableScope, appliedFilters]);
+  const queryKey = JSON.stringify({ ...JSON.parse(tableScope), ...appliedFilters, page, limit: pageSize });
+  const statsKey = JSON.stringify(orderDateParams(globalDateRangeLabel, globalCustomStartDate, globalCustomEndDate));
+  const fetchOrders = useCallback(async () => { setRefreshVersion((v) => v + 1); }, []);
+  useEffect(() => {
+    const sequence = ++requestSequence.current;
+    setListLoading(true); setListError(""); setSelectedOrderIds(new Set());
+    const timer = setTimeout(async () => {
     try {
-      const res = await adminApi.orders({ limit: 1000 });
-      if (res && res.items && res.items.length > 0) {
+      const res = await adminApi.orders({ ...JSON.parse(queryKey), mode: "list" });
+      if (sequence !== requestSequence.current) return;
+      setMatchTotal(res.total);
+      if (page > Math.max(1, Math.ceil(res.total / pageSize))) { setPage(Math.max(1, Math.ceil(res.total / pageSize))); return; }
         // Map backend orders into EnhancedOrder format
         const mappedBackendOrders: EnhancedOrder[] = res.items.map((bo) => ({
           id: bo.id,
@@ -993,61 +920,33 @@ export function OrdersManager({
         }));
 
         setOrders(mappedBackendOrders);
-        if (res.stats) {
-          setOrderStats(res.stats);
-          setOrderStageDistribution(res.stats.stage_distribution ?? []);
-        } else {
-          const activeOrders = mappedBackendOrders.filter((o) => o.status !== "cancelled");
-          const revenueOrders = mappedBackendOrders.filter((o) =>
-            o.status !== "cancelled" && o.fulfillment_status === "delivered" && o.payment_status === "paid",
-          );
-          const today = new Date().toDateString();
-          setOrderStats({
-            total: mappedBackendOrders.length,
-            revenue_vnd: revenueOrders.reduce((sum, o) => sum + o.grand_total_vnd, 0),
-            pending_payment: activeOrders.filter((o) => o.payment_status === "pending").length,
-            pending_warehouse: activeOrders.filter(isOrderReadyForWarehouse).length,
-            processing: activeOrders.filter((o) => ["processing", "picking"].includes(o.fulfillment_status)).length,
-            shipping: activeOrders.filter((o) => o.fulfillment_status === "shipping").length,
-            delivered: activeOrders.filter((o) => o.fulfillment_status === "delivered").length,
-            cancelled: mappedBackendOrders.filter((o) => o.status === "cancelled").length,
-            returned: mappedBackendOrders.filter((o) => o.fulfillment_status === "returned" || o.payment_status === "refunded").length,
-            today_orders: mappedBackendOrders.filter((o) => new Date(o.placed_at).toDateString() === today).length,
-            today_revenue_vnd: revenueOrders
-              .filter((o) => new Date(o.placed_at).toDateString() === today)
-              .reduce((sum, o) => sum + o.grand_total_vnd, 0),
-          });
-          setOrderStageDistribution([
-            { status: "delivered", count: revenueOrders.filter((o) => o.fulfillment_status === "delivered").length },
-            { status: "shipping", count: activeOrders.filter((o) => o.fulfillment_status === "shipping").length },
-            { status: "pending_payment", count: activeOrders.filter((o) => o.payment_status === "pending").length },
-            { status: "pending_warehouse", count: activeOrders.filter(isOrderReadyForWarehouse).length },
-            { status: "processing", count: activeOrders.filter((o) => ["processing", "picking"].includes(o.fulfillment_status)).length },
-            { status: "returned", count: mappedBackendOrders.filter((o) => o.fulfillment_status === "returned" || o.payment_status === "refunded").length },
-            { status: "cancelled", count: mappedBackendOrders.filter((o) => o.status === "cancelled").length },
-          ]);
-        }
-      } else {
-        setOrders([]);
-        setOrderStats({ total: 0, revenue_vnd: 0, pending_payment: 0, pending_warehouse: 0, processing: 0, shipping: 0, delivered: 0, cancelled: 0, returned: 0, today_orders: 0, today_revenue_vnd: 0 });
-        setOrderStageDistribution([]);
-      }
-    } catch {
-      setOrders([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetchOrders();
-  }, [fetchOrders]);
+    } catch (error) {
+      if (sequence === requestSequence.current) { setOrders([]); setListError(adminErrorMessage(error) || "Không thể tải đơn hàng"); }
+    } finally { if (sequence === requestSequence.current) setListLoading(false); }
+    }, 250);
+    return () => { clearTimeout(timer); ++requestSequence.current; };
+  }, [queryKey, refreshVersion]);
 
   useEffect(() => {
     let cancelled = false;
-    adminApi.orders({ analytics_days: Number(analyticsDays) })
-      .then((response) => { if (!cancelled) setOrderTrendOverview({ revenue_by_day: response.stats.revenue_by_day }); })
-      .catch(() => { if (!cancelled) setOrderTrendOverview(null); });
+    const range = JSON.parse(statsKey);
+    adminApi.orders({ mode: "stats", analytics_days: Number(analyticsDays), stats_from: range.from, stats_to: range.to })
+      .then((res) => { if (!cancelled) {setOrderStats(res.stats); setOrderStageDistribution(res.stats.stage_distribution ?? []); setOrderTrendOverview({ revenue_by_day: res.stats.revenue_by_day });} })
+      .catch(() => { if (!cancelled) toast.error("Không thể tải thống kê đơn hàng"); });
     return () => { cancelled = true; };
-  }, [analyticsDays]);
+  }, [statsKey, analyticsDays, refreshVersion]);
+
+  useEffect(() => {
+    if (!filterModalOpen) return;
+    let cancelled = false;
+    setPreviewMatchCount(null);
+    const timer = setTimeout(() => {
+      adminApi.orders({ ...JSON.parse(tableScope), ...tempFilters, mode: "count" })
+        .then((res) => { if(!cancelled) setPreviewMatchCount(res.total); })
+        .catch(() => { if(!cancelled) setPreviewMatchCount(null); });
+    }, 250);
+    return () => {cancelled = true;clearTimeout(timer);};
+  }, [filterModalOpen, tableScope, tempFilters]);
 
   // URL route synchronization
   useEffect(() => {
@@ -1127,13 +1026,21 @@ export function OrdersManager({
   };
 
   // Export to CSV
-  const handleExportCSV = () => {
+  const handleExportCSV = async () => {
     if (!canExportOrders) {
       toast.error("Bạn không có quyền xuất danh sách đơn hàng");
       return;
     }
     const headers = ["STT", "Mã đơn", "Khách hàng", "Khu vực", "Số lượng", "Tổng tiền VNĐ", "Thanh toán", "Vận chuyển", "Ngày đặt"];
-    const rows = filtered.map((o, idx) => [
+    try {
+    toast.info("Đang chuẩn bị file xuất…");
+    const all: typeof orders = [];
+    for (let exportPage = 1; ; exportPage++) {
+      const res = await adminApi.orders({ ...JSON.parse(queryKey), page: exportPage, limit: 200, mode: "list" });
+      all.push(...res.items as typeof orders);
+      if (exportPage * 200 >= res.total || !res.items.length) break;
+    }
+    const rows = all.map((o, idx) => [
       idx + 1,
       `#${o.order_number}`,
       o.customer_name,
@@ -1155,6 +1062,7 @@ export function OrdersManager({
     link.click();
     document.body.removeChild(link);
     toast.success("Đã xuất danh sách đơn hàng ra file CSV thành công!");
+    } catch (error) { toast.error(adminErrorMessage(error) || "Không thể xuất đơn hàng"); }
   };
 
   // Quick actions
@@ -1309,157 +1217,8 @@ export function OrdersManager({
     }
   };
 
-  // Filtered orders
-  const filtered = useMemo(() => {
-    return orders
-      .filter((o) => {
-        if (statusFilter === "pending_payment") {
-          if (o.payment_status !== "pending") return false;
-        } else if (statusFilter === "pending_warehouse") {
-          if (!isOrderReadyForWarehouse(o)) return false;
-        } else if (statusFilter === "processing") {
-          if (o.fulfillment_status !== "processing" && o.fulfillment_status !== "picking") return false;
-        } else if (statusFilter === "shipping") {
-          if (o.fulfillment_status !== "shipping") return false;
-        } else if (statusFilter === "delivered") {
-          if (o.fulfillment_status !== "delivered") return false;
-        } else if (statusFilter === "cancelled") {
-          if (o.fulfillment_status !== "cancelled" && o.status !== "cancelled") return false;
-        } else if (statusFilter === "returned") {
-          if (o.fulfillment_status !== "returned" && o.payment_status !== "refunded") return false;
-        }
-
-        if (search.trim()) {
-          const q = search.toLowerCase();
-          const matchNum = o.order_number.toLowerCase().includes(q);
-          const matchCust = o.customer_name?.toLowerCase().includes(q);
-          const matchLoc = o.customer_location?.toLowerCase().includes(q);
-          if (!matchNum && !matchCust && !matchLoc) return false;
-        }
-
-        // Table date filter (synced from global date filter, or customized for table)
-        if (!isOrderInDateRange(o.placed_at, tableDateRangeLabel, tableCustomStartDate, tableCustomEndDate)) {
-          return false;
-        }
-
-        // Apply advanced filters
-        if (!matchesAdvancedFilter(o, appliedFilters)) return false;
-
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortByOption === "newest") {
-          return new Date(b.placed_at).getTime() - new Date(a.placed_at).getTime();
-        } else if (sortByOption === "oldest") {
-          return new Date(a.placed_at).getTime() - new Date(b.placed_at).getTime();
-        } else if (sortByOption === "highest") {
-          return b.grand_total_vnd - a.grand_total_vnd;
-        } else if (sortByOption === "lowest") {
-          return a.grand_total_vnd - b.grand_total_vnd;
-        }
-        return 0;
-      });
-  }, [
-    orders,
-    statusFilter,
-    search,
-    sortByOption,
-    tableDateRangeLabel,
-    tableCustomStartDate,
-    tableCustomEndDate,
-    appliedFilters,
-  ]);
-
-  // Preview count for Modal in real-time
-  const previewMatchCount = useMemo(() => {
-    return orders.filter((o) => {
-      if (statusFilter === "pending_payment") {
-        if (o.payment_status !== "pending") return false;
-      } else if (statusFilter === "pending_warehouse") {
-        if (!isOrderReadyForWarehouse(o)) return false;
-      } else if (statusFilter === "processing") {
-        if (o.fulfillment_status !== "processing" && o.fulfillment_status !== "picking") return false;
-      } else if (statusFilter === "shipping") {
-        if (o.fulfillment_status !== "shipping") return false;
-      } else if (statusFilter === "delivered") {
-        if (o.fulfillment_status !== "delivered") return false;
-      } else if (statusFilter === "cancelled") {
-        if (o.fulfillment_status !== "cancelled" && o.status !== "cancelled") return false;
-      } else if (statusFilter === "returned") {
-        if (o.fulfillment_status !== "returned" && o.payment_status !== "refunded") return false;
-      }
-
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchNum = o.order_number.toLowerCase().includes(q);
-        const matchCust = o.customer_name?.toLowerCase().includes(q);
-        const matchLoc = o.customer_location?.toLowerCase().includes(q);
-        if (!matchNum && !matchCust && !matchLoc) return false;
-      }
-
-      if (!isOrderInDateRange(o.placed_at, tableDateRangeLabel, tableCustomStartDate, tableCustomEndDate)) {
-        return false;
-      }
-
-      return matchesAdvancedFilter(o, tempFilters);
-    }).length;
-  }, [
-    orders,
-    tempFilters,
-    statusFilter,
-    search,
-    tableDateRangeLabel,
-    tableCustomStartDate,
-    tableCustomEndDate,
-  ]);
-
-  const pagedOrders = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, page, pageSize]);
-
-  const periodStats = useMemo(() => {
-    const isAllTime = globalDateRangeLabel === "Toàn bộ thời gian" || globalDateRangeLabel === "Tất cả thời gian";
-    const targetOrders = isAllTime
-      ? orders
-      : orders.filter((o) => isOrderInDateRange(o.placed_at, globalDateRangeLabel, globalCustomStartDate, globalCustomEndDate));
-
-    const activeOrders = targetOrders.filter((o) => o.status !== "cancelled");
-    const revenueOrders = targetOrders.filter(
-      (o) => o.status !== "cancelled" && o.fulfillment_status === "delivered" && o.payment_status === "paid"
-    );
-    const today = new Date().toDateString();
-    const todayOrders = targetOrders.filter((o) => new Date(o.placed_at).toDateString() === today);
-    const todayRevenueOrders = todayOrders.filter(
-      (o) => o.status !== "cancelled" && o.fulfillment_status === "delivered" && o.payment_status === "paid"
-    );
-
-    if (isAllTime && orderStats.total > 0) {
-      return {
-        total: orderStats.total,
-        revenue_vnd: orderStats.revenue_vnd,
-        pending_payment: orderStats.pending_payment,
-        pending_warehouse: orderStats.pending_warehouse,
-        shipping: orderStats.shipping,
-        delivered: orderStats.delivered,
-        today_orders: orderStats.today_orders,
-        today_revenue_vnd: orderStats.today_revenue_vnd,
-      };
-    }
-
-    return {
-      total: targetOrders.length,
-      revenue_vnd: revenueOrders.reduce((sum, o) => sum + o.grand_total_vnd, 0),
-      pending_payment: activeOrders.filter(
-        (o) => ["pending", "unpaid", "awaiting"].includes(o.payment_status) && o.payment_method !== "cod"
-      ).length,
-      pending_warehouse: activeOrders.filter(isOrderReadyForWarehouse).length,
-      shipping: activeOrders.filter((o) => ["shipping", "fulfilled"].includes(o.fulfillment_status)).length,
-      delivered: activeOrders.filter((o) => o.fulfillment_status === "delivered").length,
-      today_orders: todayOrders.length,
-      today_revenue_vnd: todayRevenueOrders.reduce((sum, o) => sum + o.grand_total_vnd, 0),
-    };
-  }, [orders, orderStats, globalDateRangeLabel, globalCustomStartDate, globalCustomEndDate]);
+  const pagedOrders = orders;
+  const periodStats = orderStats;
 
   const orderTrend = useMemo(() => {
     const source = new Map((orderTrendOverview?.revenue_by_day ?? []).map((item) => [item.date, item]));
@@ -1487,15 +1246,6 @@ export function OrdersManager({
     processing: "Đang xử lý",
     returned: "Trả hàng",
     cancelled: "Đã hủy",
-  };
-  const orderStageColors: Record<string, string> = {
-    delivered: "#10B981",
-    pending_warehouse: "#F59E0B",
-    pending_payment: "#8B5CF6",
-    shipping: "#0EA5E9",
-    processing: "#6366F1",
-    returned: "#F97316",
-    cancelled: "#94A3B8",
   };
   const visibleOrderStages = orderStageDistribution
     .filter((item) => item.count > 0 && orderStageLabels[item.status])
@@ -1615,7 +1365,7 @@ export function OrdersManager({
       </div>
 
       {/* Order overview */}
-      <section aria-label="Tổng quan đơn hàng" className="orders-summary grid grid-cols-1 gap-2.5 min-[560px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="Tổng quan đơn hàng" className="orders-summary grid grid-cols-1 gap-2.5 min-[560px]:grid-cols-2 lg:grid-cols-3 min-[1500px]:grid-cols-[1fr_1.5fr_1fr_1fr_1fr_1fr]">
         {(() => {
           const isAllActive = statusFilter === "all" && sortByOption === "newest";
           return (
@@ -1673,7 +1423,7 @@ export function OrdersManager({
                 <span className={cn("text-sm font-medium", isRevenueActive ? "text-white/80" : "text-[#6e6e73]")}>Doanh thu</span>
                 <CircleDollarSign className={cn("size-4 shrink-0", isRevenueActive ? "text-white/90" : "text-[#1d1d1f]")} aria-hidden="true" />
               </span>
-              <span className={cn("mt-3 block truncate text-[24px] font-semibold leading-none tracking-tight tabular-nums", isRevenueActive ? "text-white" : "text-[#1d1d1f]")}>
+              <span className={cn("mt-3 block truncate text-[clamp(18px,1.33vw,24px)] font-semibold leading-6 tracking-tight tabular-nums", isRevenueActive ? "text-white" : "text-[#1d1d1f]")}>
                 <AnimatedValue value={fmtVND(periodStats.revenue_vnd)} />
               </span>
               <span className={cn("mt-4 flex min-w-0 items-center gap-2 border-t pt-3 text-xs", isRevenueActive ? "border-white/15 text-white/75" : "border-black/[0.06] text-[#6e6e73]")}>
@@ -1816,8 +1566,8 @@ export function OrdersManager({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] px-5 py-3.5">
             <h2 className="text-sm font-semibold text-[#1d1d1f]">Xu hướng đơn hàng &amp; doanh thu</h2>
             <div className="flex items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 text-xs text-[#6e6e73]"><i className="size-2 rounded-full bg-[#1d1d1f]" />Đơn hàng</span>
-              <span className="inline-flex items-center gap-1.5 text-xs text-[#6e6e73]"><i className="size-2 rounded-full bg-[#6e6e73]" />Doanh thu</span>
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#6e6e73]"><i className="size-2 rounded-full bg-[var(--ink)]" />Đơn hàng</span>
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#6e6e73]"><i className="size-2 rounded-full bg-[var(--detail)]" />Doanh thu</span>
               <select aria-label="Khoảng thời gian biểu đồ đơn hàng" value={analyticsDays} onChange={(event) => setAnalyticsDays(event.target.value as typeof analyticsDays)} className="h-7 rounded-lg border border-black/[0.08] bg-white/80 px-2 text-xs font-medium text-[#1d1d1f] outline-none focus:border-[#1d1d1f]">
                 <option value="7">7 ngày gần nhất</option><option value="30">30 ngày gần nhất</option><option value="90">90 ngày gần nhất</option>
               </select>
@@ -1825,14 +1575,14 @@ export function OrdersManager({
           </div>
           <div className="h-[205px] px-2 py-3 sm:px-4">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={orderTrend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+              <LineChart data={orderTrend} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
                 <CartesianGrid vertical={false} stroke="rgba(29,29,31,0.06)" />
                 <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={18} tick={{ fill: "#6e6e73", fontSize: 10 }} />
                 <YAxis yAxisId="orders" axisLine={false} tickLine={false} allowDecimals={false} width={34} tick={{ fill: "#6e6e73", fontSize: 9 }} />
                 <YAxis yAxisId="revenue" orientation="right" axisLine={false} tickLine={false} width={42} tickFormatter={(value) => value >= 1000000 ? `${Math.round(value / 1000000)}tr` : `${Math.round(value / 1000)}k`} tick={{ fill: "#6e6e73", fontSize: 9 }} />
                 <Tooltip contentStyle={{ backgroundColor: "#ffffff", borderRadius: "12px", border: "1px solid rgba(29,29,31,0.08)", boxShadow: "0 12px 32px -12px rgba(15,23,42,0.16)" }} labelClassName="text-[#1d1d1f] font-medium" formatter={(value, name) => [name === "revenue" ? `${Number(value).toLocaleString("vi-VN")} ₫` : `${Number(value).toLocaleString("vi-VN")} đơn`, name === "revenue" ? "Doanh thu" : "Đơn hàng"]} />
-                <Line yAxisId="orders" type="monotone" dataKey="orders" name="orders" stroke="#1d1d1f" strokeWidth={2.5} dot={{ r: 2, fill: "white", stroke: "#1d1d1f", strokeWidth: 1.5 }} activeDot={{ r: 4, fill: "#1d1d1f", stroke: "white", strokeWidth: 2 }} />
-                <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="revenue" stroke="#6e6e73" strokeWidth={2} dot={{ r: 2, fill: "white", stroke: "#6e6e73", strokeWidth: 1.5 }} activeDot={{ r: 4, fill: "#6e6e73", stroke: "white", strokeWidth: 2 }} />
+                <Line yAxisId="orders" type="monotone" dataKey="orders" name="orders" stroke="var(--ink)" strokeWidth={2.5} dot={{ r: 2, fill: "white", stroke: "var(--ink)", strokeWidth: 1.5 }} activeDot={{ r: 4, fill: "var(--ink)", stroke: "white", strokeWidth: 2 }} />
+                <Line yAxisId="revenue" type="monotone" dataKey="revenue" name="revenue" strokeDasharray="5 4" stroke="var(--detail)" strokeWidth={2} dot={{ r: 2, fill: "white", stroke: "var(--detail)", strokeWidth: 1.5 }} activeDot={{ r: 4, fill: "var(--detail)", stroke: "white", strokeWidth: 2 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -2148,6 +1898,8 @@ export function OrdersManager({
       )}
 
       {/* 5. Orders Table */}
+      {listLoading && <p role="status" className="text-sm text-muted-foreground">Đang tải đơn hàng…</p>}
+      {listError && <div role="alert" className="text-sm text-red-700">{listError}<button type="button" onClick={() => void fetchOrders()} className="ml-3 underline">Thử lại</button></div>}
       <AnimatedPanel animationMode="page" transitionKey={statusFilter} className="admin-table-frame orders-table rounded-xs border border-slate-200 bg-white">
         <div className="orders-table-scroll hidden overflow-x-auto overflow-y-hidden md:block">
           <table className="admin-data-table w-full min-w-[1080px] text-left text-sm">
@@ -2396,7 +2148,7 @@ export function OrdersManager({
       </AnimatedPanel>
 
       <AdminPagination
-        count={filtered.length}
+        count={matchTotal}
         page={page}
         pageSize={pageSize}
         noun="đơn hàng"
@@ -2810,7 +2562,7 @@ export function OrdersManager({
                 className="h-9 px-4 rounded-xs text-xs font-semibold bg-[#1d1d1f] text-white hover:bg-[#323236] shadow-2xs gap-1.5 cursor-pointer"
               >
                 <Check className="size-3.5" />
-                <span>Áp dụng ({previewMatchCount} đơn)</span>
+                <span>Áp dụng {previewMatchCount === null ? "" : `(${previewMatchCount.toLocaleString("vi-VN")} đơn)`}</span>
               </Button>
             </div>
           </DialogFooter>

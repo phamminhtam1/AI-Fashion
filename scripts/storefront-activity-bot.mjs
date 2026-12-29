@@ -2,6 +2,8 @@
  * Local-only synthetic storefront activity generator.
  * Uses reserved .test email addresses and refuses non-local API hosts.
  */
+import { readFileSync } from "node:fs";
+
 const API = new URL(process.env.BOT_API_URL ?? "http://localhost:3001");
 const PREFIX = "/api/v1";
 const customerCount = Number(process.env.BOT_COUNT ?? 150);
@@ -12,6 +14,17 @@ const existingBatch = process.env.BOT_BATCH ?? "";
 const orderProductSkip = Number(process.env.BOT_ORDER_SKIP ?? 0);
 const viewProductSkip = Number(process.env.BOT_VIEW_SKIP ?? 0);
 const cookieJar = new Map();
+const existingSessions = process.env.BOT_SESSION_FILE
+  ? JSON.parse(readFileSync(process.env.BOT_SESSION_FILE, "utf8")) : null;
+
+async function loginExisting(email, password) {
+  if (existingSessions) {
+    if (!existingSessions[email]) throw new Error("Khách không có trong danh sách phiên local đã chuẩn bị.");
+    cookieJar.set("elane_customer_session", existingSessions[email]);
+    return;
+  }
+  await request("/store/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+}
 
 if (!["localhost", "127.0.0.1", "::1"].includes(API.hostname)) {
   throw new Error("Chỉ cho phép chạy bot với API local (localhost/127.0.0.1).");
@@ -189,10 +202,7 @@ async function runCustomer(index, catalog, collectionItems, orderProductPool) {
     });
     await request("/store/auth/logout", { method: "POST" });
   }
-  await request("/store/auth/login", {
-    method: "POST",
-    body: JSON.stringify({ email: profile.email, password }),
-  });
+  await loginExisting(profile.email, password);
 
   if (reuseExisting) {
     const account = await request("/store/auth/me");
@@ -286,7 +296,7 @@ async function reviewDeliveredOrders(index) {
   cookieJar.clear();
   const email = `elane.bot.${existingBatch}.${String(index).padStart(3, "0")}@example.test`;
   const password = `ElaneLocal${String(index).padStart(3, "0")}!`;
-  await request("/store/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+  await loginExisting(email, password);
   const account = await request("/store/auth/me");
   if (!account?.customer_id) throw new Error("Tài khoản thử nghiệm không đăng nhập được");
 

@@ -1,3 +1,5 @@
+import { orderStageColors } from "./order-stage-colors";
+import { OverviewPerformanceChart } from "./OverviewPerformanceChart";
 import { PaymentStatusBadge, OrderStatusBadge } from "./OrderStatusBadges";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
@@ -18,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
@@ -418,7 +420,6 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
   }, [isSingleDay, data?.revenue_by_hour, data?.revenue_by_day, data?.items_sold_by_day, range.from, range.to]);
 
   const chartValue = chartMetric === "revenue" ? data?.total_revenue_vnd ?? 0 : chartMetric === "orders" ? data?.total_orders ?? 0 : data?.total_items_sold ?? 0;
-  const chartFormat = chartMetric === "revenue" ? formatVnd : formatNum;
 
   const hasChartData = isSingleDay
     ? (chartValue > 0 || (data?.revenue_by_hour ?? []).some((item) => item.revenue > 0 || item.orders > 0 || item.items > 0))
@@ -433,15 +434,6 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
   const productChartMax = Math.max(...productChartRows.map((product) => product.value), 1);
   const categoryPerformance = data?.category_performance ?? [];
   const stageLabels: Record<string, string> = { delivered: "Đã giao", pending_warehouse: "Chờ xuất kho", pending_payment: "Chờ thanh toán", shipping: "Đang giao", processing: "Đang xử lý", returned: "Trả hàng", cancelled: "Đã hủy" };
-  const stageColors: Record<string, string> = {
-    delivered: "#22C55E",
-    pending_warehouse: "#F59E0B",
-    pending_payment: "#AF52DE",
-    shipping: "#0A84FF",
-    processing: "#6366F1",
-    returned: "#F97316",
-    cancelled: "#98A2B3",
-  };
   const stageGradients: Record<string, [string, string]> = {
     delivered: ["#34D399", "#16A34A"],
     pending_warehouse: ["#FBBF24", "#D97706"],
@@ -609,7 +601,7 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
         </div>
       </header>
 
-      <section aria-label="Chỉ số kinh doanh" className="overview-metrics grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-7">
+      <section aria-label="Chỉ số kinh doanh" className="overview-metrics flex flex-wrap gap-2.5">
         <MetricCard label="Doanh thu" value={loading ? "…" : formatVnd(data?.total_revenue_vnd)} trend={trends.revenue} detail="so với kỳ trước" icon={<TrendingUp className="size-3.5" />} active={chartMetric === "revenue"} onClick={() => setChartMetric("revenue")} />
         <MetricCard label="Đơn hàng" value={loading ? "…" : formatNum(data?.total_orders)} trend={trends.orders} detail="so với kỳ trước" icon={<ShoppingBag className="size-3.5" />} active={chartMetric === "orders"} onClick={() => setChartMetric("orders")} />
         <MetricCard label="Khách hàng mới" value={loading ? "…" : formatNum(data?.new_customers)} trend={trends.customers} detail="xem danh sách trong kỳ" icon={<UsersRound className="size-3.5" />} active={detailPanel === "customers"} onClick={() => setDetailPanel((current) => current === "customers" ? null : "customers")} />
@@ -640,145 +632,9 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
         </div>}
       </Card>}
 
-      <section className="overview-chart-section">
-        <Card>
-          <div className="overview-chart-heading flex flex-col gap-3 border-b border-black/[0.06] px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="admin-section-title text-[#1d1d1f]">
-                {isSingleDay ? "Hiệu quả theo giờ" : "Hiệu quả theo ngày"}
-              </h2>
-              <p className="mt-0.5 text-xs text-[#6e6e73]">
-                {isSingleDay ? fmtDM(range.from) : `${fmtDM(range.from)} – ${fmtDM(range.to)}`}
-              </p>
-            </div>
-            <div role="tablist" aria-label="Chỉ số biểu đồ" className="inline-flex w-fit items-center rounded-xl border border-white/70 bg-black/[0.05] p-1">
-              {[{ key: "revenue", label: "Doanh thu" }, { key: "orders", label: "Đơn hàng" }, { key: "items", label: "Sản phẩm bán" }].map((item) => <button key={item.key} type="button" role="tab" aria-selected={chartMetric === item.key} onClick={() => setChartMetric(item.key as "revenue" | "orders" | "items")} className={cn("h-7 rounded-lg px-3 text-xs font-medium transition-all cursor-pointer", chartMetric === item.key ? "bg-white text-[#1d1d1f] shadow-xs font-semibold" : "text-[#6e6e73] hover:text-[#1d1d1f]")}>{item.label}</button>)}
-            </div>
-          </div>
-          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 px-5 pt-3.5">
-            <p className="text-2xl font-semibold tracking-tight tabular-nums text-[#1d1d1f]">
-              {loading ? "…" : chartFormat(chartValue)}
-            </p>
-            <span className="text-xs text-[#6e6e73]">
-              {chartMetric === "revenue"
-                ? (isSingleDay ? "Doanh thu trong ngày" : "Tổng doanh thu trong kỳ")
-                : chartMetric === "orders"
-                ? (isSingleDay ? "Đơn hàng trong ngày" : "Tổng đơn hàng trong kỳ")
-                : "Sản phẩm trong đơn giao thành công"}
-            </span>
-          </div>
-          <div className="overview-chart px-3 pb-3 pt-2">
-            {loading && !data ? (
-              <div className="flex h-full items-center justify-center text-sm text-[#6e6e73]">Đang tải dữ liệu…</div>
-            ) : !hasChartData ? (
-              <div className="flex h-full items-center justify-center text-sm text-[#6e6e73]">Chưa có dữ liệu trong khoảng thời gian này.</div>
-            ) : isSingleDay ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 14, right: 12, left: 4, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="overviewBarGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#48484A" stopOpacity={0.92} />
-                      <stop offset="100%" stopColor="#1D1D1F" stopOpacity={0.98} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} strokeDasharray="3 4" stroke="rgba(29,29,31,0.07)" />
-                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#6e6e73", fontSize: 11 }} minTickGap={16} />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "#6e6e73", fontSize: 11 }}
-                    tickFormatter={(value: number | string) => chartMetric === "revenue" ? compactAxis(value) : String(value)}
-                    width={chartMetric === "revenue" ? 56 : 36}
-                    allowDecimals={false}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "rgba(29,29,31,0.045)", radius: 8 }}
-                    content={({ active, payload }) => {
-                      if (!active || !payload?.length) return null;
-                      const item = payload[0]?.payload;
-                      if (!item) return null;
-                      const hourNum = parseInt(item.hour || "0", 10);
-                      const nextHour = String((hourNum + 1) % 24).padStart(2, "0") + ":00";
-                      return (
-                        <div className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm shadow-[0_12px_32px_-8px_rgba(15,23,42,0.2)]">
-                          <p className="text-xs text-[#6e6e73]">Khung giờ {item.label} – {nextHour}</p>
-                          <p className="mt-0.5 font-semibold text-[#1d1d1f]">
-                            {chartMetric === "revenue"
-                              ? formatVnd(item.revenue)
-                              : chartMetric === "orders"
-                              ? `${formatNum(item.orders)} đơn`
-                              : `${formatNum(item.items)} sản phẩm`}
-                          </p>
-                        </div>
-                      );
-                    }}
-                  />
-                  <Bar dataKey={chartMetric} fill="url(#overviewBarGrad)" radius={[8, 8, 4, 4]} maxBarSize={26} />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 14, right: 12, left: 4, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="overviewAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#1D1D1F" stopOpacity={0.18} />
-                      <stop offset="65%" stopColor="#1D1D1F" stopOpacity={0.04} />
-                      <stop offset="100%" stopColor="#1D1D1F" stopOpacity={0} />
-                    </linearGradient>
-                    <filter id="overviewLineGlow" x="-5%" y="-20%" width="110%" height="150%">
-                      <feDropShadow dx="0" dy="4" stdDeviation="4" floodColor="#1D1D1F" floodOpacity="0.18" />
-                    </filter>
-                  </defs>
-                  <CartesianGrid vertical={false} strokeDasharray="3 4" stroke="rgba(29,29,31,0.07)" />
-                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "#6e6e73", fontSize: 11 }} minTickGap={24} />
-                  <YAxis
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "#6e6e73", fontSize: 11 }}
-                    tickFormatter={(value: number | string) => chartMetric === "revenue" ? compactAxis(value) : String(value)}
-                    width={chartMetric === "revenue" ? 56 : 36}
-                    allowDecimals={chartMetric === "revenue"}
-                  />
-                  <Tooltip
-                    cursor={{ stroke: "rgba(29,29,31,0.18)", strokeWidth: 1, strokeDasharray: "3 3" }}
-                    content={({ active, payload }) => {
-                      if (!active || !payload?.length) return null;
-                      const item = payload[0]?.payload;
-                      if (!item) return null;
-                      return (
-                        <div className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-sm shadow-[0_12px_32px_-8px_rgba(15,23,42,0.2)]">
-                          <p className="text-xs text-[#6e6e73]">{item.label}</p>
-                          <p className="mt-0.5 font-semibold text-[#1d1d1f]">
-                            {chartMetric === "revenue"
-                              ? formatVnd(item.revenue)
-                              : chartMetric === "orders"
-                              ? `${formatNum(item.orders)} đơn`
-                              : `${formatNum(item.items)} sản phẩm`}
-                          </p>
-                        </div>
-                      );
-                    }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey={chartMetric}
-                    stroke={GRAPHITE}
-                    strokeWidth={2.5}
-                    fill="url(#overviewAreaGrad)"
-                    dot={false}
-                    activeDot={{ r: 5.5, fill: GRAPHITE, stroke: "rgba(255,255,255,0.95)", strokeWidth: 3 }}
-                    style={{ filter: "url(#overviewLineGlow)" }}
-                    isAnimationActive
-                    animationDuration={560}
-                    animationEasing="ease-out"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </Card>
+      <section className="overview-chart-section performance-glass">
+          <OverviewPerformanceChart data={chartData} metric={chartMetric} onMetricChange={setChartMetric} from={range.from} to={range.to} loading={loading} hasData={hasChartData} />
       </section>
-
       <section aria-label="Phân tích kinh doanh" className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-3">
         <Card>
           <CardHeader title="Trạng thái đơn hàng" action={<span className="text-xs tabular-nums text-[#6e6e73]">{formatNum(stageTotal)} đơn trong kỳ</span>} />
@@ -836,7 +692,7 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
                         return (
                           <div className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs shadow-[0_12px_32px_-8px_rgba(15,23,42,0.2)]">
                             <div className="flex items-center gap-1.5 text-[#6e6e73]">
-                              <span className="size-2 rounded-full" style={{ backgroundColor: stageColors[statusKey] }} />
+                              <span className="size-2 rounded-full" style={{ backgroundColor: orderStageColors[statusKey] }} />
                               <span>{stageLabels[statusKey] ?? statusKey}</span>
                             </div>
                             <p className="mt-0.5 font-semibold tabular-nums text-[#1d1d1f]">
@@ -858,7 +714,7 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
                   <div key={stage.status}>
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="flex min-w-0 items-center gap-1.5 text-[#3a3a3c]">
-                        <i className="size-2 shrink-0 rounded-full" style={{ backgroundColor: stageColors[stage.status] }} />
+                        <i className="size-2 shrink-0 rounded-full" style={{ backgroundColor: orderStageColors[stage.status] }} />
                         <span className="truncate">{stageLabels[stage.status]}</span>
                       </span>
                       <span className="shrink-0 tabular-nums">
@@ -887,7 +743,7 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
           <div className="min-h-[270px] divide-y divide-black/[0.05] px-4">
             {productChartRows.length ? productChartRows.map((product, index) => <button key={product.id} type="button" onClick={() => onNavigate("products")} className="group flex w-full items-center gap-2.5 py-3 text-left" title={`Mở sản phẩm: ${product.name}`}>
               <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-[#8e8e93]">{index + 1}</span><Thumb src={product.image_url} alt={product.name} className="h-9 w-8" />
-              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-[#1d1d1f] group-hover:opacity-75">{product.name}</span><span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-black/[0.05] shadow-[inset_0_1px_1.5px_rgba(0,0,0,0.05)]"><span className={cn("block h-full rounded-full transition-[width] duration-500", productMetric === "favorites" ? "bg-gradient-to-r from-rose-400 to-rose-500" : "bg-gradient-to-r from-[#48484a] to-[#1d1d1f]")} style={{ width: `${Math.max(product.value > 0 ? 2 : 0, product.value / productChartMax * 100)}%` }} /></span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-[#1d1d1f] group-hover:opacity-75">{product.name}</span><span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-black/[0.05] shadow-[inset_0_1px_1.5px_rgba(0,0,0,0.05)]"><span className={cn("block h-full rounded-full transition-[width] duration-500", productMetric === "favorites" ? "bg-gradient-to-r from-rose-400 to-rose-500" : "bg-gradient-to-r from-[var(--detail)] to-[var(--ink)]")} style={{ width: `${Math.max(product.value > 0 ? 2 : 0, product.value / productChartMax * 100)}%` }} /></span></span>
               <strong className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums text-[#1d1d1f]">{formatNum(product.value)}<span className="ml-0.5 text-[9px] font-normal text-[#6e6e73]">{productMetric === "sold" ? "sp" : "tim"}</span></strong>
             </button>) : <div className="flex min-h-[270px] items-center justify-center px-4 text-center text-sm text-[#6e6e73]">{loading ? "Đang tải dữ liệu…" : productMetric === "sold" ? "Chưa có sản phẩm bán trong kỳ." : "Chưa có sản phẩm được yêu thích."}</div>}
           </div>
@@ -900,8 +756,8 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
               <BarChart data={categoryPerformance.slice(0, 6)} layout="vertical" margin={{ top: 2, right: 24, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="categoryBarGrad" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stopColor="#48484A" stopOpacity={0.92} />
-                    <stop offset="100%" stopColor="#1D1D1F" stopOpacity={0.98} />
+                    <stop offset="0%" stopColor="var(--detail)" stopOpacity={0.92} />
+                    <stop offset="100%" stopColor="var(--ink)" stopOpacity={0.98} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid horizontal={false} strokeDasharray="3 4" stroke="rgba(29,29,31,0.06)" />
@@ -948,7 +804,7 @@ export function OverviewManager({ onNavigate, onNavigateToOrder, onCreate, canVi
           <div className="flex min-h-[220px] flex-1 flex-col justify-between divide-y divide-black/[0.05] px-4">
             {topViewedCollections.length ? topViewedCollections.slice(0, 6).map((collection, index) => <button key={collection.id} type="button" onClick={() => onNavigate("collections")} className="group flex w-full flex-1 items-center gap-2.5 py-2.5 text-left" title={`Mở bộ sưu tập: ${collection.name}`}>
               <span className="w-4 shrink-0 text-right text-[10px] tabular-nums text-[#8e8e93]">{index + 1}</span><Thumb src={collection.image_url} alt={collection.name} className="h-9 w-10" />
-              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-[#1d1d1f] group-hover:opacity-75">{collection.name}</span><span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-black/[0.05] shadow-[inset_0_1px_1.5px_rgba(0,0,0,0.05)]"><span className="block h-full rounded-full bg-gradient-to-r from-[#48484a] to-[#1d1d1f] transition-[width] duration-500" style={{ width: `${Math.max(collection.view_count > 0 ? 2 : 0, collection.view_count / topViewedCollectionsMax * 100)}%` }} /></span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-medium text-[#1d1d1f] group-hover:opacity-75">{collection.name}</span><span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-black/[0.05] shadow-[inset_0_1px_1.5px_rgba(0,0,0,0.05)]"><span className="block h-full rounded-full bg-gradient-to-r from-[var(--detail)] to-[var(--ink)] transition-[width] duration-500" style={{ width: `${Math.max(collection.view_count > 0 ? 2 : 0, collection.view_count / topViewedCollectionsMax * 100)}%` }} /></span></span>
               <strong className="w-12 shrink-0 text-right text-xs font-semibold tabular-nums text-[#1d1d1f]">{formatNum(collection.view_count)}<span className="ml-0.5 text-[9px] font-normal text-[#6e6e73]">lượt</span></strong>
             </button>) : <div className="flex flex-1 items-center justify-center text-sm text-[#6e6e73]">{loading ? "Đang tải dữ liệu…" : "Chưa có lượt xem bộ sưu tập."}</div>}
           </div>

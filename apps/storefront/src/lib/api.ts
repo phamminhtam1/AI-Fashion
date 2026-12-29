@@ -353,6 +353,10 @@ export async function likeProductReview(reviewId: string) {
   return res.json() as Promise<{ id: string; likes_count: number }>;
 }
 
+export function fetchCategoryCounts() {
+  return get<{ items: Array<{ slug: string; name: string; count: number }> }>("/categories/counts");
+}
+
 export async function fetchCategories() {
   return get<{
     items: Array<{

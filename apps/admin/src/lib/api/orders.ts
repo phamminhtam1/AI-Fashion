@@ -112,15 +112,12 @@ export const ordersApi = {
     req<{ ok: boolean }>(`/admin/customers/${customerId}/addresses/${addressId}`, {
       method: "DELETE",
     }),
-  orders: (params?: { status?: string; q?: string; fulfillment_status?: string; analytics_days?: number; limit?: number }) => {
+  orders: (params?: Record<string, string | number | undefined>) => {
     const q = new URLSearchParams();
-    if (params?.status) q.set("status", params.status);
-    if (params?.q) q.set("q", params.q);
-    if (params?.fulfillment_status) q.set("fulfillment_status", params.fulfillment_status);
-    if (params?.analytics_days) q.set("analytics_days", String(params.analytics_days));
-    if (params?.limit) q.set("limit", String(params.limit));
+    for (const [key, value] of Object.entries(params ?? {})) if (value !== undefined && value !== "") q.set(key, String(value));
     const qs = q.toString();
     return req<{
+      total: number; page: number; limit: number;
       items: Array<{
         id: string;
         order_number: string;

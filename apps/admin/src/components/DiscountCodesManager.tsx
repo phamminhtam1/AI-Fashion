@@ -592,8 +592,8 @@ function ProductPickerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-card shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center liquid-scrim p-4">
+      <div className="glass-elevated flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-card shadow-2xl">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 className="text-base font-semibold">Chọn sản phẩm áp dụng khuyến mãi</h2>
           <button type="button" onClick={onClose} className="rounded p-1 text-muted-foreground hover:text-foreground">

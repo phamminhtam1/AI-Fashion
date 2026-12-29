@@ -1,3 +1,4 @@
+import { useAdminTheme } from "./ThemePicker";
 import { adminErrorMessage, adminLabel } from "@/lib/admin-language";
 import {
   Archive,
@@ -592,6 +593,7 @@ export function AdminApp({
   } = resolveAdminPath(location.pathname);
   const active = routeTabId;
 
+  const theme = useAdminTheme(me.account_id);
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -1048,7 +1050,7 @@ export function AdminApp({
         aria-hidden={!mobileOpen}
         inert={!mobileOpen}
         className={cn(
-          "fixed inset-0 z-40 bg-black/28 backdrop-blur-sm transition-opacity duration-300 ease-in-out lg:hidden",
+          "fixed inset-0 z-40 liquid-scrim transition-opacity duration-300 ease-in-out lg:hidden",
           mobileOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         )}
         onClick={() => setMobileOpen(false)}
@@ -1221,7 +1223,7 @@ export function AdminApp({
             ) : active === "banners" ? (
               <BannersManager permissions={me.permissions} />
             ) : active === "settings" ? (
-              <SettingsManager permissions={me.permissions} />
+              <SettingsManager permissions={me.permissions} theme={theme} />
             ) : active === "ai_keys" ? (
               <AiKeysManager />
             ) : active === "roles" ? (
@@ -1470,21 +1472,21 @@ function NavGroup({
           const rowClass = cn(
             "admin-sidebar-item group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-sm transition-colors duration-150 ease-out cursor-pointer",
             isLeafActive
-              ? "bg-[#1d1d1f] text-white font-medium shadow-[0_6px_16px_-6px_rgba(29,29,31,0.45),inset_0_1px_0_rgba(255,255,255,0.16)]"
+              ? "nav-selected text-white font-medium"
               : isCurrent
-                ? "bg-black/[0.06] text-[#1d1d1f] font-semibold"
+                ? "bg-black/[0.06] text-neutral-900 font-semibold"
                 : "text-[#3a3a3c] hover:bg-black/[0.045] hover:text-[#1d1d1f]",
           );
           const rowContent = (
             <>
               <Icon
                 className={cn(
-                  "size-4 shrink-0 transition-colors duration-150",
+                  "size-[18px] shrink-0 transition-colors duration-150",
                   isLeafActive
                     ? "text-white"
                     : isCurrent
                       ? "text-[#1d1d1f]"
-                      : "text-[#6e6e73] group-hover:text-[#1d1d1f]",
+                      : "text-[var(--ink)] group-hover:text-[var(--ink)]",
                 )}
               />
               <span>{item.label}</span>
@@ -1518,7 +1520,7 @@ function NavGroup({
                       aria-hidden="true"
                       className={cn(
                         "size-3.5 transition-transform duration-200",
-                        isCurrent ? "text-[#1d1d1f]" : "text-[#6e6e73] group-hover:text-[#1d1d1f]",
+                        isCurrent ? "text-[#1d1d1f]" : "text-[var(--ink)] group-hover:text-[var(--ink)]",
                         !isExpanded && "-rotate-90",
                       )}
                     />
@@ -1590,7 +1592,7 @@ function NavGroup({
                             className={cn(
                               "block rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer",
                               isSubActive
-                                ? "bg-[#1d1d1f] text-white shadow-[0_4px_12px_-4px_rgba(29,29,31,0.38)]"
+                                ? "nav-selected text-white"
                                 : "text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-black/[0.045]",
                             )}
                           >
@@ -1668,7 +1670,7 @@ function NavGroup({
                             className={cn(
                               "block rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 cursor-pointer",
                               isSubActive
-                                ? "bg-[#1d1d1f] text-white shadow-[0_4px_12px_-4px_rgba(29,29,31,0.38)]"
+                                ? "nav-selected text-white"
                                 : "text-[#6e6e73] hover:text-[#1d1d1f] hover:bg-black/[0.045]",
                             )}
                           >

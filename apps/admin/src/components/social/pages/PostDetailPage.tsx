@@ -542,7 +542,7 @@ export function PostDetailPage({ post, onBack, onAction, actionLoading = false }
 
   return (
     <div ref={rootRef} className="space-y-5 pb-12 text-[#0b0c24]">
-      {actionLoading && <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/25 p-4 backdrop-blur-[2px]" role="status" aria-live="polite"><div className="glass-elevated flex w-full max-w-xs flex-col items-center rounded-2xl px-6 py-5 text-center"><span className="grid size-12 place-items-center rounded-full bg-black/[0.06] text-[#1d1d1f]"><Loader2 className="size-6 animate-spin" /></span><p className="mt-3 text-sm font-semibold text-slate-900">Đang xử lý bài viết…</p><p className="mt-1 text-xs leading-5 text-slate-500">Đang gửi yêu cầu lên nền tảng. Vui lòng chờ.</p></div></div>}
+      {actionLoading && <div className="fixed inset-0 z-[80] grid place-items-center liquid-scrim p-4" role="status" aria-live="polite"><div className="glass-elevated flex w-full max-w-xs flex-col items-center rounded-2xl px-6 py-5 text-center"><span className="grid size-12 place-items-center rounded-full bg-black/[0.06] text-[#1d1d1f]"><Loader2 className="size-6 animate-spin" /></span><p className="mt-3 text-sm font-semibold text-slate-900">Đang xử lý bài viết…</p><p className="mt-1 text-xs leading-5 text-slate-500">Đang gửi yêu cầu lên nền tảng. Vui lòng chờ.</p></div></div>}
 
       {/* ───────── HEADER ───────── */}
       <div className="flex flex-wrap items-center justify-between gap-4 pr-[15px]">
