@@ -174,7 +174,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <StoreProvider>
         <Header navItems={navItems} onOpenDiscount={() => setDiscountOpen(true)} />
-        <main className="min-h-[60vh]"><Outlet /></main>
+        <main className={isAccountAccess ? undefined : "min-h-[60vh]"}><Outlet /></main>
         <Footer />
         <BackToTop />
         {!isCheckout && !isAccountAccess && (

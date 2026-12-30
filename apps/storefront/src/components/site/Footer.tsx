@@ -1,4 +1,4 @@
-import { ArrowRight, Facebook, Instagram, Mail, Phone, Youtube } from "lucide-react";
+import { Facebook, Instagram, Mail, Youtube } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useStore } from "@/lib/store";
@@ -19,13 +19,13 @@ const socialNetworks = [
 
 function SocialLinks() {
   return (
-    <div className="md:-ml-3 mt-4 flex items-center gap-1">
+    <div className="-ml-3 mt-4 flex items-center gap-1">
       {socialNetworks.map(([Icon, label]) => (
         <a
           key={label}
           href="#"
           aria-label={label}
-          className="grid size-11 place-items-center text-[#21354a] transition-colors hover:text-[#975a2c]"
+          className="grid size-11 place-items-center text-[#221f20] transition-colors hover:text-[#000000]"
         >
           <Icon aria-hidden="true" className="size-[17px]" strokeWidth={1.5} />
         </a>
@@ -36,7 +36,7 @@ function SocialLinks() {
 
 function FooterColumnHeading({ children }: { children: string }) {
   return (
-    <h2 className="text-xs font-semibold uppercase leading-5 tracking-[0.12em] text-[#10283e]">
+    <h2 className="text-xs font-semibold uppercase leading-5 tracking-[0.12em] text-[#221f20]">
       {children}
     </h2>
   );
@@ -44,35 +44,34 @@ function FooterColumnHeading({ children }: { children: string }) {
 
 function OrderSupport({ phone, email }: { phone: string; email: string }) {
   return (
-    <section className="min-w-0 max-md:text-center">
-      <FooterColumnHeading>Tư vấn & đặt hàng</FooterColumnHeading>
-      <address className="mx-auto mt-2 flex w-fit max-w-full flex-col items-start not-italic md:mx-0">
-        <a
-          href={`tel:${phone.replace(/[^+\d]/g, "")}`}
-          className="inline-flex min-h-11 max-w-full items-center gap-3 text-[1.5rem] font-medium tracking-tight text-[#10283e] transition-colors hover:text-[#975a2c]"
-        >
-          <Phone aria-hidden="true" className="size-[18px] shrink-0 text-[#985d30]" strokeWidth={1.5} />
-          <span className="wrap-anywhere">{phone}</span>
-        </a>
-        <a
-          href={`mailto:${email}`}
-          className="inline-flex min-h-11 max-w-full items-center gap-3 text-sm transition-colors hover:text-[#975a2c]"
-        >
-          <Mail aria-hidden="true" className="size-[18px] shrink-0 text-[#985d30]" strokeWidth={1.5} />
-          <span className="wrap-anywhere">{email}</span>
-        </a>
-      </address>
-    </section>
+    <address className="mt-5 flex flex-col items-start gap-2 not-italic">
+      <a
+        href={`tel:${phone.replace(/[^+\d]/g, "")}`}
+        className="inline-flex min-h-12 max-w-full items-center justify-center gap-2 rounded-tl-[24px] rounded-br-[24px] bg-[#221f20] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#403c3d]"
+      >
+        <span className="uppercase">Hotline:</span>
+        <span className="wrap-anywhere">{phone}</span>
+      </a>
+      <a
+        href={`mailto:${email}`}
+        className="inline-flex min-h-11 max-w-full items-center gap-2 text-sm transition-colors hover:text-[#000000]"
+      >
+        <Mail aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
+        <span className="wrap-anywhere">{email}</span>
+      </a>
+    </address>
   );
 }
 
 function Newsletter() {
   const id = "footer-newsletter";
   return (
-    <section className="mt-6 max-md:text-center">
-      <FooterColumnHeading>Nhận tin từ ÉLANE</FooterColumnHeading>
+    <section className="rounded-tl-[40px] rounded-br-[40px] border-[3px] border-[#e7e7e7] bg-white p-4 xl:p-5">
+      <h2 className="max-w-[24ch] text-base xl:text-lg font-medium leading-[1.5] text-[#221f20]">
+        Nhận thông tin các chương trình của ÉLANE
+      </h2>
       <form
-        className="mt-2 flex min-w-0 items-center gap-3 border-b border-[#abb4bb] focus-within:border-[#10283e]"
+        className="mt-4 flex min-w-0 flex-wrap items-end gap-x-3 gap-y-3"
         onSubmit={(e) => {
           e.preventDefault();
           (e.target as HTMLFormElement).reset();
@@ -86,15 +85,15 @@ function Newsletter() {
           type="email"
           autoComplete="email"
           required
-          placeholder="Email của bạn"
-          className="min-h-11 min-w-0 flex-1 bg-transparent py-2 text-sm text-[#10283e] outline-none placeholder:text-[#606a74]"
+          placeholder="Nhập địa chỉ email"
+          className="min-h-11 min-w-[7rem] flex-1 border-b border-[#bcbcbc] bg-transparent py-2 text-sm text-[#221f20] outline-none placeholder:text-[#777777] focus:border-[#221f20]"
         />
         <button
           type="submit"
           aria-label="Đăng ký nhận tin"
-          className="grid size-11 shrink-0 place-items-center text-[#10283e] transition-colors hover:text-[#975a2c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="min-h-11 shrink-0 rounded-tl-[20px] rounded-br-[20px] border border-[#221f20] px-4 text-sm text-[#221f20] transition-colors hover:bg-[#221f20] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <ArrowRight aria-hidden="true" className="size-[18px]" strokeWidth={1.5} />
+          Đăng ký
         </button>
       </form>
     </section>
@@ -135,45 +134,50 @@ export function Footer() {
   ].map(({ title, links }) => ({
     title,
     content: (
-      <ul className="text-sm md:mt-3 [&_a]:inline-flex [&_a]:min-h-10 [&_a]:items-center [&_a]:transition-colors [&_a:hover]:text-[#975a2c] md:[&_a]:min-h-8">
+      <ul className="text-sm xl:mt-3 [&_a]:inline-flex [&_a]:min-h-10 [&_a]:items-center [&_a]:transition-colors [&_a:hover]:text-[#000000] xl:[&_a]:min-h-8">
         {links.map((link) => <li key={link.key}>{link}</li>)}
       </ul>
     ),
   }));
 
   return (
-    <footer className="border-t border-[#e1e4e6] bg-[#f8f9fa] text-[#465361] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2">
-      <div className="mx-auto max-w-[1680px] px-4 min-[375px]:px-5 sm:px-8 md:px-14 lg:px-[max(3.5rem,4.6vw)]">
-        <div className="grid gap-y-6 pt-8 pb-5 md:grid-cols-6 md:gap-x-8 md:gap-y-10 md:py-12 xl:grid-cols-[1.35fr_0.65fr_1fr_0.9fr_1.15fr] xl:gap-x-[3vw] xl:py-14">
-          <div className="md:col-span-3 xl:col-span-1">
-            <img src="/images/elane-logo.png" alt={brand.name} className="mx-auto h-auto w-28 md:mx-0 md:w-32" />
-            <p className="mx-auto mt-4 max-w-[19rem] max-md:text-center max-md:text-balance md:mx-0 text-sm leading-6 md:text-pretty">
+    <footer className="border-t border-[#e7e7e7] bg-white text-[#606060] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2">
+      <div className="mx-auto max-w-[1680px] px-4 sm:px-6 xl:px-[4.6vw]">
+        <div className="grid gap-y-8 pt-6 pb-24 xl:grid-cols-[1.1fr_0.6fr_0.95fr_0.8fr_1.4fr] xl:gap-x-[3vw] xl:py-14">
+          <div className="order-last min-w-0 xl:order-none">
+            <img src="/images/elane-logo.png" alt={brand.name} className="h-auto w-28 xl:w-32" />
+            <p className="mt-4 max-w-[23rem] text-sm leading-6 text-pretty">
               Thời trang nữ thiết kế tại Việt Nam, từ những chất liệu được chọn lọc.
             </p>
-            <div className="hidden md:block"><SocialLinks /></div>
+            <div className="hidden xl:block">
+              <SocialLinks />
+              <OrderSupport phone={brand.supportPhone} email={brand.supportEmail} />
+            </div>
           </div>
 
           {groups.map(({ title, content }) => (
-            <nav key={title} aria-label={title} className="hidden md:col-span-2 md:block xl:col-span-1">
+            <nav key={title} aria-label={title} className="hidden xl:block">
               <FooterColumnHeading>{title}</FooterColumnHeading>
               {content}
             </nav>
           ))}
 
-          <div className="min-w-0 border-t border-[#dbe0e4] pt-6 md:col-span-3 md:col-start-4 md:row-start-1 md:border-0 md:pt-0 xl:col-span-1 xl:col-start-auto xl:row-start-auto">
-            <OrderSupport phone={brand.supportPhone} email={brand.supportEmail} />
-            <div className="md:hidden">
-              <Accordion type="single" collapsible className="mt-4 border-t border-[#dbe0e4]">
+          <div className="min-w-0">
+            <div className="xl:hidden">
+              <Accordion type="single" collapsible defaultValue={groups[0]?.title}>
                 {groups.map(({ title, content }) => (
-                  <AccordionItem key={title} value={title} className="border-[#dbe0e4]">
-                    <AccordionTrigger className="justify-center gap-2 text-[#10283e] hover:no-underline">{title}</AccordionTrigger>
-                    <AccordionContent className="text-center">{content}</AccordionContent>
+                  <AccordionItem key={title} value={title} className="border-0">
+                    <AccordionTrigger className="py-4 text-base font-medium text-[#221f20] hover:no-underline [&>svg]:size-4 [&>svg]:text-[#221f20]">{title}</AccordionTrigger>
+                    <AccordionContent>{content}</AccordionContent>
                   </AccordionItem>
                 ))}
               </Accordion>
             </div>
-            <Newsletter />
-            <div className="flex justify-center md:hidden"><SocialLinks /></div>
+            <div className="mt-4 xl:mt-0"><Newsletter /></div>
+            <div className="mt-6 xl:hidden">
+              <SocialLinks />
+              <OrderSupport phone={brand.supportPhone} email={brand.supportEmail} />
+            </div>
           </div>
         </div>
       </div>
