@@ -1,9 +1,9 @@
 import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { storeApi } from "@/lib/api";
-import { AuthLayout, authInputClass, authLabelClass } from "@/components/site/AuthLayout";
+import { AccountAccess, accountButton, accountField } from "@/components/site/AccountAccess";
 import { OtpCodeInput } from "@/components/site/OtpCodeInput";
 import { seo } from "@/components/site/PageHeader";
 import { sanitizeReturnUrl } from "@/lib/pending-auth";
@@ -69,25 +69,26 @@ function Login() {
   }
 
   return (
-    <AuthLayout
+    <AccountAccess
+      next={next}
       mode="login"
-      title={step === "credentials" ? "Chào mừng bạn trở lại" : "Xác thực đăng nhập"}
+      title={step === "credentials" ? "Bạn đã có tài khoản ÉLANE?" : "Xác thực đăng nhập"}
       description={
         step === "credentials"
-          ? "Đăng nhập để tiếp tục hành trình cùng ÉLANE."
+          ? "Đăng nhập để theo dõi đơn hàng, kiểm tra điểm thưởng và nhận ưu đãi dành cho thành viên."
           : `Nhập mã 6 chữ số đã được gửi tới ${email}. Mã có hiệu lực trong 10 phút.`
       }
     >
       {step === "credentials" ? (
         <form
-          className="mt-8 space-y-5"
+          className="mt-6 space-y-5"
           onSubmit={(e) => {
             e.preventDefault();
             void requestOtp(false);
           }}
         >
           <div>
-            <label htmlFor="login-email" className={authLabelClass}>
+            <label htmlFor="login-email" className="sr-only">
               Email
             </label>
             <input
@@ -98,15 +99,15 @@ function Login() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="email@vidu.com"
-              className={authInputClass}
+              placeholder="Địa chỉ email"
+              className={accountField}
             />
           </div>
           <div>
-            <label htmlFor="login-password" className={authLabelClass}>
+            <label htmlFor="login-password" className="sr-only">
               Mật khẩu
             </label>
-            <div className="relative mt-2">
+            <div className="relative">
               <input
                 id="login-password"
                 name="password"
@@ -116,14 +117,14 @@ function Login() {
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu của bạn"
-                className={`${authInputClass.replace("mt-2 ", "")} pr-11`}
+                placeholder="Mật khẩu"
+                className={`${accountField} pr-11`}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center text-[#8c877f] transition-colors hover:text-[#111111]"
+                className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-[#8c877f] transition-colors hover:text-[#111111]"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -137,7 +138,7 @@ function Login() {
             <Link
               to="/quen-mat-khau"
               search={next ? { next } : {}}
-              className="text-[#6e6a64] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#171717]"
+              className="text-[#221f20] underline decoration-current underline-offset-4 transition-colors hover:text-[#171717]"
             >
               Quên mật khẩu?
             </Link>
@@ -145,7 +146,7 @@ function Login() {
           <button
             type="submit"
             disabled={busy}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className={accountButton}
           >
             {busy ? (
               <>
@@ -153,10 +154,7 @@ function Login() {
                 Đang đăng nhập...
               </>
             ) : (
-              <>
-                Đăng nhập
-                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
-              </>
+              "Đăng nhập"
             )}
           </button>
         </form>
@@ -208,7 +206,7 @@ function Login() {
                   setStep("credentials");
                   setDevOtp(null);
                 }}
-                className="text-xs text-[#6e6a64] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#171717]"
+                className="text-xs text-[#221f20] underline decoration-current underline-offset-4 transition-colors hover:text-[#171717]"
               >
                 Đổi tài khoản
               </button>
@@ -235,7 +233,7 @@ function Login() {
           <button
             type="submit"
             disabled={busy || code.length !== 6}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className={accountButton}
           >
             {busy ? (
               <>
@@ -243,25 +241,11 @@ function Login() {
                 Đang xác thực...
               </>
             ) : (
-              <>
-                Xác nhận đăng nhập
-                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
-              </>
+              "Xác nhận đăng nhập"
             )}
           </button>
         </form>
       )}
-
-      <p className="mt-7 border-t border-[#e5e1da] pt-6 text-[15px] text-[#6e6a64]">
-        Chưa có tài khoản?{" "}
-        <Link
-          to="/dang-ky"
-          search={next ? { next } : {}}
-          className="font-medium text-[#171717] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#8b6d43]"
-        >
-          Đăng ký ngay
-        </Link>
-      </p>
-    </AuthLayout>
+    </AccountAccess>
   );
 }

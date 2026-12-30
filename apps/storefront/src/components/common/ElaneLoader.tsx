@@ -212,8 +212,6 @@ export default function ElaneLoader({
           )}
           <span className="shimmer" aria-hidden="true" />
         </div>
-        <div className="line" />
-        <div className="tagline">Modern Femininity</div>
         <div className="progress" />
       </div>
     </section>

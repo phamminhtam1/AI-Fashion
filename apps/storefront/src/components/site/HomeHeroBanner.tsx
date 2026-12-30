@@ -40,6 +40,22 @@ const DEFAULT_SLIDES: BannerSlide[] = [
   },
 ];
 
+// Only the bundled campaign artwork has dated offers embedded in the left half.
+// Custom CMS slides retain their own mobile and desktop art direction.
+const campaigns = [
+  { title: "Sắc đông", tone: "#efe6da" },
+  { title: "Những ngày se lạnh", tone: "#e9e6e0" },
+  { title: "Hồng phấn", tone: "#f2e5dc" },
+  { title: "Được yêu thích", tone: "#e6e2da" },
+];
+
+function getCampaign(slide?: BannerSlide) {
+  const index = DEFAULT_SLIDES.findIndex(
+    (item) => item.desktopSrc === slide?.desktopSrc && item.mobileSrc === slide.mobileSrc,
+  );
+  return campaigns[index];
+}
+
 interface HomeHeroBannerProps {
   slides?: BannerSlide[];
   autoplayDurationMs?: number;
@@ -148,6 +164,8 @@ export function HomeHeroBanner({
     }
   };
 
+  const bundled = getCampaign(slides[currentIndex] ?? slides[0]);
+
   return (
     <section
       role="region"
@@ -159,7 +177,7 @@ export function HomeHeroBanner({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerCancel}
-      className="group relative w-full overflow-hidden bg-black aspect-[3/4] min-[700px]:aspect-[8/3] select-none touch-pan-y outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+      className={`group relative w-full overflow-hidden bg-black ${bundled ? "home-hero" : "aspect-[3/4] min-[700px]:aspect-[8/3]"} select-none touch-pan-y outline-none focus-visible:ring-1 focus-visible:ring-white/40`}
     >
       {/* Slides container */}
       <div className="relative h-full w-full">
@@ -169,6 +187,49 @@ export function HomeHeroBanner({
           const isVisible = isCurrent || isPrev;
 
           if (!isVisible) return null;
+
+          const campaign = getCampaign(slide);
+          const artwork = campaign ? (
+            <div className="home-campaign" style={{ backgroundColor: campaign.tone }}>
+              <div className="home-campaign-photo">
+                <img
+                  src={slide.desktopSrc}
+                  alt=""
+                  draggable={false}
+                  fetchPriority={index === 0 ? "high" : "auto"}
+                  className="size-full object-cover object-[88%_center]"
+                />
+              </div>
+              <div className="home-campaign-copy">
+                <span>{campaign.title}</span>
+                <span className="home-campaign-link">
+                  {slide.href.endsWith("/ban-chay") ? "Xem sản phẩm bán chạy" : "Khám phá hàng mới"}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <>
+              <picture className="block h-full w-full">
+                <source media="(max-width: 699px)" srcSet={slide.mobileSrc} />
+                <img
+                  src={slide.desktopSrc}
+                  alt={slide.alt}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  fetchPriority={index === 0 ? "high" : "auto"}
+                  draggable={false}
+                  className={`h-full w-full object-cover object-center select-none ${
+                    isCurrent ? "mishow-slide-zoom" : ""
+                  }`}
+                />
+              </picture>
+
+              {/* Subtle bottom gradient overlay for readability of indicators, identical to Mishow */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-80"
+              />
+            </>
+          );
 
           return (
             <div
@@ -198,26 +259,7 @@ export function HomeHeroBanner({
                   }}
                   className="relative block h-full w-full outline-none"
                 >
-                  <picture className="block h-full w-full">
-                    {/* Mishow breakpoint is 699px for mobile portrait images */}
-                    <source media="(max-width: 699px)" srcSet={slide.mobileSrc} />
-                    <img
-                      src={slide.desktopSrc}
-                      alt={slide.alt}
-                      loading={index === 0 ? "eager" : "lazy"}
-                      fetchPriority={index === 0 ? "high" : "auto"}
-                      draggable={false}
-                      className={`h-full w-full object-cover object-center select-none ${
-                        isCurrent ? "mishow-slide-zoom" : ""
-                      }`}
-                    />
-                  </picture>
-
-                  {/* Subtle bottom gradient overlay for readability of indicators, identical to Mishow */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-80"
-                  />
+                  {artwork}
                 </a>
               ) : (
                 <Link
@@ -231,26 +273,7 @@ export function HomeHeroBanner({
                   }}
                   className="relative block h-full w-full outline-none"
                 >
-                  <picture className="block h-full w-full">
-                    {/* Mishow breakpoint is 699px for mobile portrait images */}
-                    <source media="(max-width: 699px)" srcSet={slide.mobileSrc} />
-                    <img
-                      src={slide.desktopSrc}
-                      alt={slide.alt}
-                      loading={index === 0 ? "eager" : "lazy"}
-                      fetchPriority={index === 0 ? "high" : "auto"}
-                      draggable={false}
-                      className={`h-full w-full object-cover object-center select-none ${
-                        isCurrent ? "mishow-slide-zoom" : ""
-                      }`}
-                    />
-                  </picture>
-
-                  {/* Subtle bottom gradient overlay for readability of indicators, identical to Mishow */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-80"
-                  />
+                  {artwork}
                 </Link>
               )}
             </div>

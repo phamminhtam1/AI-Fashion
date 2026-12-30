@@ -545,43 +545,9 @@ input:disabled,
   animation: shimmer 1.65s ease-in-out .70s infinite;
 }
 
-.loader .line,
-.elane-loader .line {
-  margin-top: 10px;
-  width: 150px;
-  height: 1px;
-  overflow: hidden;
-}
-
-.loader .line::before,
-.elane-loader .line::before {
-  content: "";
-  display: block;
-  width: 100%;
-  height: 100%;
-  transform: scaleX(0);
-  transform-origin: center;
-  background: linear-gradient(90deg, transparent, #b78962, transparent);
-  animation: lineOpen 1.05s cubic-bezier(.22, 1, .36, 1) .35s forwards;
-}
-
-.loader .tagline,
-.elane-loader .tagline {
-  margin-top: 15px;
-  font-size: 10px;
-  text-transform: uppercase;
-  color: #766f69;
-  opacity: 0;
-  transform: translateY(6px);
-  letter-spacing: .52em;
-  animation: taglineIn 1.05s ease-out .5s forwards;
-  white-space: nowrap;
-  font-family: var(--font-sans);
-}
-
 .loader .progress,
 .elane-loader .progress {
-  margin-top: 28px;
+  margin-top: 14px;
   width: 52px;
   height: 1px;
   background: rgba(0, 0, 0, .08);
@@ -626,20 +592,6 @@ input:disabled,
   100% {
     left: 125%;
     opacity: 0;
-  }
-}
-
-@keyframes lineOpen {
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes taglineIn {
-  to {
-    opacity: 1;
-    transform: translateY(0);
-    letter-spacing: .34em;
   }
 }
 
@@ -1196,4 +1148,135 @@ input:disabled,
   -webkit-text-fill-color: #171717 !important;
   caret-color: #171717;
   transition: background-color 9999s ease-in-out 0s;
+}
+
+/* Storefront home. Size product cards by the rail's available space. */
+.home-section {
+  padding-block: clamp(1.5rem, 3vw, 3rem);
+}
+
+.home-heading {
+  padding-inline: 1rem;
+  font-size: clamp(1.25rem, 1rem + 0.9vw, 1.875rem);
+  line-height: 1.25;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+.home-products {
+  container: products / inline-size;
+  margin-inline: auto;
+  max-width: 120rem;
+  --gutter: clamp(2rem, 4.6vw, 5rem);
+}
+
+.home-rail {
+  gap: 0.5rem;
+  padding-inline: 1.25rem;
+  scroll-padding-inline: 1.25rem;
+}
+
+.home-rail > * {
+  width: clamp(11.75rem, 59vw, 19rem);
+}
+
+.home-arrivals {
+  padding-inline: 0.625rem;
+}
+
+@media (min-width: 40rem) {
+  .home-products {
+    padding-inline: var(--gutter);
+  }
+
+  .home-rail {
+    --columns: 2;
+    gap: 1rem;
+    padding-inline: 0;
+    scroll-padding-inline: 0;
+  }
+
+  .home-rail > * {
+    width: calc((100% + 1rem) / var(--columns) - 1rem);
+  }
+}
+
+/* Each new column requires 12.5rem for the card and 1rem for the gap. */
+@container products (min-width: 39.5rem) {
+  .home-rail { --columns: 3; }
+}
+@container products (min-width: 53rem) {
+  .home-rail { --columns: 4; }
+}
+@container products (min-width: 66.5rem) {
+  .home-rail { --columns: 5; }
+}
+@container products (min-width: 80rem) {
+  .home-rail:not(.home-rail-best) { --columns: 6; }
+}
+
+.home-category {
+  width: min(84vw, 23rem);
+  height: clamp(15rem, 65vw, 25rem);
+}
+
+@media (min-width: 700px) {
+  .home-category { width: 39vw; }
+}
+@media (min-width: 900px) {
+  .home-category { width: calc(100% / 3); }
+}
+@media (min-width: 1100px) {
+  .home-category { width: 25%; }
+}
+@media (min-width: 1350px) {
+  .home-category { width: 20%; }
+}
+
+.home-hero {
+  height: min(133.333vw, 39rem);
+}
+
+.home-campaign,
+.home-campaign-photo,
+.home-campaign-copy {
+  position: absolute;
+  inset: 0;
+}
+
+.home-campaign-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  gap: clamp(1rem, 2vw, 2.5rem);
+  padding: 0 1rem 3.5rem;
+  background: linear-gradient(transparent 52%, rgb(25 16 11 / 65%));
+  color: white;
+  text-align: center;
+  font: 400 clamp(2.25rem, 10vw, 4rem)/1.15 var(--font-sans);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.home-campaign-link {
+  padding-block: 0.375rem;
+  border-bottom: 1px solid;
+  font: 500 clamp(0.75rem, 1vw, 1rem)/1.5 var(--font-sans);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+@media (min-width: 700px) {
+  .home-hero { height: max(22rem, 37.5vw); }
+  .home-campaign-photo { left: 52%; }
+  .home-campaign-photo img { object-position: right; }
+  .home-campaign-copy {
+    right: 48%;
+    justify-content: center;
+    padding: 3vw;
+    background: none;
+    color: #392b25;
+    font-size: clamp(2.5rem, 5.25vw, 7rem);
+  }
 }

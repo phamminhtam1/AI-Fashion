@@ -552,7 +552,7 @@ export function ProductReviews({
               id="review-sort"
               value={sort}
               onChange={(e) => setSort(e.target.value as SortType)}
-              className="appearance-none bg-white border border-neutral-200 text-neutral-800 text-xs rounded-md pl-3 pr-8 py-1.5 focus:outline-none focus:ring-1 focus:ring-neutral-900 cursor-pointer"
+              className="appearance-none bg-white border border-neutral-200 text-neutral-800 text-xs rounded-md pl-3 pr-8 py-1.5 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-900 cursor-pointer"
             >
               <option value="newest">Mới nhất</option>
               <option value="highest">Đánh giá cao nhất</option>

@@ -120,7 +120,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" },
       { rel: "icon", href: "/favicon.svg?v=5", type: "image/svg+xml" },
       { rel: "icon", href: "/favicon.ico?v=5", sizes: "any" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png?v=5" },
@@ -150,6 +150,7 @@ function RootComponent() {
   const [discountOpen, setDiscountOpen] = useState(false);
   const location = useLocation();
   const isCheckout = location.pathname.startsWith("/thanh-toan");
+  const isAccountAccess = location.pathname === "/dang-nhap" || location.pathname === "/dang-ky";
   const { queryClient } = Route.useRouteContext();
   const loaderData = Route.useLoaderData();
   const navItems = loaderData?.navItems ?? [];
@@ -176,7 +177,7 @@ function RootComponent() {
         <main className="min-h-[60vh]"><Outlet /></main>
         <Footer />
         <BackToTop />
-        {!isCheckout && (
+        {!isCheckout && !isAccountAccess && (
           <Suspense fallback={null}>
             <FloatingInstagram />
             <ElaneDiscountPopup isOpen={discountOpen} setIsOpen={setDiscountOpen} />

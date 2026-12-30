@@ -71,7 +71,7 @@ export function ProductCard({
 
   useEffect(() => {
     const title = titleRef.current;
-    if (!title) return;
+    if (!title || homeMobile) return;
 
     const updateTitleLines = () => {
       const style = window.getComputedStyle(title);
@@ -90,7 +90,7 @@ export function ProductCard({
     const observer = new ResizeObserver(updateTitleLines);
     observer.observe(title);
     return () => observer.disconnect();
-  }, [p.name]);
+  }, [p.name, homeMobile]);
 
   return (
     <article className={cn("group h-full min-w-0",
@@ -145,17 +145,17 @@ export function ProductCard({
               -{discount}%
             </span>
           )}
-          {!hideInfo && p.isNew && (
+          {!hideInfo && (!homeMobile || (!discount && !showFavoriteBadge)) && p.isNew && (
             <span className="bg-background/95 px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.16em] text-foreground">
               Mới
             </span>
           )}
-          {!hideInfo && p.bestSeller && !p.isNew && (
+          {!hideInfo && (!homeMobile || (!discount && !showFavoriteBadge)) && p.bestSeller && !p.isNew && (
             <span className="bg-foreground px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.16em] text-background">
               Bán chạy
             </span>
           )}
-          {showFavoriteBadge && (
+          {showFavoriteBadge && (!homeMobile || !discount) && (
             <span className="bg-rose-100 px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.16em] text-rose-800">
               Yêu thích
             </span>
@@ -234,10 +234,10 @@ export function ProductCard({
               params={{ slug: p.slug }}
               ref={titleRef}
               className={cn("text-[14px] font-medium uppercase leading-[1.35] tracking-[0.025em] text-neutral-600 transition-colors hover:text-neutral-800 xl:text-[15px]",
-                isList ? "text-left" : "text-center xl:mx-8")}
+                isList ? "text-left" : homeMobile ? "text-center normal-case tracking-normal text-neutral-800" : "text-center xl:mx-8")}
               title={p.name}
             >
-              {isList ? <span className="block wrap-anywhere">{p.name}</span> : <>
+              {homeMobile ? <span className="line-clamp-2 min-h-[2.7em] text-balance">{p.name.replace(/\s+MX[A-Z0-9-]{5,}$/i, "")}</span> : isList ? <span className="block wrap-anywhere">{p.name}</span> : <>
               <span className="flex min-h-[2.7em] flex-col items-center xl:hidden">
                 {invertedTitleLines.map((line, index) => (
                   <span
@@ -260,7 +260,7 @@ export function ProductCard({
             </Link>
 
             <div className={cn("flex min-h-5 flex-wrap items-baseline gap-x-2 leading-tight",
-              isList ? "mt-2 justify-start" : "mt-4 justify-center")}>
+              isList ? "mt-2 justify-start" : homeMobile ? "mt-1 justify-center" : "mt-4 justify-center")}>
               {p.salePrice ? (
                 <>
                   <span className="text-[15px] font-semibold tabular-nums text-sale sm:text-base">

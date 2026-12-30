@@ -43,15 +43,27 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
   const [navItems, setNavItems] = useState<NavItem[]>(navItemsProp);
   const [collections, setCollections] = useState<StoreCollection[]>([]);
   const headerRef = useRef<HTMLElement>(null);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleCategoryHover = (slug: string, hasKids: boolean) => {
+  const cancelPendingOpen = () => {
+    if (openTimerRef.current !== null) clearTimeout(openTimerRef.current);
+    openTimerRef.current = null;
+  };
+
+  const handleCategoryHover = (slug: string, hasKids: boolean, immediate = false) => {
+    cancelPendingOpen();
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
-    if (hasKids) {
-      setOpen(slug);
+    if (immediate || open !== null) {
+      setOpen(hasKids ? slug : null);
+    } else if (hasKids) {
+      openTimerRef.current = setTimeout(() => {
+        openTimerRef.current = null;
+        setOpen(slug);
+      }, 300);
     } else {
       closeTimerRef.current = setTimeout(() => {
         setOpen(null);
@@ -60,6 +72,7 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
   };
 
   const handleHeaderLeave = () => {
+    cancelPendingOpen();
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
     }
@@ -77,6 +90,7 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
 
   useEffect(() => {
     return () => {
+      if (openTimerRef.current !== null) clearTimeout(openTimerRef.current);
       if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     };
   }, []);
@@ -192,7 +206,7 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
       onMouseEnter={handleHeaderEnter}
       onMouseLeave={handleHeaderLeave}
     >
-      <div className="bg-primary py-2 text-center text-[11px] uppercase tracking-[0.2em] text-primary-foreground">
+      <div className="bg-primary py-2 text-center text-[11px] uppercase tracking-[0.09em] sm:tracking-[0.2em] text-primary-foreground">
         {isHome && <button type="button" onClick={onOpenDiscount} className="px-4 font-medium uppercase underline-offset-4 hover:underline md:hidden">Nhận ưu đãi 10% cho đơn đầu tiên →</button>}
         <span key={ann} className={`${isHome ? "hidden md:inline-block" : "inline-block"} animate-in fade-in duration-700`}>{announcements[ann]}</span>
       </div>
@@ -216,8 +230,8 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
             <div className="header-logo-wrap">
               <img
                 src="/images/elane-logo.png"
-                alt={`${storeSettings.brand.name} - ${storeSettings.brand.tagline}`}
-                className="h-[44px] sm:h-[50px] md:h-[60px] lg:h-[66px] w-auto object-contain transition-transform duration-300"
+                alt={storeSettings.brand.name}
+                className="h-auto w-[min(24vw,96px)] sm:w-[104px] md:w-[112px] lg:w-[124px] object-contain transition-transform duration-300"
               />
               <span className="header-logo-shimmer" aria-hidden="true" />
             </div>
@@ -238,7 +252,7 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
           </div>
         </div>
         {isHome && (
-          <nav aria-label="Mua sắm nhanh" className="flex gap-6 overflow-x-auto whitespace-nowrap px-5 text-sm no-scrollbar md:hidden tablet-touch:flex!">
+          <nav aria-label="Mua sắm nhanh" className="flex gap-6 overflow-x-auto whitespace-nowrap px-5 text-sm no-scrollbar lg:hidden tablet-touch:flex! md:justify-center-safe md:px-8">
             {navItems.map((item) => (
               <Link key={item.slug} to="/danh-muc/$slug" params={{ slug: item.slug }} className="inline-flex min-h-11 shrink-0 items-center">
                 {item.label}
@@ -248,7 +262,7 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
         )}
         <nav
           className={`
-            hidden justify-center gap-8 lg:flex tablet-touch:hidden! overflow-hidden
+            hidden gap-5 xl:gap-8 lg:flex tablet-touch:hidden! whitespace-nowrap overflow-x-auto no-scrollbar justify-center-safe px-4
             transition-all duration-300 ease-out
             ${scrolled
               ? "max-h-0 opacity-0 pb-0 pointer-events-none -translate-y-2"
@@ -264,7 +278,11 @@ export function Header({ navItems: navItemsProp = [], onOpenDiscount }: { navIte
                 key={n.slug}
                 className="relative py-1 group/nav-item"
                 onMouseEnter={() => handleCategoryHover(n.slug, hasKids)}
-                onFocus={() => handleCategoryHover(n.slug, hasKids)}
+                onMouseLeave={cancelPendingOpen}
+                onMouseDown={cancelPendingOpen}
+                onFocus={(event) => {
+                  if (event.target.matches(":focus-visible")) handleCategoryHover(n.slug, hasKids, true);
+                }}
               >
                 <Link
                   to="/danh-muc/$slug"
@@ -668,7 +686,7 @@ function MiniCart() {
   const left = freeShippingFrom - subtotal;
   return (
     <Sheet open={cartOpen} onOpenChange={setCartOpen}>
-      <SheetContent className="flex w-full flex-col sm:max-w-md">
+      <SheetContent className="flex w-full flex-col sm:max-w-md [&>button:first-child]:right-3 [&>button:first-child]:grid [&>button:first-child]:size-11 [&>button:first-child]:place-items-center [&>button:first-child>svg]:size-5">
         <SheetHeader><SheetTitle className="font-serif text-xl font-normal">Giỏ hàng ({cart.length})</SheetTitle></SheetHeader>
         {cart.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 text-center">

@@ -18,19 +18,19 @@ export function NewArrivalsSection({
   const items = products.slice(0, 8);
 
   return (
-    <section className="relative w-full overflow-hidden pt-6 pb-6 md:pt-8 md:pb-8 bg-background">
+    <section className="relative w-full overflow-hidden home-section bg-background">
       {/* Container: Khoảng cách lề 2 bên chuẩn Mishow (--container-gutter: 20px -> 32px -> 48px -> 64px) */}
-      <div className="mx-auto w-full px-2.5 sm:px-8 lg:px-12 xl:px-16 2xl:px-20">
+      <div className="home-products home-arrivals">
         {/* Title Header - Bold & Centered like Mishow */}
         <div data-reveal className="mb-4 text-center md:mb-6">
-          <h2 className="text-xl sm:text-2xl md:text-[28px] font-bold text-foreground">
+          <h2 className="home-heading">
             {title}
           </h2>
         </div>
 
         <div
           data-reveal-group
-          className="grid grid-cols-2 gap-1.5 sm:gap-4 md:grid-cols-4 lg:gap-5"
+          className="grid grid-cols-2 gap-1.5 sm:gap-4 min-[700px]:grid-cols-4"
         >
           {items.map((p) => (
             <div key={p.id}>

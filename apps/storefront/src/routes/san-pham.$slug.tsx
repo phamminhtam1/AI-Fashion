@@ -11,6 +11,7 @@ import { ProductReviews } from "@/components/site/ProductReviews";
 import { CustomerReviewsCarousel } from "@/components/site/CustomerReviewsCarousel";
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { colorwayHasStock, findVariant, isSizeInStock } from "@/lib/variant-stock";
+import { StockIndicator } from "@/components/site/StockIndicator";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { VirtualTryOnDialog } from "@/components/tryon/VirtualTryOnDialog";
@@ -116,16 +117,14 @@ function ProductDetail({
     .map((v) => v.size);
   const uniqueSizes = [...new Set(sizesForCw.length ? sizesForCw : p.sizes)];
   const hasStock = colorwayHasStock(p.variants, colorwayId, uniqueSizes);
-  const [size, setSize] = useState<string | null>(() => {
-    if (uniqueSizes.length !== 1) return null;
-    const only = uniqueSizes[0]!;
-    return isSizeInStock(p.variants, colorwayId, only) ? only : null;
-  });
+  const [chosenSize, setSize] = useState<string | null>(null);
+  const size = chosenSize ?? uniqueSizes.find((s) => isSizeInStock(p.variants, colorwayId, s)) ?? null;
   const [qty, setQty] = useState(1);
   const [tryOnOpen, setTryOnOpen] = useState(false);
   const [reviewData, setReviewData] = useState<{ summary: { count: number; average: number }; items: PublicProductReview[] } | null>(
     () => initialReviews ?? null,
   );
+  const rating = reviewData?.summary.average ?? p.rating;
   const [recentlyViewed, setRecentlyViewed] = useState<Product[]>([]);
   const trackedViewRef = useRef<string | null>(null);
 
@@ -443,16 +442,17 @@ function ProductDetail({
               <div className="mx-auto w-full max-w-[760px] px-4 md:px-0 xl:sticky xl:top-40 xl:mx-0 xl:max-w-none xl:self-start">
                 <h1 className="mt-2 text-2xl md:text-3xl">{p.name}</h1>
                 <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-                  <div className="flex">
+                  <div className="flex text-[#F9BB1B]" role="img" aria-label={`${rating} trên 5 sao`}>
                     {Array.from({ length: 5 }, (_, i) => (
                       <Star
                         key={i}
-                        className={`size-4 text-[#F9BB1B] ${i < Math.round(reviewData?.summary.average ?? p.rating) ? "fill-current" : "fill-none"}`}
+                        aria-hidden="true"
+                        className={`size-4 ${i < Math.round(rating) ? "fill-current" : "fill-none"}`}
                       />
                     ))}
                   </div>
                   <span className="text-foreground">
-                    {(reviewData?.summary.average ?? p.rating).toFixed(1)} · {reviewData?.summary.count ?? p.reviews} đánh giá
+                    {reviewData?.summary.count ?? p.reviews} đánh giá
                   </span>
                   {p.soldCount !== undefined && (
                     <span className="whitespace-nowrap">
@@ -538,22 +538,7 @@ function ProductDetail({
                   </div>
                 </div>
 
-                {/* Stock status indicator */}
-                {size && currentStock !== null && (
-                  <div className="mt-4 text-xs">
-                    {currentStock <= 0 ? (
-                      <span className="font-medium text-destructive">Size {size} hiện tại đã hết hàng</span>
-                    ) : currentStock <= 5 ? (
-                      <span className="font-medium text-amber-600">
-                        Chỉ còn {currentStock} sản phẩm (Size {size}) trong kho, hãy nhanh tay nào
-                      </span>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        Còn {currentStock} sản phẩm sẵn có trong kho (Size {size})
-                      </span>
-                    )}
-                  </div>
-                )}
+                <StockIndicator available={currentStock ?? 0} />
 
                 <div className="mt-6 flex flex-col gap-3">
                   <div className="flex gap-2.5 sm:gap-3">

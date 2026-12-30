@@ -506,12 +506,12 @@ export function CustomerReviewsCarousel({
   if (!sectionReady || total === 0) return null;
 
   return (
-    <section className="relative w-full overflow-hidden pt-12 pb-8 sm:pt-6 md:pt-8 md:pb-12 bg-background">
+    <section className="relative w-full overflow-hidden home-section bg-background">
       {/* Container: max-width 1080px như Mishow, không chiếm full width website */}
       <div className="mx-auto w-full max-w-[1080px] px-5 sm:px-6">
         {/* Tiêu đề */}
         <div data-reveal className="mb-1 text-center sm:mb-2 md:mb-3">
-          <h2 className="text-xl sm:text-2xl md:text-[24px] font-bold text-stone-900 tracking-tight">
+          <h2 className="home-heading">
             {title}
           </h2>
           {summary && summary.count > 0 && (

@@ -57,14 +57,14 @@ export function CollectionSplitBanner({ collection }: CollectionSplitBannerProps
         <div className="editorial-split-text flex h-full w-[46.5%] select-none flex-col justify-center bg-[#e4e1d7] pl-4 sm:pl-8 md:pl-12 lg:pl-20 xl:pl-28 pr-2 sm:pr-4 md:pr-8">
           <h3
             style={{ fontFamily: "'Playfair Display', Didot, 'Bodoni MT', Georgia, serif" }}
-            className="font-normal uppercase text-black leading-[1.06] tracking-tight text-sm min-[380px]:text-base sm:text-2xl md:text-3xl lg:text-4xl xl:text-5xl 2xl:text-[54px]"
+            className="font-normal uppercase text-black leading-[1.06] tracking-tight text-[clamp(1rem,3.8vw,3.375rem)] text-balance wrap-anywhere"
           >
             <span className="block">{cleanTitle}</span>
-            <span className="block mt-0.5 sm:mt-1 md:mt-2">COLLECTION</span>
+
           </h3>
 
           <div className="mt-2.5 sm:mt-4 md:mt-6 lg:mt-9">
-            <span className="inline-block border-b border-black pb-0.5 text-[9px] min-[380px]:text-[10px] sm:text-xs md:text-sm font-medium tracking-[0.16em] uppercase text-black font-sans">
+            <span className="inline-block border-b border-black pb-0.5 text-[10px] sm:text-xs md:text-sm font-medium tracking-[0.08em] sm:tracking-[0.16em] uppercase text-black font-sans">
               Xem bộ sưu tập
             </span>
           </div>

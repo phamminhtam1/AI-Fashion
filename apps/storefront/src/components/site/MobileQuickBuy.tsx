@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { fetchProduct } from "@/lib/api";
 import { formatVND, mapApiProduct, type Product } from "@/lib/products";
-import { findVariant } from "@/lib/variant-stock";
+import { StockIndicator } from "./StockIndicator";
 import { useStore } from "@/lib/store";
 
 export function MobileQuickBuy({ product, initialColor }: { product: Product; initialColor?: string | undefined }) {
@@ -47,8 +47,8 @@ function QuickBuyOptions({ product, initialColor, onAdded }: { product: Product;
   const selectedColor = colors.includes(colorId) ? colorId : colors[0] ?? "";
   const color = data.colorways.find((c) => c.id === selectedColor);
   const variants = data.variants.filter((v) => v.colorwayId === selectedColor);
-  const selected = size ? findVariant(variants, selectedColor, size) : undefined;
-  const inStock = data.variants.some((v) => v.available > 0);
+  const selected = variants.find((v) => v.size === size && v.available > 0)
+    ?? variants.find((v) => v.available > 0);
   return (
     <>
       <SheetDescription className="mt-2">{formatVND(selected?.price ?? data.salePrice ?? data.price)}</SheetDescription>
@@ -65,17 +65,18 @@ function QuickBuyOptions({ product, initialColor, onAdded }: { product: Product;
           </fieldset>}
           <fieldset className="mt-2"><legend className="mb-1 text-sm">Size</legend>
             <div className="flex flex-wrap gap-1">{variants.map((v) =>
-              <button key={v.id} type="button" aria-pressed={size === v.size} disabled={v.available < 1}
+              <button key={v.id} type="button" aria-pressed={selected?.id === v.id} disabled={v.available < 1}
                 className="min-h-11 min-w-11 border px-2 text-sm aria-pressed:bg-black aria-pressed:text-white disabled:opacity-35 disabled:line-through"
                 onClick={() => setSize(v.size)}>{v.size}</button>
             )}</div>
           </fieldset>
         </div>
       </div>
+      <StockIndicator available={selected?.available ?? 0} />
       <button type="button" disabled={!selected || selected.available < 1}
         className="mt-5 min-h-12 w-full bg-black text-sm text-white disabled:bg-neutral-400"
         onClick={() => { if (selected && addToCart(data, selected.id, 1, { openDrawer: false })) onAdded(); }}>
-        {inStock ? "Thêm vào giỏ hàng" : "Tạm hết hàng"}
+        {selected ? "Thêm vào giỏ hàng" : "Tạm hết hàng"}
       </button>
     </>
   );

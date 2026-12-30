@@ -1,9 +1,9 @@
-import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useStore } from "@/lib/store";
 import { storeApi } from "@/lib/api";
-import { AuthLayout, authInputClass, authLabelClass } from "@/components/site/AuthLayout";
+import { AccountAccess, accountButton, accountField } from "@/components/site/AccountAccess";
 import { OtpCodeInput } from "@/components/site/OtpCodeInput";
 import { seo } from "@/components/site/PageHeader";
 import { sanitizeReturnUrl } from "@/lib/pending-auth";
@@ -95,25 +95,26 @@ function Register() {
   }
 
   return (
-    <AuthLayout
+    <AccountAccess
+      next={next}
       mode="register"
       title={step === "form" ? "Tạo tài khoản" : "Xác thực email"}
       description={
         step === "form"
-          ? "Gia nhập ÉLANE để nhận ưu đãi 10% cho đơn hàng đầu tiên và theo dõi đơn mua dễ dàng."
+          ? "Đăng ký thành viên ÉLANE để nhận ưu đãi 10% cho đơn hàng đầu tiên."
           : `Nhập mã 6 chữ số đã được gửi tới ${email} để hoàn tất tạo tài khoản.`
       }
     >
       {step === "form" ? (
         <form
-          className="mt-7 space-y-4"
+          className="mt-6 space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             void requestOtp(false);
           }}
         >
           <div>
-            <label htmlFor="register-name" className={authLabelClass}>
+            <label htmlFor="register-name" className="sr-only">
               Họ và tên
             </label>
             <input
@@ -123,12 +124,12 @@ function Register() {
               autoComplete="name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Tên của bạn"
-              className={authInputClass}
+              placeholder="Họ và tên"
+              className={accountField}
             />
           </div>
           <div>
-            <label htmlFor="register-email" className={authLabelClass}>
+            <label htmlFor="register-email" className="sr-only">
               Email
             </label>
             <input
@@ -139,12 +140,12 @@ function Register() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="email@vidu.com"
-              className={authInputClass}
+              placeholder="Địa chỉ email"
+              className={accountField}
             />
           </div>
           <div>
-            <label htmlFor="register-phone" className={authLabelClass}>
+            <label htmlFor="register-phone" className="sr-only">
               Số điện thoại
             </label>
             <input
@@ -169,16 +170,16 @@ function Register() {
                   setPhoneError("Vui lòng nhập số điện thoại Việt Nam hợp lệ (VD: 090 123 4567)");
                 }
               }}
-              placeholder="090 000 0000"
-              className={authInputClass}
+              placeholder="Số điện thoại"
+              className={accountField}
             />
             {phoneError && <p className="mt-1.5 text-xs text-[#b42318]">{phoneError}</p>}
           </div>
           <div>
-            <label htmlFor="register-password" className={authLabelClass}>
+            <label htmlFor="register-password" className="sr-only">
               Mật khẩu
             </label>
-            <div className="relative mt-2">
+            <div className="relative">
               <input
                 id="register-password"
                 name="password"
@@ -188,14 +189,14 @@ function Register() {
                 autoComplete="new-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Tối thiểu 6 ký tự"
-                className={`${authInputClass.replace("mt-2 ", "")} pr-11`}
+                placeholder="Mật khẩu (tối thiểu 6 ký tự)"
+                className={`${accountField} pr-11`}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-                className="absolute right-3 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center text-[#8c877f] transition-colors hover:text-[#111111]"
+                className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center text-[#8c877f] transition-colors hover:text-[#111111]"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -218,7 +219,7 @@ function Register() {
           <button
             type="submit"
             disabled={busy}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className={accountButton}
           >
             {busy ? (
               <>
@@ -226,10 +227,7 @@ function Register() {
                 Đang đăng ký...
               </>
             ) : (
-              <>
-                Đăng ký
-                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
-              </>
+              "Đăng ký"
             )}
           </button>
         </form>
@@ -281,7 +279,7 @@ function Register() {
                   setStep("form");
                   setDevOtp(null);
                 }}
-                className="text-xs text-[#6e6a64] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#171717]"
+                className="text-xs text-[#221f20] underline decoration-current underline-offset-4 transition-colors hover:text-[#171717]"
               >
                 Sửa thông tin
               </button>
@@ -308,7 +306,7 @@ function Register() {
           <button
             type="submit"
             disabled={busy || code.length !== 6}
-            className="group flex min-h-14 w-full items-center justify-center gap-3 rounded-tl-[36px] rounded-br-[36px] bg-[#111111] px-6 text-sm font-medium tracking-[0.08em] text-white transition-colors hover:bg-[#34312d] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111111] focus-visible:ring-offset-2"
+            className={accountButton}
           >
             {busy ? (
               <>
@@ -316,25 +314,11 @@ function Register() {
                 Đang xác thực...
               </>
             ) : (
-              <>
-                Xác nhận & Tạo tài khoản
-                <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-1" aria-hidden="true" />
-              </>
+              "Xác nhận & Tạo tài khoản"
             )}
           </button>
         </form>
       )}
-
-      <p className="mt-6 border-t border-[#e5e1da] pt-5 text-[15px] text-[#6e6a64]">
-        Đã có tài khoản?{" "}
-        <Link
-          to="/dang-nhap"
-          search={next ? { next } : {}}
-          className="font-medium text-[#171717] underline decoration-[#b69b72] underline-offset-4 transition-colors hover:text-[#8b6d43]"
-        >
-          Đăng nhập
-        </Link>
-      </p>
-    </AuthLayout>
+    </AccountAccess>
   );
 }

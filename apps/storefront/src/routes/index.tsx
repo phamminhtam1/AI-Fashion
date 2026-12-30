@@ -224,8 +224,8 @@ function Home() {
       {/* ===== Dải cam kết: Chạy chữ vô tận (Marquee) phong cách Mishow ===== */}
       <TrustMarquee items={trustItems} />
 
-      {/* ===== Danh mục: Mua sắm theo thể loại (Full chiều rộng phong cách Mishow) ===== */}
-      <ShopByCategoryCarousel categories={cats} title="Mua sắm theo thể loại" />
+      {/* ===== Danh mục: Mua theo danh mục (Full chiều rộng phong cách Mishow) ===== */}
+      <ShopByCategoryCarousel categories={cats} title="Mua theo danh mục" />
 
       {/* ===== Chương trình khuyến mãi siêu sale (Phong cách Mishow Featured Collections) ===== */}
       <SuperSaleCarousel products={saleProducts} title="Đang giảm giá" />
@@ -236,10 +236,10 @@ function Home() {
       {/* ===== Hàng mới về (Phong cách Mishow Featured Collections: lưới 4 cột) ===== */}
       <NewArrivalsSection products={newIn} title="Hàng mới về" />
 
-      {/* ===== Để khách hàng nói thay chúng tôi (Phong cách Mishow Judge.me Reviews Carousel) ===== */}
+      {/* ===== Khách hàng nói gì (Phong cách Mishow Judge.me Reviews Carousel) ===== */}
       <CustomerReviewsCarousel
         summary={reviewSummary}
-        title="Để khách hàng nói thay chúng tôi"
+        title="Khách hàng nói gì"
       />
 
       {/* ===== Banners Top 3 Bộ Sưu Tập chuẩn editorial split Mishow (Tên BST + COLLECTION + SEE MORE) ===== */}
@@ -269,7 +269,7 @@ function Home() {
       <div className="empty:hidden max-md:pt-3">
         <CategoryCollectionCarousel
           products={highlyRatedBestSellers}
-          title="Sản phẩm được yêu thích nhất"
+          title="Được yêu thích nhất"
           showFavoriteBadge
         />
       </div>
@@ -277,7 +277,7 @@ function Home() {
       {/* ===== Bộ sưu tập: ĐÁY (Bottoms / Quần & Chân váy - 6 items/row carousel) ===== */}
       <CategoryCollectionCarousel
         products={bottomProducts}
-        title="QUẦN"
+        title="Quần"
         viewAllSlug="quan"
       />
 

@@ -28,7 +28,7 @@ export function AuthLayout({ mode, title, description, children }: AuthLayoutPro
           <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-4 bg-white/80 px-4 py-3 sm:px-6 lg:inset-x-auto lg:bottom-10 lg:left-8 lg:flex-col lg:items-start lg:gap-4 lg:bg-transparent lg:p-0 xl:left-10">
             <img
               src="/images/elane-logo.png"
-              alt="ÉLANE — Modern Femininity"
+              alt="ÉLANE"
               className="w-[132px] shrink-0 object-contain sm:w-[168px] lg:w-[min(28vw,340px)]"
             />
             <p className="max-w-[230px] text-right text-xs leading-relaxed text-[#29251f] sm:text-sm lg:text-left lg:text-base">

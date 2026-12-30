@@ -1,7 +1,6 @@
-import { ArrowRight, Facebook, Instagram, Mail, PhoneCall, Youtube } from "lucide-react";
+import { ArrowRight, Facebook, Instagram, Mail, Phone, Youtube } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { formatVND } from "@/lib/products";
 import { useStore } from "@/lib/store";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
@@ -20,13 +19,13 @@ const socialNetworks = [
 
 function SocialLinks() {
   return (
-    <div className="mt-5 flex items-center gap-2">
+    <div className="md:-ml-3 mt-4 flex items-center gap-1">
       {socialNetworks.map(([Icon, label]) => (
         <a
           key={label}
           href="#"
           aria-label={label}
-          className="grid size-10 place-items-center rounded-full border border-[#cfc6ba] text-[#39342f] transition-colors hover:border-[#211f1c] hover:bg-[#211f1c] hover:text-white"
+          className="grid size-11 place-items-center text-[#21354a] transition-colors hover:text-[#975a2c]"
         >
           <Icon aria-hidden="true" className="size-[17px]" strokeWidth={1.5} />
         </a>
@@ -35,55 +34,45 @@ function SocialLinks() {
   );
 }
 
-function SupportCard({ phone, email }: { phone: string; email: string }) {
-  return (
-    <div className="mt-6 overflow-hidden rounded-tl-[3rem] rounded-br-[3rem] bg-[#211f1c] p-5 text-white sm:p-6">
-      <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-[#d5b58f]">
-        Tư vấn & đặt hàng
-      </p>
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <a
-          href={`tel:${phone.replace(/[^+\d]/g, "")}`}
-          className="text-xl font-medium tracking-tight transition-colors hover:text-[#e3c8a8] sm:text-2xl"
-        >
-          {phone}
-        </a>
-        <a
-          href={`tel:${phone.replace(/[^+\d]/g, "")}`}
-          aria-label={`Gọi ${phone}`}
-          className="grid size-10 shrink-0 place-items-center bg-[#d5b58f] text-[#211f1c] transition-colors hover:bg-white"
-        >
-          <PhoneCall aria-hidden="true" className="size-[17px]" strokeWidth={1.6} />
-        </a>
-      </div>
-      <a
-        href={`mailto:${email}`}
-        className="mt-2 inline-flex max-w-full items-center gap-2 break-all text-sm text-white/70 transition-colors hover:text-white"
-      >
-        <Mail aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.5} />
-        {email}
-      </a>
-    </div>
-  );
-}
-
 function FooterColumnHeading({ children }: { children: string }) {
   return (
-    <>
-      <div aria-hidden="true" className="mb-4 h-px w-8 bg-[#b18b64]" />
-      <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#6b5842]">
-        {children}
-      </h2>
-    </>
+    <h2 className="text-xs font-semibold uppercase leading-5 tracking-[0.12em] text-[#10283e]">
+      {children}
+    </h2>
   );
 }
 
-function Newsletter({ id }: { id: string }) {
+function OrderSupport({ phone, email }: { phone: string; email: string }) {
   return (
-    <section className="mt-7" aria-labelledby={id + "-heading"}>
-      <h2 id={id + "-heading"} className="text-sm font-medium">Nhận tin từ ÉLANE</h2>
+    <section className="min-w-0 max-md:text-center">
+      <FooterColumnHeading>Tư vấn & đặt hàng</FooterColumnHeading>
+      <address className="mx-auto mt-2 flex w-fit max-w-full flex-col items-start not-italic md:mx-0">
+        <a
+          href={`tel:${phone.replace(/[^+\d]/g, "")}`}
+          className="inline-flex min-h-11 max-w-full items-center gap-3 text-[1.5rem] font-medium tracking-tight text-[#10283e] transition-colors hover:text-[#975a2c]"
+        >
+          <Phone aria-hidden="true" className="size-[18px] shrink-0 text-[#985d30]" strokeWidth={1.5} />
+          <span className="wrap-anywhere">{phone}</span>
+        </a>
+        <a
+          href={`mailto:${email}`}
+          className="inline-flex min-h-11 max-w-full items-center gap-3 text-sm transition-colors hover:text-[#975a2c]"
+        >
+          <Mail aria-hidden="true" className="size-[18px] shrink-0 text-[#985d30]" strokeWidth={1.5} />
+          <span className="wrap-anywhere">{email}</span>
+        </a>
+      </address>
+    </section>
+  );
+}
+
+function Newsletter() {
+  const id = "footer-newsletter";
+  return (
+    <section className="mt-6 max-md:text-center">
+      <FooterColumnHeading>Nhận tin từ ÉLANE</FooterColumnHeading>
       <form
-        className="mt-2 flex min-w-0 items-center gap-3 border-b border-[#bdb5a9] focus-within:border-[#211f1c]"
+        className="mt-2 flex min-w-0 items-center gap-3 border-b border-[#abb4bb] focus-within:border-[#10283e]"
         onSubmit={(e) => {
           e.preventDefault();
           (e.target as HTMLFormElement).reset();
@@ -98,14 +87,14 @@ function Newsletter({ id }: { id: string }) {
           autoComplete="email"
           required
           placeholder="Email của bạn"
-          className="min-h-11 min-w-0 flex-1 bg-transparent py-2 text-xs text-[#211f1c] outline-none placeholder:text-[#766f65]"
+          className="min-h-11 min-w-0 flex-1 bg-transparent py-2 text-sm text-[#10283e] outline-none placeholder:text-[#606a74]"
         />
         <button
           type="submit"
           aria-label="Đăng ký nhận tin"
-          className="grid size-11 shrink-0 place-items-center text-[#6b5842] transition-colors hover:text-[#211f1c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="grid size-11 shrink-0 place-items-center text-[#10283e] transition-colors hover:text-[#975a2c] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
         >
-          <ArrowRight aria-hidden="true" className="size-4" strokeWidth={1.5} />
+          <ArrowRight aria-hidden="true" className="size-[18px]" strokeWidth={1.5} />
         </button>
       </form>
     </section>
@@ -115,130 +104,77 @@ function Newsletter({ id }: { id: string }) {
 export function Footer() {
   const { storeSettings } = useStore();
 
+  const { brand } = storeSettings;
+  const groups = [
+    {
+      title: "Mua sắm",
+      links: shop.map(([slug, label]) => (
+        <Link key={slug} to="/danh-muc/$slug" params={{ slug }}>{label}</Link>
+      )),
+    },
+    {
+      title: "Dịch vụ khách hàng",
+      links: [
+        <Link key="contact" to="/lien-he">Liên hệ</Link>,
+        <Link key="size" to="/huong-dan-chon-size">Hướng dẫn chọn size</Link>,
+        ...([["van-chuyen", "Vận chuyển"], ["doi-tra", "Đổi trả"], ["thanh-toan", "Thanh toán"], ["bao-mat", "Bảo mật"], ["dieu-khoan", "Điều khoản"]] as const).map(([slug, label]) => (
+          <Link key={slug} to="/chinh-sach/$slug" params={{ slug }}>{label}</Link>
+        )),
+      ],
+    },
+    {
+      title: "Khám phá ÉLANE",
+      links: [
+        <Link key="about" to="/gioi-thieu">Về chúng tôi</Link>,
+        <Link key="collections" to="/bo-suu-tap">Bộ sưu tập</Link>,
+        <Link key="blog" to="/blog">Tạp chí</Link>,
+        <Link key="stores" to="/cua-hang">Hệ thống cửa hàng</Link>,
+        <Link key="account" to="/tai-khoan">Tài khoản</Link>,
+      ],
+    },
+  ].map(({ title, links }) => ({
+    title,
+    content: (
+      <ul className="text-sm md:mt-3 [&_a]:inline-flex [&_a]:min-h-10 [&_a]:items-center [&_a]:transition-colors [&_a:hover]:text-[#975a2c] md:[&_a]:min-h-8">
+        {links.map((link) => <li key={link.key}>{link}</li>)}
+      </ul>
+    ),
+  }));
+
   return (
-    <footer className="bg-[#f5f3ef] text-[#211f1c]">
-      <div className="mx-auto max-w-[1600px] px-6 py-8 sm:px-8 sm:py-10 md:hidden">
-        <img
-          src="/images/elane-logo.png"
-          alt={`${storeSettings.brand.name} - ${storeSettings.brand.tagline}`}
-          className="h-16 w-auto object-contain object-left"
-        />
-        <p className="mt-3 max-w-sm text-sm leading-6 text-[#5f5a54]">
-          Thời trang nữ tinh tế, thiết kế tại Việt Nam và hoàn thiện từ những chất liệu được chọn lọc.
-        </p>
-        <SupportCard phone={storeSettings.brand.supportPhone} email={storeSettings.brand.supportEmail} />
-        <SocialLinks />
+    <footer className="border-t border-[#e1e4e6] bg-[#f8f9fa] text-[#465361] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-offset-2">
+      <div className="mx-auto max-w-[1680px] px-4 min-[375px]:px-5 sm:px-8 md:px-14 lg:px-[max(3.5rem,4.6vw)]">
+        <div className="grid gap-y-6 pt-8 pb-5 md:grid-cols-6 md:gap-x-8 md:gap-y-10 md:py-12 xl:grid-cols-[1.35fr_0.65fr_1fr_0.9fr_1.15fr] xl:gap-x-[3vw] xl:py-14">
+          <div className="md:col-span-3 xl:col-span-1">
+            <img src="/images/elane-logo.png" alt={brand.name} className="mx-auto h-auto w-28 md:mx-0 md:w-32" />
+            <p className="mx-auto mt-4 max-w-[19rem] max-md:text-center max-md:text-balance md:mx-0 text-sm leading-6 md:text-pretty">
+              Thời trang nữ thiết kế tại Việt Nam, từ những chất liệu được chọn lọc.
+            </p>
+            <div className="hidden md:block"><SocialLinks /></div>
+          </div>
 
-        <Accordion type="single" collapsible className="mt-7 border-t border-[#d8d4ce]">
-          <AccordionItem value="shop" className="border-[#d8d4ce]">
-            <AccordionTrigger className="py-4 text-sm font-semibold no-underline hover:no-underline">Mua sắm</AccordionTrigger>
-            <AccordionContent>
-              <ul className="space-y-1 text-sm text-[#5f5a54]">
-                {shop.map(([slug, label]) => (
-                  <li key={slug}><Link to="/danh-muc/$slug" params={{ slug }} className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">{label}</Link></li>
+          {groups.map(({ title, content }) => (
+            <nav key={title} aria-label={title} className="hidden md:col-span-2 md:block xl:col-span-1">
+              <FooterColumnHeading>{title}</FooterColumnHeading>
+              {content}
+            </nav>
+          ))}
+
+          <div className="min-w-0 border-t border-[#dbe0e4] pt-6 md:col-span-3 md:col-start-4 md:row-start-1 md:border-0 md:pt-0 xl:col-span-1 xl:col-start-auto xl:row-start-auto">
+            <OrderSupport phone={brand.supportPhone} email={brand.supportEmail} />
+            <div className="md:hidden">
+              <Accordion type="single" collapsible className="mt-4 border-t border-[#dbe0e4]">
+                {groups.map(({ title, content }) => (
+                  <AccordionItem key={title} value={title} className="border-[#dbe0e4]">
+                    <AccordionTrigger className="justify-center gap-2 text-[#10283e] hover:no-underline">{title}</AccordionTrigger>
+                    <AccordionContent className="text-center">{content}</AccordionContent>
+                  </AccordionItem>
                 ))}
-              </ul>
-            </AccordionContent>
-          </AccordionItem>
-
-          <AccordionItem value="service" className="border-[#d8d4ce]">
-            <AccordionTrigger className="py-4 text-sm font-semibold no-underline hover:no-underline">Dịch vụ khách hàng</AccordionTrigger>
-            <AccordionContent>
-              <ul className="space-y-1 text-sm text-[#5f5a54]">
-                <li><Link to="/lien-he" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Liên hệ</Link></li>
-                <li><Link to="/huong-dan-chon-size" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Hướng dẫn chọn size</Link></li>
-                {[ ["van-chuyen", "Vận chuyển"], ["doi-tra", "Đổi trả"], ["thanh-toan", "Thanh toán"], ["bao-mat", "Bảo mật"], ["dieu-khoan", "Điều khoản"] ].map(([slug, label]) => (
-                  <li key={slug}><Link to="/chinh-sach/$slug" params={{ slug }} className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">{label}</Link></li>
-                ))}
-              </ul>
-            </AccordionContent>
-          </AccordionItem>
-
-          <AccordionItem value="about" className="border-[#d8d4ce]">
-            <AccordionTrigger className="py-4 text-sm font-semibold no-underline hover:no-underline">Khám phá ÉLANE</AccordionTrigger>
-            <AccordionContent>
-              <ul className="space-y-1 text-sm text-[#5f5a54]">
-                <li><Link to="/gioi-thieu" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Về chúng tôi</Link></li>
-                <li><Link to="/bo-suu-tap" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Bộ sưu tập</Link></li>
-                <li><Link to="/blog" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Tạp chí</Link></li>
-                <li><Link to="/cua-hang" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Hệ thống cửa hàng</Link></li>
-                <li><Link to="/tai-khoan" className="inline-flex min-h-10 items-center transition-colors hover:text-[#211f1c]">Tài khoản</Link></li>
-              </ul>
-            </AccordionContent>
-          </AccordionItem>
-
-        </Accordion>
-        <Newsletter id="footer-newsletter-mobile" />
-      </div>
-
-      <div className="mx-auto hidden max-w-[1600px] grid-cols-1 gap-x-10 gap-y-10 px-6 py-10 sm:grid-cols-2 sm:px-8 sm:py-12 md:grid xl:grid-cols-[1.3fr_0.8fr_1.15fr_0.9fr] xl:gap-x-12 xl:gap-y-12 xl:py-16">
-        <div>
-          <img
-            src="/images/elane-logo.png"
-            alt={`${storeSettings.brand.name} - ${storeSettings.brand.tagline}`}
-            className="h-20 w-auto object-contain object-left"
-          />
-          <p className="mt-4 max-w-sm text-sm leading-6 text-[#5f5a54]">
-            Thời trang nữ tinh tế, thiết kế tại Việt Nam và hoàn thiện từ những chất liệu được chọn lọc.
-          </p>
-
-          <SupportCard phone={storeSettings.brand.supportPhone} email={storeSettings.brand.supportEmail} />
-          <SocialLinks />
-        </div>
-
-        <nav aria-label="Mua sắm">
-          <FooterColumnHeading>Mua sắm</FooterColumnHeading>
-          <ul className="mt-5 space-y-3 text-sm text-[#5f5a54]">
-            {shop.map(([slug, label]) => (
-              <li key={slug}>
-                <Link to="/danh-muc/$slug" params={{ slug }} className="transition-colors hover:text-[#211f1c]">
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <nav aria-label="Dịch vụ khách hàng">
-          <FooterColumnHeading>Dịch vụ khách hàng</FooterColumnHeading>
-          <ul className="mt-5 space-y-3 text-sm text-[#5f5a54]">
-            <li><Link to="/lien-he" className="transition-colors hover:text-[#211f1c]">Liên hệ</Link></li>
-            <li><Link to="/huong-dan-chon-size" className="transition-colors hover:text-[#211f1c]">Hướng dẫn chọn size</Link></li>
-            {[["van-chuyen", "Vận chuyển"], ["doi-tra", "Đổi trả"], ["thanh-toan", "Thanh toán"], ["bao-mat", "Bảo mật"], ["dieu-khoan", "Điều khoản"]].map(([slug, label]) => (
-              <li key={slug}>
-                <Link to="/chinh-sach/$slug" params={{ slug: slug! }} className="transition-colors hover:text-[#211f1c]">
-                  {label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <div>
-          <nav aria-label="Khám phá ÉLANE">
-            <FooterColumnHeading>Khám phá ÉLANE</FooterColumnHeading>
-            <ul className="mt-5 space-y-3 text-sm text-[#5f5a54]">
-              <li><Link to="/gioi-thieu" className="transition-colors hover:text-[#211f1c]">Về chúng tôi</Link></li>
-              <li><Link to="/bo-suu-tap" className="transition-colors hover:text-[#211f1c]">Bộ sưu tập</Link></li>
-              <li><Link to="/blog" className="transition-colors hover:text-[#211f1c]">Tạp chí</Link></li>
-              <li><Link to="/cua-hang" className="transition-colors hover:text-[#211f1c]">Hệ thống cửa hàng</Link></li>
-              <li><Link to="/tai-khoan" className="transition-colors hover:text-[#211f1c]">Tài khoản</Link></li>
-            </ul>
-  
-          </nav>
-          <Newsletter id="footer-newsletter-desktop" />
-        </div>
-      </div>
-
-      <div className="bg-[#eae7e1]">
-        <div className="mx-auto flex max-w-[1600px] flex-col gap-2 px-6 py-5 text-xs text-[#5f5a54] sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <p>© 2026 {storeSettings.brand.name}. Bảo lưu mọi quyền.</p>
-          <p>
-            {storeSettings.shipping.freeShippingFromVnd > 0
-              ? `Miễn phí vận chuyển từ ${formatVND(storeSettings.shipping.freeShippingFromVnd)}`
-              : "Giao hàng toàn quốc"}
-            {` · Đổi trả trong ${storeSettings.returns.returnWindowDays} ngày`}
-          </p>
+              </Accordion>
+            </div>
+            <Newsletter />
+            <div className="flex justify-center md:hidden"><SocialLinks /></div>
+          </div>
         </div>
       </div>
     </footer>

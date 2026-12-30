@@ -138,10 +138,10 @@ export function ShopByCategoryCarousel({
   };
 
   return (
-    <section className="relative w-full overflow-hidden border-b border-border pt-6 pb-8 md:pt-8 md:pb-10">
+    <section className="relative w-full overflow-hidden border-b border-border home-section">
       {/* Title Header - Bold & Centered like Mishow */}
       <div data-reveal className="mb-4 text-center md:mb-6 px-4">
-        <h2 className="text-xl sm:text-2xl md:text-[28px] font-bold text-foreground">
+        <h2 className="home-heading">
           {title}
         </h2>
       </div>
@@ -154,7 +154,7 @@ export function ShopByCategoryCarousel({
           onClick={() => scroll("left")}
           disabled={!canScrollLeft}
           aria-label="Xem danh mục trước"
-          className={`absolute left-3 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 md:flex sm:left-6 md:left-8 h-12 w-12 ${
+          className={`absolute left-3 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 pointer-coarse:hidden! sm:flex sm:left-6 md:left-8 h-12 w-12 ${
             canScrollLeft ? "opacity-0 group-hover/carousel:opacity-100" : "opacity-0 pointer-events-none"
           }`}
         >
@@ -182,7 +182,7 @@ export function ShopByCategoryCarousel({
                   e.preventDefault();
                 }
               }}
-              className="group/card relative shrink-0 snap-start overflow-hidden bg-secondary select-none block tablet-touch:w-[39vw]! w-[84vw] min-[700px]:w-[62vw] min-[1150px]:w-[20vw] h-[clamp(15rem,65vw,25rem)] outline-none"
+              className="group/card relative shrink-0 snap-start overflow-hidden bg-secondary select-none block home-category outline-none"
             >
               {/* Category Image */}
               <img
@@ -201,7 +201,7 @@ export function ShopByCategoryCarousel({
 
               {/* Centered Category Title (Identical to Mishow) */}
               <div className="absolute inset-0 flex items-center justify-center p-4 text-center pointer-events-none">
-                <p className="text-xl font-bold uppercase tracking-wider text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] font-sans italic sm:text-2xl">
+                <p className="text-lg font-semibold uppercase tracking-wider text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] font-sans sm:text-xl">
                   <em>
                     <strong>{cat.name}</strong>
                   </em>
@@ -217,7 +217,7 @@ export function ShopByCategoryCarousel({
           onClick={() => scroll("right")}
           disabled={!canScrollRight}
           aria-label="Xem danh mục tiếp theo"
-          className={`absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 md:flex sm:right-6 md:right-8 h-12 w-12 ${
+          className={`absolute right-3 top-1/2 z-20 hidden -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_4px_14px_rgba(0,0,0,0.18)] transition-all duration-300 hover:scale-105 active:scale-95 disabled:pointer-events-none disabled:opacity-0 pointer-coarse:hidden! sm:flex sm:right-6 md:right-8 h-12 w-12 ${
             canScrollRight ? "opacity-0 group-hover/carousel:opacity-100" : "opacity-0 pointer-events-none"
           }`}
         >
